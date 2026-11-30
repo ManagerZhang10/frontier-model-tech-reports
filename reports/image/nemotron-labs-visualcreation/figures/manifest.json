@@ -1,0 +1,37 @@
+[
+ {
+  "file": "fig1.jpg",
+  "figure": 1,
+  "page": 1,
+  "caption_en": "Pixel as Code at a glance. Learned visual tokens and explicit programs provide complementary",
+  "caption_note": "来源：论文图 1"
+ },
+ {
+  "file": "fig10.jpg",
+  "figure": 10,
+  "page": 23,
+  "caption_en": "Qualitative tokenizer reconstruction on selected GPIC images (Chandrasegaran et al., 2026).",
+  "caption_note": "来源：论文图 10"
+ },
+ {
+  "file": "fig2.jpg",
+  "figure": 2,
+  "page": 2,
+  "caption_en": "Raster image generation examples from Nemotron-Labs-VisualCreation. The examples span",
+  "caption_note": "来源：论文图 2"
+ },
+ {
+  "file": "fig3.jpg",
+  "figure": 3,
+  "page": 3,
+  "caption_en": "Raster image generation examples from Nemotron-Labs-VisualCreation, spanning natural",
+  "caption_note": "来源：论文图 3"
+ },
+ {
+  "file": "fig4.jpg",
+  "figure": 4,
+  "page": 4,
+  "caption_en": "Editable structured artifacts created by Nemotron-Labs-VisualCreation, including webpages,",
+  "caption_note": "来源：论文图 4"
+ }
+]

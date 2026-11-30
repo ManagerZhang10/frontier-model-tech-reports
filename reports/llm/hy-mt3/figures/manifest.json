@@ -1,0 +1,37 @@
+[
+ {
+  "file": "fig1.jpg",
+  "figure": 1,
+  "page": 1,
+  "caption_en": "Overall performance of Hy-MT3 and representative baselines. General Translation is the average",
+  "caption_note": "来源：论文图 1"
+ },
+ {
+  "file": "fig2.jpg",
+  "figure": 2,
+  "page": 4,
+  "caption_en": "TransRubric versus 10 human annotators on 651 Chinese⇔English translations. (a) Distribution",
+  "caption_note": "来源：论文图 2"
+ },
+ {
+  "file": "fig3.jpg",
+  "figure": 3,
+  "page": 6,
+  "caption_en": "General translation quality versus inference compute. The x-axis is the estimated inference",
+  "caption_note": "来源：论文图 3"
+ },
+ {
+  "file": "fig4.jpg",
+  "figure": 4,
+  "page": 8,
+  "caption_en": "Domain-wise TransRubric scores on WildMTBench-202611. Numbers in parentheses are the",
+  "caption_note": "来源：论文图 4"
+ },
+ {
+  "file": "fig5.jpg",
+  "figure": 5,
+  "page": 9,
+  "caption_en": "Share of samples containing each error type on WildMTBench-202611, Hy-MT2-30B-A3B versus",
+  "caption_note": "来源：论文图 5"
+ }
+]

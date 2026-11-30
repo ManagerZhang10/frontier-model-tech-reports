@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hy-MT3 中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="Hy-MT3（Tencent Hunyuan）中文深读：1.8B / 7B / 30B-A3B 多语种翻译模型，语种 38→102，TransRubric rubric 式翻译评测，及对图像编辑数据、评测与 caption 的启示。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 本页特有：点图 / 分组柱 / 示意图 / 原图裁切 */
+  .chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .chart .track { stroke: var(--line); stroke-width: 2; }
+  .chart .refline { stroke: var(--warm); stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .chart .dot-q { fill: var(--accent); }
+  .chart .dot-qi { fill: color-mix(in srgb, var(--accent) 55%, var(--card)); stroke: var(--accent); stroke-width: 1; }
+  .chart .dot-o { fill: var(--bar-other2); }
+  .chart .dot-o2 { fill: var(--card); stroke: var(--bar-other2); stroke-width: 2; }
+  .chart .dot-t { fill: var(--warm); }
+  .chart .ch-lbl.strong { fill: var(--accent-ink); font-weight: 700; }
+  .chart .ch-delta { fill: var(--warm); font: 700 12px var(--f-mono); }
+  .chart-legend .lt::before { background: var(--warm); border-radius: 50%; width: 10px; }
+  .chart-legend .lo2::before { background: var(--card); border: 2px solid var(--bar-other2); border-radius: 50%; width: 8px; height: 8px; }
+  .chart-legend .lo::before { background: var(--bar-other2); border-radius: 50%; width: 10px; }
+  .chart-legend .lq::before { background: var(--accent); border-radius: 50%; width: 10px; }
+  .chart-legend .lqi::before { background: color-mix(in srgb, var(--accent) 55%, var(--card)); border: 1px solid var(--accent); border-radius: 50%; width: 9px; }
+  td.bestT { font-weight: 700; color: var(--ink); }
+  td.bestT::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--warm); margin-left: 5px; vertical-align: middle; }
+  .keybox .k-bestT::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warm); margin-right: 6px; vertical-align: middle; }
+  td .gm { color: var(--muted); font-size: .82em; }
+  table.txt th, table.txt td { text-align: left; white-space: normal; vertical-align: top; }
+  table.txt td:first-child { white-space: nowrap; font-weight: 600; }
+  table.txt td.n { text-align: right; white-space: nowrap; }
+  .fig-crop { aspect-ratio: 1163 / 640; overflow: hidden; }
+  .dg-nd { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .dg-ok { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 45%, var(--line)); }
+  .dg-w { fill: var(--warn); font: 600 11.5px var(--f-body); }
+  .dg-m { fill: var(--muted); font: 600 10.5px var(--f-mono); }
+  .dg-arrow { fill: var(--accent); }
+  .dg-arrow-w { fill: var(--warm); }
+  .stage .nd { font-size: .86rem; }
+  .ratio .rbar .c { background: var(--good); }
+  .ratio .rbar .b { min-width: 34px; }
+  .lang-list { font-size: .86rem; line-height: 1.8; color: var(--ink-2); }
+  .case td { white-space: normal; text-align: left; vertical-align: top; min-width: 180px; font-size: .84rem; }
+  .case td:first-child { min-width: 90px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · LLM（多语种翻译模型）</div>
+    <h1>Hy-MT3<span class="sub">More Accurate, Robust and Practical Multilingual Translation Models in the Wild</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Tencent Hunyuan Team</b></span>
+      <span>发布 <b>2026-11-20</b>（arXiv v1）</span>
+      <span>本页依据 <b>v2</b>（2026-11-23）</span>
+      <span><b>arXiv:2611.27673</b></span>
+    </div>
+    <p class="lede">腾讯混元第三代翻译模型：1.8B / 7B / 30B-A3B 三个尺寸，在<em>非思考模式</em>下把语种从 38 扩到 102，并让真实场景中「漏译 / 增译」样本占比降 74%；同时开源一套按 rubric 逐条找错的翻译评测 <em>TransRubric</em>。论文本身几乎只讲评测，不讲结构、数据与训练。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>附 HuggingFace 合集与 GitHub</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>许可证：原文未披露</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 7l9 5 9-5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>1.8B · 7B · 30B-A3B（MoE）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>102 种语言</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v10H8l-4 4z"/></svg>LLM · 多语种翻译</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>非思考模式</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2611.27673" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://huggingface.co/collections/tencent/hy-mt3" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8l-9-5-9 5v8l9 5z"/></svg>HuggingFace 合集</a>
+      <a href="https://github.com/Tencent-Hunyuan/Hy-MT3" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg>GitHub（含 TransRubric）</a>
+      <a href="https://github.com/Tencent/TiMiHOKGameTranslator" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="12" rx="4"/><path d="M7 11v4M5 13h4M16 12h.01M18 14h.01"/></svg>TiMiHOKGameTranslator</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">模型与架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练与部署</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对图像编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均出自原文；<span class="src calc">推算</span> 为本页自行计算。</div>
+  </nav>
+
+<main>
+
+<!-- ============ 01 速览 ============ -->
+<section class="sec" id="glance">
+  <div class="sec-head">
+    <div class="sec-num">01 · AT A GLANCE</div>
+    <h2>速览</h2>
+  </div>
+  <div class="glance wide">
+    <div class="card stat"><span class="stat-k">模型</span><span class="stat-num sm">1.8B / 7B / 30B-A3B</span><span class="stat-sub">30B-A3B 为 MoE，3B 激活</span><span class="src">摘要</span></div>
+    <div class="card stat"><span class="stat-k">语种</span><span class="stat-num">38 → 102</span><span class="stat-sub">新增 64 种</span><span class="src">附录 A 表 9</span></div>
+    <div class="card stat"><span class="stat-k">通用翻译 Avg.（30B-A3B）</span><span class="stat-num">88.50</span><span class="stat-sub">非思考第一；Qwen3.8-Max 88.02</span><span class="src">表 2</span></div>
+    <div class="card stat"><span class="stat-k">WildMTBench-202611</span><span class="stat-num">91.30</span><span class="stat-sub">Hy-MT2-30B-A3B 83.62</span><span class="src">表 3</span></div>
+    <div class="card stat"><span class="stat-k">IFMTBench Total</span><span class="stat-num">86.66</span><span class="stat-sub">Complex 79.74，仍落后 Qwen3.8-Max</span><span class="src">表 3</span></div>
+    <div class="card stat"><span class="stat-k">漏译/增译样本占比</span><span class="stat-num">21.2% → 5.5%</span><span class="stat-sub">相对 −74%</span><span class="src">表 5b</span></div>
+    <div class="card stat"><span class="stat-k">推理算力（30B-A3B）</span><span class="stat-num">&lt; 1 TFLOP</span><span class="stat-sub">每样本，估算口径见图 3</span><span class="src">§3.2 图 3</span></div>
+    <div class="card stat"><span class="stat-k">游戏翻译人评总分</span><span class="stat-num">89.6</span><span class="stat-sub">Gemini 3.1 Pro<sup>T</sup> 88.7</span><span class="src">表 6</span></div>
+    <div class="card stat"><span class="stat-k">图像翻译 VISTA-Bench</span><span class="stat-num">45.73</span><span class="stat-sub">PaddleOCR 级联，非思考第一</span><span class="src">表 7</span></div>
+    <div class="card stat"><span class="stat-k">TransRubric · WMT26 Avg Corr</span><span class="stat-num">0.832</span><span class="stat-sub">官方第一 0.830</span><span class="src">表 1</span></div>
+    <div class="card stat"><span class="stat-k">结构 / 训练数据 / 配方</span><span class="stat-num sm"><span class="nd">原文未披露</span></span><span class="stat-sub">无架构参数、无数据量、无超参</span><span class="src">全文</span></div>
+    <div class="card stat"><span class="stat-k">日期与版本</span><span class="stat-num sm">v1 2026-11-20</span><span class="stat-sub">当前 PDF 为 v2（2026-11-23），封面印 2026-11-24</span><span class="src">PDF 首页</span></div>
+  </div>
+</section>
+
+<!-- ============ 02 TL;DR ============ -->
+<section class="sec" id="tldr">
+  <div class="sec-head">
+    <div class="sec-num">02 · TL;DR</div>
+    <h2>五句话读完</h2>
+  </div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>3B 激活参数拿下非思考组第一</h3><p>30B-A3B 通用翻译 4 项均值 88.50 / 81.87（TransRubric / GEMBA）<span class="src">表 2</span>，高于 Qwen3.8-Max 88.02、Kimi-K3.1-Pro 86.01；离 GPT-6.1-Sol<sup>T</sup> 92.08 还差 3.58<span class="src calc">推算</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>增益主要来自「忠实度」</h3><p>相对 Hy-MT2-30B-A3B，含误译样本 56.0%→31.8%（−43%），漏/增译 21.2%→5.5%（−74%），指令遵循错误 16.5%→9.8%（−40%）<span class="src">表 5b</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>语种 38→102，小模型受益最大</h3><p>64 种新增语种上，30B-A3B 的 ZH⇔XX 从 63.89 升到 91.52，1.8B 从 24.44 升到 73.48<span class="src">表 2</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>TransRubric：逐条找错再打分</h3><p>WMT26 元评测 PDP 0.744、Avg Corr 0.832，均列第一<span class="src">表 1</span>；同一译文重复打 10 次，标准差均值 3.31，10 名人工为 15.57<span class="src">§2</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">!</span><h3>这是一份「评测报告」</h3><p>全文没有架构参数、训练数据量、配比、训练阶段或超参，也没有消融；所有「提升从哪来」都只能用 TransRubric 的错误标签去解释<span class="src">全文</span>。</p></div>
+  </div>
+</section>
+
+<!-- ============ 03 架构 ============ -->
+<section class="sec" id="arch">
+  <div class="sec-head">
+    <div class="sec-num">03 · MODEL</div>
+    <h2>模型与架构：只披露了尺寸</h2>
+    <p class="sec-intro">论文没有架构图，也没有层数、隐藏维、专家数、词表或上下文长度。下面是能从原文确认的全部信息。</p>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod">
+      <h4><span class="tag ok-tag">已披露</span>原文能确认的</h4>
+      <ul>
+        <li>三个尺寸：Hy-MT3-1.8B、Hy-MT3-7B、Hy-MT3-30B-A3B（MoE）<span class="src">摘要</span></li>
+        <li>30B-A3B「only 3B activated parameters」<span class="src">摘要 / §4</span></li>
+        <li>所有评测均以<b>非思考模式</b>运行<span class="src">§3.1</span></li>
+        <li>部署量化评测：BF16、FP8，及 llama.cpp 的 Q8、Q4_K_M、IQ2<span class="src">§3.9</span></li>
+        <li>与 Hy-MT2 同为 1.8B / 7B / 30B-A3B 三档<span class="src">§1</span></li>
+      </ul>
+    </div>
+    <div class="card mod">
+      <h4><span class="tag nd-tag">未披露</span>原文没写的</h4>
+      <ul>
+        <li>基座模型、层数、隐藏维、注意力形式 <span class="nd">原文未披露</span></li>
+        <li>MoE 专家数 / 路由方式 <span class="nd">原文未披露</span></li>
+        <li>1.8B 与 7B 是否为 dense：原文只给 30B-A3B 标注 MoE</li>
+        <li>相对 Hy-MT2 有无结构改动 <span class="nd">原文未说明</span></li>
+        <li>上下文长度、分词器、多模态输入：<span class="nd">原文未披露</span>（图像翻译走外部 OCR）</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card diagram wide">
+    <svg viewBox="0 0 960 330" role="img" aria-label="Hy-MT3 使用场景与部署示意">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrow" d="M0 0 10 5 0 10z"/></marker>
+      </defs>
+      <!-- inputs -->
+      <text class="dg-m" x="20" y="22">输入场景</text>
+      <rect class="dg-box" x="20" y="34" width="250" height="62" rx="10"/>
+      <text class="dg-t" x="34" y="58">通用文本 + 翻译指令</text>
+      <text class="dg-s" x="34" y="78">术语表、风格、上下文、标签等约束（§3.1）</text>
+      <rect class="dg-vit" x="20" y="110" width="250" height="78" rx="10"/>
+      <text class="dg-t" x="34" y="134">图像翻译（OCR 级联）</text>
+      <text class="dg-s" x="34" y="154">图片 → PaddleOCR → 识别文本</text>
+      <text class="dg-s" x="34" y="172">模型看不到图片（表 7 注）</text>
+      <rect class="dg-box" x="20" y="202" width="250" height="78" rx="10"/>
+      <text class="dg-t" x="34" y="226">游戏本地化文本</text>
+      <text class="dg-s" x="34" y="246">占位符、富文本标签、游戏术语</text>
+      <text class="dg-s" x="34" y="264">经 TiMiHOKGameTranslator 接入（§3.7）</text>
+      <!-- model -->
+      <rect class="dg-llm" x="340" y="34" width="290" height="246" rx="14"/>
+      <text class="dg-t" x="358" y="60">Hy-MT3（非思考模式）</text>
+      <rect class="dg-llm-hot" x="358" y="76" width="254" height="44" rx="8"/>
+      <text class="dg-t" x="372" y="103">30B-A3B · MoE · 3B 激活</text>
+      <rect class="dg-box" x="358" y="130" width="254" height="36" rx="8"/>
+      <text class="dg-t" x="372" y="153">7B</text>
+      <rect class="dg-box" x="358" y="176" width="254" height="36" rx="8"/>
+      <text class="dg-t" x="372" y="199">1.8B</text>
+      <rect class="dg-nd" x="358" y="224" width="254" height="40" rx="8"/>
+      <text class="dg-w" x="372" y="249">内部结构 / 训练方式：原文未披露</text>
+      <!-- outputs -->
+      <text class="dg-m" x="700" y="22">输出 · 部署</text>
+      <rect class="dg-ok" x="700" y="34" width="240" height="62" rx="10"/>
+      <text class="dg-t" x="714" y="58">译文（102 种语言互译）</text>
+      <text class="dg-s" x="714" y="78">附录 A 表 9</text>
+      <rect class="dg-box" x="700" y="110" width="240" height="170" rx="10"/>
+      <text class="dg-t" x="714" y="134">量化部署（§3.9 表 8）</text>
+      <text class="dg-s" x="714" y="158">BF16 · FP8</text>
+      <text class="dg-s" x="714" y="178">llama.cpp：Q8 · Q4_K_M · IQ2</text>
+      <text class="dg-s" x="714" y="204">7B / 30B-A3B：8/4-bit 近无损</text>
+      <text class="dg-s" x="714" y="224">IQ2 最多掉 1.95 / 2.53 分</text>
+      <text class="dg-s" x="714" y="250">1.8B 对量化更敏感；</text>
+      <text class="dg-s" x="714" y="268">1.8B 未报告 IQ2</text>
+      <!-- arrows -->
+      <path class="dg-line-main" d="M270 65 H336" marker-end="url(#ar)"/>
+      <path class="dg-line-main" d="M270 149 H336" marker-end="url(#ar)"/>
+      <path class="dg-line-main" d="M270 241 H336" marker-end="url(#ar)"/>
+      <path class="dg-line-main" d="M630 65 H696" marker-end="url(#ar)"/>
+      <path class="dg-line-main" d="M630 195 H696" marker-end="url(#ar)"/>
+      <text class="dg-m" x="20" y="316">示意：仅画原文明确写出的输入方式与部署格式；模型内部结构原文未给，故不画。</text>
+    </svg>
+    <div class="cap">示意（非论文原图）。依据 §3.1、§3.7、§3.8、§3.9 与表 7、表 8 注。</div>
+  </div>
+
+  <h3 class="prose">相对 Hy-MT2 改了什么</h3>
+  <div class="tbl-wrap wide">
+    <table class="txt">
+      <thead><tr><th>维度</th><th>Hy-MT2</th><th>Hy-MT3</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>尺寸</td><td>1.8B / 7B / 30B-A3B</td><td>1.8B / 7B / 30B-A3B（不变）</td><td><span class="src">§1 / 摘要</span></td></tr>
+        <tr><td>推理形态</td><td>「fast-thinking」翻译模型</td><td>全部以非思考模式评测</td><td><span class="src">§1 / §3.1</span></td></tr>
+        <tr><td>语种</td><td>38（33 + 5 种民族语言/方言）</td><td>102（新增 64）</td><td><span class="src">附录 A</span></td></tr>
+        <tr><td>结构</td><td colspan="2"><span class="nd">原文未说明有无改动</span></td><td>—</td></tr>
+        <tr><td>重点目标</td><td>多语言翻译指令遵循</td><td>忠实度（误译、漏/增译、约束遵循）+ 游戏本地化 + OCR 级联图像翻译</td><td><span class="src">§1</span></td></tr>
+        <tr><td>评测主指标</td><td>—</td><td>自研 TransRubric（同步开源）</td><td><span class="src">§2</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 04 数据 ============ -->
+<section class="sec" id="data">
+  <div class="sec-head">
+    <div class="sec-num">04 · DATA</div>
+    <h2>数据：训练侧近乎空白，评测侧很细</h2>
+    <p class="sec-intro">原文没有训练数据章节。能写细的是<b>评测数据怎么搭</b>——这恰好是本系列读者最能借鉴的部分。</p>
+  </div>
+
+  <div class="card mod wide">
+    <h4><span class="tag nd-tag">关键</span>训练数据：已披露规模表</h4>
+    <p>没有任何比例或数量，因此本节不画配比条形图。</p>
+  </div>
+  <div class="tbl-wrap wide">
+    <table class="txt">
+      <thead><tr><th>项目</th><th>原文信息</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>预训练 / 继续预训练语料</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>平行语料（规模、语向、来源）</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>合成数据 / 回译 / 蒸馏</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>清洗与过滤规则</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>游戏领域数据</td><td>与《王者荣耀》（Honor of Kings）团队共同收集的「high-quality game-domain data」；条数、来源、格式 <span class="nd">原文未披露</span></td><td><span class="src">§3.7</span></td></tr>
+        <tr><td>图像翻译 / OCR 噪声</td><td>只说「strengthening its context understanding and error correction」；是否构造 OCR 噪声训练数据 <span class="nd">原文未披露</span></td><td><span class="src">§3.8</span></td></tr>
+        <tr><td>新增 64 语种</td><td>语种清单见表 9；每语种数据量 <span class="nd">原文未披露</span></td><td><span class="src">附录 A</span></td></tr>
+        <tr><td>语种 / 领域配比</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>偏好 / 奖励数据、人工标注</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="prose">语种覆盖：102 = 33 + 5 + 64</h3>
+  <div class="ratio wide">
+    <div class="rlab"><span>按<b>语种个数</b>划分（不是数据配比）</span><span class="src">附录 A 表 9</span></div>
+    <div class="rbar">
+      <span class="a" style="width:32.4%">33 · Hy-MT2 起支持</span>
+      <span class="b" style="width:4.9%">5</span>
+      <span class="c" style="width:62.7%">64 · Hy-MT3 新增</span>
+    </div>
+    <div class="bar-legend"><span>主流语种 33（含中、英、繁中）</span><span class="s">民族语言/方言 5：藏、维吾尔、传统蒙古、阿拉伯字母哈萨克、粤语</span></div>
+  </div>
+  <details class="more wide">
+    <summary>64 种新增语种清单<span class="hint">表 9</span></summary>
+    <div class="body lang-list">
+      希腊、罗马尼亚、匈牙利、保加利亚、塞尔维亚、克罗地亚、斯洛伐克、斯洛文尼亚、阿尔巴尼亚、马其顿、白俄罗斯、立陶宛、拉脱维亚、爱沙尼亚、芬兰、瑞典、丹麦、挪威、新挪威、冰岛、爱尔兰、苏格兰盖尔；
+      威尔士、加泰罗尼亚、加利西亚、巴斯克、南非荷兰、卢森堡、马耳他、世界语、意第绪、亚美尼亚、格鲁吉亚、阿塞拜疆、乌兹别克、吉尔吉斯、土库曼、塔吉克、鞑靼、巴什基尔、库尔德、中库尔德、普什图、尼泊尔；
+      僧伽罗、旁遮普、信德、阿萨姆、奥里亚、卡纳达、马拉雅拉姆、梵语、老挝、爪哇、巽他、宿务、瓦瑞、斯瓦希里、阿姆哈拉、索马里、马达加斯加、海地克里奥尔、西里尔哈萨克、西里尔蒙古。
+      <p class="tbl-note">注意：评测里叫「low-resource」的就是这 64 种，其中包括瑞典语、丹麦语、芬兰语、希腊语等资源并不稀缺的语言，更准确的理解是「Hy-MT2 未覆盖的语种」。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">评测数据怎么搭（原文写得最细的数据）</h3>
+  <div class="tbl-wrap wide">
+    <table class="txt">
+      <thead><tr><th>基准</th><th>规模</th><th>构成 / 构建方式</th><th>参考译文</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>FLORES-200（33 语）</td><td class="n">1,056 语向</td><td>33 种语言两两互译，33×32</td><td>有</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>FLORES-200 低资源</td><td class="n">256 语向</td><td>64 种新增语种 × 与中/英双向</td><td>有</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>WMT26 GenMT</td><td class="n">20 语对</td><td>剔除英→Ligurian、Ladin、Northern Sami</td><td>有</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>Mandarin⇔Minority</td><td class="n">10 语向</td><td>普通话 ⇔ 藏、维吾尔、传统蒙古、阿拉伯字母哈萨克、粤语</td><td>有</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>WildMTBench-202611</td><td class="n">5,000 条</td><td>真实场景数据，10 个领域<b>各 500 条</b>均分；版本号随时间更新（「latest version」）；是否公开 <span class="nd">原文未说明</span></td><td>无（reference-free）</td><td><span class="src">§3.1 / 表 4 注</span></td></tr>
+        <tr><td>HardMTBench</td><td class="n"><span class="nd">本文未给</span></td><td>开源；知识密集、长文本中英双向</td><td>有</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>IFMTBench</td><td class="n">7,344 条</td><td>工业翻译约束：代码标签、行内代码、版式保留、风格、术语表、上下文、结构化数据；分单约束 Simple / 多约束 Complex</td><td>—（官方规则 + LLM judge）</td><td><span class="src">§3.1 / 表 3 注</span></td></tr>
+        <tr><td>游戏评测集</td><td class="n"><span class="nd">原文未披露</span></td><td>与王者荣耀团队共建，覆盖多游戏品类；按<b>本地化特征分层</b>（文本长度、富文本、占位符），含 MOBA 与开放世界的高术语密度长文本</td><td>人评</td><td><span class="src">§3.7</span></td></tr>
+        <tr><td>VISTA-Bench（文本轨）</td><td class="n">506 语向</td><td>23 种源语言、10 个日常领域，每张图有<b>图像专属 rubric</b>；本文用 PaddleOCR 结果作输入</td><td>judge 不看参考</td><td><span class="src">表 7 注</span></td></tr>
+        <tr><td>人机对照集</td><td class="n">651 条</td><td>217 条源文 × 3 个候选译文，中→英 + 英→中；10 名英语专业标注员各打一次 0–100；金标由英语翻译专家修订 10 人分数后取均值</td><td>—</td><td><span class="src">§2</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod">
+      <h4><span class="tag">标注方式</span>TransRubric = 自动错误标注器</h4>
+      <p>对每条输出列出所有 issue，标注<b>错误类型</b>（completeness / accuracy / terminology / instruction following 等）和<b>严重度</b>，再给 0–100 分；思路沿用 MQM 式错误标注<span class="src">§2</span>。表 5 的「含某类错误的样本占比」就是用这些标签在 5,000 条上统计出来的<span class="src">表 5 注</span>。</p>
+    </div>
+    <div class="card mod">
+      <h4><span class="tag">口径</span>固定分母，失败记 0</h4>
+      <p>每个 benchmark 以「应有样本数」为分母，空输出与未打分样本记 0<span class="src">§2</span>；连 judge 侧失败也记 0（30B-A3B、7B 各 1 条，Claude-Opus-5.5<sup>T</sup> 2 条）<span class="src">表 4 注</span>。例外：IFMTBench 报告的是「valid samples」上的均值<span class="src">表 3 注</span>。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 训练 ============ -->
+<section class="sec" id="train">
+  <div class="sec-head">
+    <div class="sec-num">05 · RECIPE</div>
+    <h2>训练与部署：配方未披露，只给了量化</h2>
+    <p class="sec-intro">原文没有训练章节，也没有任何超参。前三栏如实留空。</p>
+  </div>
+  <div class="flow wide">
+    <div class="card stage"><span class="sid">S1</span><h4>预训练 / 继续预训练</h4><span class="nd">原文未披露</span></div>
+    <div class="card stage"><span class="sid">S2</span><h4>SFT / 指令数据</h4><span class="nd">原文未披露</span></div>
+    <div class="card stage"><span class="sid">S3</span><h4>偏好优化 / RL</h4><span class="nd">原文未披露</span></div>
+    <div class="card stage"><span class="sid">D</span><h4>部署量化</h4><dl><dt>格式</dt><dd>FP8 · Q8 · Q4_K_M · IQ2</dd><dt>基线</dt><dd>BF16</dd></dl><span class="src">§3.9</span></div>
+  </div>
+  <div class="card mod wide">
+    <h4><span class="tag">原文给出的「优化方向」</span>不是配方，只是目标</h4>
+    <ul>
+      <li>减少误译、漏/增译和约束违背；不再「自行续写或扩写源文」，更好地保留格式和标签<span class="src">§3.5</span></li>
+      <li>游戏：引入高质量游戏领域数据<span class="src">§3.7</span></li>
+      <li>图像翻译：增强上下文理解与纠错，以容忍 OCR 错字、漏字、错误切分<span class="src">§3.8</span></li>
+    </ul>
+    <p class="tbl-note">每一条用了什么数据、什么损失、什么阶段，原文都没写。</p>
+  </div>
+
+  <h3 class="prose">量化结论</h3>
+  <ul class="prose">
+    <li><b>7B</b>：FP8 / Q8 / Q4_K_M 在每个基准上都与 BF16 相差不超过 0.6 分<span class="src">§3.9</span></li>
+    <li><b>30B-A3B</b>：上述三种都在 0.4 分以内，个别设置略高于 BF16（如 FP8 的 IFMTB 86.84 vs 86.66）<span class="src">表 8</span></li>
+    <li><b>IQ2</b>：7B / 30B-A3B 最多掉 1.95 / 2.53 分，主要掉在低资源、WMT26、民族语言；30B-A3B-IQ2 除 Mand. 外全面高于 BF16 的 7B<span class="src">§3.9</span></li>
+    <li><b>1.8B</b>：Q8 除 IFMTB（−1.60）外在 0.6 分内；FP8、Q4_K_M 最多掉 3.25、2.55 分；表中没有 1.8B 的 IQ2 行<span class="src">表 8</span></li>
+  </ul>
+  <details class="more wide">
+    <summary>表 8 全表：不同量化设置<span class="hint">0–100；IFMTB 由 GPT-OSS-120B 判，其余为 TransRubric</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模型</th><th>FLORES All-33</th><th>FLORES Low-Res.</th><th>WMT26</th><th>Mand</th><th>WMTB</th><th>HMTB</th><th>IFMTB</th></tr></thead>
+          <tbody>
+            <tr><td>Hy-MT3-1.8B-BF16</td><td>82.44</td><td>75.44</td><td>70.62</td><td>71.72</td><td>84.45</td><td>76.44</td><td>68.34</td></tr>
+            <tr><td>Hy-MT3-1.8B-FP8</td><td>81.41</td><td>73.61</td><td>69.08</td><td>70.16</td><td>83.88</td><td>76.09</td><td>65.09</td></tr>
+            <tr><td>Hy-MT3-1.8B-Q8</td><td>82.11</td><td>74.96</td><td>70.08</td><td>71.68</td><td>84.36</td><td>76.38</td><td>66.74</td></tr>
+            <tr><td>Hy-MT3-1.8B-Q4_K_M</td><td>81.16</td><td>72.89</td><td>69.00</td><td>69.20</td><td>83.89</td><td>76.01</td><td>66.01</td></tr>
+            <tr class="grp"><td colspan="8">7B</td></tr>
+            <tr><td>Hy-MT3-7B-BF16</td><td>90.58</td><td>89.36</td><td>81.74</td><td>82.79</td><td>89.09</td><td>83.91</td><td>83.66</td></tr>
+            <tr><td>Hy-MT3-7B-FP8</td><td>90.48</td><td>89.31</td><td>81.63</td><td>82.36</td><td>88.86</td><td>83.73</td><td>83.06</td></tr>
+            <tr><td>Hy-MT3-7B-Q8</td><td>90.50</td><td>89.26</td><td>81.67</td><td>82.56</td><td>88.94</td><td>83.87</td><td>83.21</td></tr>
+            <tr><td>Hy-MT3-7B-Q4_K_M</td><td>90.45</td><td>89.21</td><td>81.53</td><td>82.45</td><td>88.87</td><td>83.78</td><td>83.34</td></tr>
+            <tr><td>Hy-MT3-7B-IQ2</td><td>89.59</td><td>87.57</td><td>79.85</td><td>80.84</td><td>88.34</td><td>82.81</td><td>81.85</td></tr>
+            <tr class="grp"><td colspan="8">30B-A3B</td></tr>
+            <tr class="hl"><td>Hy-MT3-30B-A3B-BF16</td><td>92.40</td><td>92.13</td><td>85.63</td><td>83.85</td><td>91.30</td><td>88.93</td><td>86.66</td></tr>
+            <tr><td>Hy-MT3-30B-A3B-FP8</td><td>92.29</td><td>92.06</td><td>85.40</td><td>83.85</td><td>91.09</td><td>88.78</td><td>86.84</td></tr>
+            <tr><td>Hy-MT3-30B-A3B-Q8</td><td>92.37</td><td>92.15</td><td>85.65</td><td>83.98</td><td>91.17</td><td>88.93</td><td>86.69</td></tr>
+            <tr><td>Hy-MT3-30B-A3B-Q4_K_M</td><td>92.33</td><td>92.09</td><td>85.46</td><td>83.48</td><td>91.22</td><td>88.82</td><td>86.64</td></tr>
+            <tr><td>Hy-MT3-30B-A3B-IQ2</td><td>91.44</td><td>90.08</td><td>83.37</td><td>81.32</td><td>90.81</td><td>87.74</td><td>85.74</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">核对：表 8 的 All-33 = 表 2 三个子集按语向数加权（ZH⇔XX 64、EN⇔XX 62、XX⇔XX 930 个语向），30B-A3B 得 92.40；四项 benchmark 级分数（92.40 / 92.13 / 85.63 / 83.85）的平均即表 2 Avg. 88.50<span class="src calc">推算</span>。</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 06 评测 ============ -->
+<section class="sec" id="eval">
+  <div class="sec-head">
+    <div class="sec-num">06 · EVALUATION</div>
+    <h2>评测</h2>
+    <p class="sec-intro">对比对象分三组：①通用模型非思考（Kimi-K3.1-Pro、DeepSeek-V4.1-Flash、Qwen3.8 / 3.6、Gemma4）；②翻译专用与商用 API（Index-Translate、Tower-Plus-72B、Qwen-MT-Flash、Microsoft / 火山 / 讯飞翻译）；③思考模式（GPT-6.1-Sol、Claude-Opus-5.5、Gemini-4-Argon、GLM-5.3 及上述开源模型的思考版）。Hy-MT3 全部非思考，直接可比的是①②<span class="src">§3.1</span>。</p>
+  </div>
+
+  <h3 class="prose">6.1 评测协议：TransRubric</h3>
+  <div class="card diagram wide">
+    <svg viewBox="0 0 960 250" role="img" aria-label="TransRubric 打分流程示意">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrow" d="M0 0 10 5 0 10z"/></marker>
+      </defs>
+      <rect class="dg-box" x="16" y="30" width="200" height="150" rx="12"/>
+      <text class="dg-m" x="30" y="52">输入</text>
+      <text class="dg-t" x="30" y="76">源文</text>
+      <text class="dg-t" x="30" y="98">候选译文</text>
+      <text class="dg-t" x="30" y="120">翻译指令</text>
+      <text class="dg-s" x="30" y="142">参考译文（可选）</text>
+      <text class="dg-s" x="30" y="164">有参考 / 无参考两种模式</text>
+      <rect class="dg-llm" x="270" y="30" width="230" height="66" rx="12"/>
+      <text class="dg-t" x="286" y="56">Judge A · DeepSeek-V4.1-Flash</text>
+      <text class="dg-s" x="286" y="78">对照 rubric 逐条找 issue</text>
+      <rect class="dg-llm" x="270" y="114" width="230" height="66" rx="12"/>
+      <text class="dg-t" x="286" y="140">Judge B · Qwen3.5-397B-A17B</text>
+      <text class="dg-s" x="286" y="162">对照 rubric 逐条找 issue</text>
+      <rect class="dg-vit" x="552" y="30" width="190" height="150" rx="12"/>
+      <text class="dg-m" x="566" y="52">每条样本输出</text>
+      <text class="dg-t" x="566" y="76">issue 列表</text>
+      <text class="dg-s" x="566" y="96">类型：完整性 / 准确性 /</text>
+      <text class="dg-s" x="566" y="112">术语 / 指令遵循 …</text>
+      <text class="dg-s" x="566" y="132">+ 严重度</text>
+      <text class="dg-t" x="566" y="160">0–100 分（逐点）</text>
+      <rect class="dg-ok" x="792" y="30" width="152" height="66" rx="12"/>
+      <text class="dg-t" x="806" y="56">两 judge 取平均</text>
+      <text class="dg-s" x="806" y="78">固定分母，失败记 0</text>
+      <rect class="dg-box" x="792" y="114" width="152" height="66" rx="12"/>
+      <text class="dg-t" x="806" y="140">错误类型统计</text>
+      <text class="dg-s" x="806" y="162">→ 表 5 / 图 5</text>
+      <path class="dg-line-main" d="M216 80 H266" marker-end="url(#ar2)"/>
+      <path class="dg-line-main" d="M216 140 H266" marker-end="url(#ar2)"/>
+      <path class="dg-line-main" d="M500 63 H548" marker-end="url(#ar2)"/>
+      <path class="dg-line-main" d="M500 147 H548" marker-end="url(#ar2)"/>
+      <path class="dg-line-main" d="M742 63 H788" marker-end="url(#ar2)"/>
+      <path class="dg-line-main" d="M742 147 H788" marker-end="url(#ar2)"/>
+      <rect class="dg-nd" x="270" y="198" width="472" height="34" rx="8"/>
+      <text class="dg-w" x="286" y="220">rubric 原文、严重度如何折算成分数：论文正文未给（代码随 GitHub 开源）</text>
+    </svg>
+    <div class="cap">示意（非论文原图），依据 §2 与表 2 注。WMT26 元评测时换成 Gemini 3.6 Flash 单 judge、无参考模式<span class="src">§2</span>。</div>
+  </div>
+
+  <div class="grid2 wide">
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Auto-evaluator</th><th>底座</th><th>PDP</th><th>SPA</th><th class="q">Avg Corr</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>TransRubric（本文）∗</td><td>Gemini 3.6 Flash</td><td class="best">0.744</td><td>0.920</td><td class="best q">0.832</td></tr>
+            <tr><td>Gemini-3.6-Flash∗</td><td>Gemini 3.6 Flash</td><td>0.736</td><td class="best">0.924</td><td class="q">0.830</td></tr>
+            <tr><td>GPT-5.6 Sol - Medium∗</td><td>GPT-5.6 Sol</td><td>0.735</td><td>0.920</td><td class="q">0.828</td></tr>
+            <tr><td>bytepop pro10</td><td>EnsembleE2</td><td>0.733</td><td>0.918</td><td class="q">0.826</td></tr>
+            <tr><td>chrF</td><td>–</td><td>0.601</td><td>0.890</td><td class="q">0.746</td></tr>
+            <tr><td>COMET22</td><td>XLM-R-large</td><td>0.610</td><td>0.862</td><td class="q">0.736</td></tr>
+            <tr><td>xCOMET XXL†</td><td>xCOMET-XXL</td><td>0.540</td><td>0.822</td><td class="q">0.681</td></tr>
+            <tr><td>COMETKiwi22∗</td><td>XLM-R-large</td><td>0.426</td><td>0.724</td><td class="q">0.575</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">表 1 节选（WMT26 Task 2，8 个优先语向）。∗ = 无参考评估器；† = 微调系统。PDP 为段级 Pairwise Difference Pearson，SPA 为系统级 Soft Pairwise Accuracy，Avg Corr 为两者均值。除 TransRubric 外的数字取自 WMT26 findings 表 8<span class="src">表 1 注</span>。</p>
+      <details class="more">
+        <summary>表 1 其余行</summary>
+        <div class="body"><div class="tbl-wrap"><table>
+          <thead><tr><th>Auto-evaluator</th><th>底座</th><th>PDP</th><th>SPA</th><th>Avg Corr</th></tr></thead>
+          <tbody>
+            <tr><td>spBLEU</td><td>–</td><td>0.566</td><td>0.885</td><td>0.725</td></tr>
+            <tr><td>gemba-poly∗</td><td>Llama 3.3 70B</td><td>0.510</td><td>0.884</td><td>0.697</td></tr>
+            <tr><td>BERTScore</td><td>XLM-R-large</td><td>0.496</td><td>0.858</td><td>0.677</td></tr>
+          </tbody></table></div></div>
+      </details>
+    </div>
+    <div class="chart-cell">
+      <svg class="chart" viewBox="0 0 380 146" role="img" aria-label="打分稳定性">
+<text class="ch-t" x="0" y="14">(a) 同一条译文的打分标准差（均值）</text>
+<text class="ch-src" x="0" y="29">§2 / 图 2a · 横轴从 0 起 · 越低越稳</text>
+<line class="grid" x1="92.0" x2="92.0" y1="36" y2="120"/>
+<text class="ch-ax" x="92.0" y="138" text-anchor="middle">0</text>
+<line class="grid" x1="151.5" x2="151.5" y1="36" y2="120"/>
+<text class="ch-ax" x="151.5" y="138" text-anchor="middle">5</text>
+<line class="grid" x1="211.0" x2="211.0" y1="36" y2="120"/>
+<text class="ch-ax" x="211.0" y="138" text-anchor="middle">10</text>
+<line class="grid" x1="270.5" x2="270.5" y1="36" y2="120"/>
+<text class="ch-ax" x="270.5" y="138" text-anchor="middle">15</text>
+<line class="grid" x1="330.0" x2="330.0" y1="36" y2="120"/>
+<text class="ch-ax" x="330.0" y="138" text-anchor="middle">20</text>
+<text class="ch-lbl" x="84" y="64" text-anchor="end">10 名人类</text>
+<rect class="bar-o" x="92" y="48" width="185.3" height="22" rx="4"/>
+<text class="ch-val" x="283.3" y="64">15.57</text>
+<text class="ch-lbl" x="84" y="104" text-anchor="end">TransRubric ×10</text>
+<rect class="bar-q" x="92" y="88" width="39.4" height="22" rx="4"/>
+<text class="ch-val" x="137.4" y="104">3.31</text>
+</svg>
+      <svg class="chart" viewBox="0 0 380 286" role="img" aria-label="成对准确率">
+<text class="ch-t" x="0" y="14">(b) 成对偏好准确率（651 对）</text>
+<text class="ch-src" x="0" y="29">图 2b · 横轴从 40 起</text>
+<line class="grid" x1="92.0" x2="92.0" y1="36" y2="260"/>
+<text class="ch-ax" x="92.0" y="278" text-anchor="middle">40%</text>
+<line class="grid" x1="139.6" x2="139.6" y1="36" y2="260"/>
+<text class="ch-ax" x="139.6" y="278" text-anchor="middle">45%</text>
+<line class="grid" x1="187.2" x2="187.2" y1="36" y2="260"/>
+<text class="ch-ax" x="187.2" y="278" text-anchor="middle">50%</text>
+<line class="grid" x1="234.8" x2="234.8" y1="36" y2="260"/>
+<text class="ch-ax" x="234.8" y="278" text-anchor="middle">55%</text>
+<line class="grid" x1="282.4" x2="282.4" y1="36" y2="260"/>
+<text class="ch-ax" x="282.4" y="278" text-anchor="middle">60%</text>
+<line class="grid" x1="330.0" x2="330.0" y1="36" y2="260"/>
+<text class="ch-ax" x="330.0" y="278" text-anchor="middle">65%</text>
+<line class="refline" x1="231.9" x2="231.9" y1="34" y2="260"/>
+<text class="ch-ax" x="235.9" y="32">人类均值 54.7</text>
+<text class="ch-lbl" x="84" y="54.0" text-anchor="end">Human 1</text>
+<line class="track" x1="92" x2="294.7" y1="50.0" y2="50.0"/>
+<circle class="dot-o" cx="294.7" cy="50.0" r="5"/>
+<text class="ch-val" x="303.7" y="54.0">61.29</text>
+<text class="ch-lbl" x="84" y="74.0" text-anchor="end">Human 3</text>
+<line class="track" x1="92" x2="285.9" y1="70.0" y2="70.0"/>
+<circle class="dot-o" cx="285.9" cy="70.0" r="5"/>
+<text class="ch-val" x="294.9" y="74.0">60.37</text>
+<text class="ch-lbl" x="84" y="94.0" text-anchor="end">Human 8</text>
+<line class="track" x1="92" x2="283.0" y1="90.0" y2="90.0"/>
+<circle class="dot-o" cx="283.0" cy="90.0" r="5"/>
+<text class="ch-val" x="292.0" y="94.0">60.06</text>
+<text class="ch-lbl strong" x="84" y="114.0" text-anchor="end">TransRubric</text>
+<line class="track" x1="92" x2="281.5" y1="110.0" y2="110.0"/>
+<circle class="dot-q" cx="281.5" cy="110.0" r="5"/>
+<text class="ch-val" x="290.5" y="114.0">59.91</text>
+<text class="ch-lbl" x="84" y="134.0" text-anchor="end">Human 10</text>
+<line class="track" x1="92" x2="266.9" y1="130.0" y2="130.0"/>
+<circle class="dot-o" cx="266.9" cy="130.0" r="5"/>
+<text class="ch-val" x="275.9" y="134.0">58.37</text>
+<text class="ch-lbl" x="84" y="154.0" text-anchor="end">Human 9</text>
+<line class="track" x1="92" x2="247.8" y1="150.0" y2="150.0"/>
+<circle class="dot-o" cx="247.8" cy="150.0" r="5"/>
+<text class="ch-val" x="256.8" y="154.0">56.37</text>
+<text class="ch-lbl" x="84" y="174.0" text-anchor="end">Human 2</text>
+<line class="track" x1="92" x2="225.9" y1="170.0" y2="170.0"/>
+<circle class="dot-o" cx="225.9" cy="170.0" r="5"/>
+<text class="ch-val" x="234.9" y="174.0">54.07</text>
+<text class="ch-lbl" x="84" y="194.0" text-anchor="end">Human 5</text>
+<line class="track" x1="92" x2="218.6" y1="190.0" y2="190.0"/>
+<circle class="dot-o" cx="218.6" cy="190.0" r="5"/>
+<text class="ch-val" x="227.6" y="194.0">53.30</text>
+<text class="ch-lbl" x="84" y="214.0" text-anchor="end">Human 7</text>
+<line class="track" x1="92" x2="214.2" y1="210.0" y2="210.0"/>
+<circle class="dot-o" cx="214.2" cy="210.0" r="5"/>
+<text class="ch-val" x="223.2" y="214.0">52.84</text>
+<text class="ch-lbl" x="84" y="234.0" text-anchor="end">Human 6</text>
+<line class="track" x1="92" x2="170.3" y1="230.0" y2="230.0"/>
+<circle class="dot-o" cx="170.3" cy="230.0" r="5"/>
+<text class="ch-val" x="179.3" y="234.0">48.23</text>
+<text class="ch-lbl" x="84" y="254.0" text-anchor="end">Human 4</text>
+<line class="track" x1="92" x2="113.3" y1="250.0" y2="250.0"/>
+<circle class="dot-o" cx="113.3" cy="250.0" r="5"/>
+<text class="ch-val" x="122.3" y="254.0">42.24</text>
+</svg>
+      <p class="tbl-note">据 §2 与图 2 数字重绘。人类 10 人各打 1 次，TransRubric（DeepSeek-V4.1-Flash + Qwen3.5 双 judge）每条打 10 次；方差均值 285.79 vs 26.20。TransRubric 成对准确率 59.91%，11 个评审者中第 4<span class="src">§2</span>。金标由标注员自身分数修订得到，论文自己承认这可能偏向人类。</p>
+    </div>
+  </div>
+
+  <div class="card mod wide">
+    <h4><span class="tag">其余指标</span>GEMBA 与 IFMTBench 判分</h4>
+    <p>辅助指标 GEMBA 用 GPT-OSS-120B（medium reasoning），按语对宏平均；IFMTBench 用官方规则与 GPT-OSS-120B judge<span class="src">§3.1 / 表 2–3 注</span>。表中「T」= 思考模式，未标 = 非思考；「–」= 未评测。</p>
+  </div>
+
+  <h3 class="prose">6.2 总体：通用 / 真实场景 / 指令遵循</h3>
+  <div class="chart-grid wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 320 318" role="img" aria-label="通用翻译 Avg.（TransRubric）">
+<text class="ch-t" x="0" y="14">通用翻译 Avg.（TransRubric）</text>
+<text class="ch-src" x="0" y="29">表 2 · 横轴从 60 起</text>
+<line class="grid" x1="136.0" x2="136.0" y1="36" y2="292"/>
+<text class="ch-ax" x="136.0" y="310" text-anchor="middle">60</text>
+<line class="grid" x1="176.0" x2="176.0" y1="36" y2="292"/>
+<text class="ch-ax" x="176.0" y="310" text-anchor="middle">70</text>
+<line class="grid" x1="216.0" x2="216.0" y1="36" y2="292"/>
+<text class="ch-ax" x="216.0" y="310" text-anchor="middle">80</text>
+<line class="grid" x1="256.0" x2="256.0" y1="36" y2="292"/>
+<text class="ch-ax" x="256.0" y="310" text-anchor="middle">90</text>
+<text class="ch-lbl" x="128" y="54.5" text-anchor="end">GPT-6.1-Sol (T)</text>
+<line class="track" x1="136" x2="264.3" y1="50.5" y2="50.5"/>
+<circle class="dot-t" cx="264.3" cy="50.5" r="5"/>
+<text class="ch-val" x="273.3" y="54.5">92.08</text>
+<text class="ch-lbl" x="128" y="75.5" text-anchor="end">Hy-MT3-30B-A3B</text>
+<line class="track" x1="136" x2="250.0" y1="71.5" y2="71.5"/>
+<circle class="dot-q" cx="250.0" cy="71.5" r="5"/>
+<text class="ch-val" x="259.0" y="75.5">88.50</text>
+<text class="ch-lbl" x="128" y="96.5" text-anchor="end">Qwen3.8-Max</text>
+<line class="track" x1="136" x2="248.1" y1="92.5" y2="92.5"/>
+<circle class="dot-o" cx="248.1" cy="92.5" r="5"/>
+<text class="ch-val" x="257.1" y="96.5">88.02</text>
+<text class="ch-lbl" x="128" y="117.5" text-anchor="end">Hy-MT3-7B</text>
+<line class="track" x1="136" x2="240.5" y1="113.5" y2="113.5"/>
+<circle class="dot-qi" cx="240.5" cy="113.5" r="5"/>
+<text class="ch-val" x="249.5" y="117.5">86.12</text>
+<text class="ch-lbl" x="128" y="138.5" text-anchor="end">Kimi-K3.1-Pro</text>
+<line class="track" x1="136" x2="240.0" y1="134.5" y2="134.5"/>
+<circle class="dot-o" cx="240.0" cy="134.5" r="5"/>
+<text class="ch-val" x="249.0" y="138.5">86.01</text>
+<text class="ch-lbl" x="128" y="159.5" text-anchor="end">DeepSeek-V4.1-Flash</text>
+<line class="track" x1="136" x2="233.1" y1="155.5" y2="155.5"/>
+<circle class="dot-o" cx="233.1" cy="155.5" r="5"/>
+<text class="ch-val" x="242.1" y="159.5">84.27</text>
+<text class="ch-lbl" x="128" y="180.5" text-anchor="end">Index-Translate-35B-A3B</text>
+<line class="track" x1="136" x2="211.0" y1="176.5" y2="176.5"/>
+<circle class="dot-o2" cx="211.0" cy="176.5" r="5"/>
+<text class="ch-val" x="220.0" y="180.5">78.75</text>
+<text class="ch-lbl" x="128" y="201.5" text-anchor="end">Hy-MT3-1.8B</text>
+<line class="track" x1="136" x2="196.2" y1="197.5" y2="197.5"/>
+<circle class="dot-qi" cx="196.2" cy="197.5" r="5"/>
+<text class="ch-val" x="205.2" y="201.5">75.05</text>
+<text class="ch-lbl" x="128" y="222.5" text-anchor="end">Qwen3.6-35B-A3B</text>
+<line class="track" x1="136" x2="182.2" y1="218.5" y2="218.5"/>
+<circle class="dot-o" cx="182.2" cy="218.5" r="5"/>
+<text class="ch-val" x="191.2" y="222.5">71.55</text>
+<text class="ch-lbl" x="128" y="243.5" text-anchor="end">Microsoft-Translator</text>
+<line class="track" x1="136" x2="180.4" y1="239.5" y2="239.5"/>
+<circle class="dot-o2" cx="180.4" cy="239.5" r="5"/>
+<text class="ch-val" x="189.4" y="243.5">71.09</text>
+<text class="ch-lbl" x="128" y="264.5" text-anchor="end">Gemma4-26B-A4B</text>
+<line class="track" x1="136" x2="179.2" y1="260.5" y2="260.5"/>
+<circle class="dot-o" cx="179.2" cy="260.5" r="5"/>
+<text class="ch-val" x="188.2" y="264.5">70.79</text>
+<text class="ch-lbl" x="128" y="285.5" text-anchor="end">Qwen-MT-Flash</text>
+<line class="track" x1="136" x2="164.0" y1="281.5" y2="281.5"/>
+<circle class="dot-o2" cx="164.0" cy="281.5" r="5"/>
+<text class="ch-val" x="173.0" y="285.5">67.00</text>
+</svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 320 318" role="img" aria-label="WildMTBench-202611">
+<text class="ch-t" x="0" y="14">WildMTBench-202611</text>
+<text class="ch-src" x="0" y="29">表 3 · 横轴从 60 起</text>
+<line class="grid" x1="136.0" x2="136.0" y1="36" y2="292"/>
+<text class="ch-ax" x="136.0" y="310" text-anchor="middle">60</text>
+<line class="grid" x1="176.0" x2="176.0" y1="36" y2="292"/>
+<text class="ch-ax" x="176.0" y="310" text-anchor="middle">70</text>
+<line class="grid" x1="216.0" x2="216.0" y1="36" y2="292"/>
+<text class="ch-ax" x="216.0" y="310" text-anchor="middle">80</text>
+<line class="grid" x1="256.0" x2="256.0" y1="36" y2="292"/>
+<text class="ch-ax" x="256.0" y="310" text-anchor="middle">90</text>
+<text class="ch-lbl" x="128" y="54.5" text-anchor="end">GPT-6.1-Sol (T)</text>
+<line class="track" x1="136" x2="266.0" y1="50.5" y2="50.5"/>
+<circle class="dot-t" cx="266.0" cy="50.5" r="5"/>
+<text class="ch-val" x="275.0" y="54.5">92.50</text>
+<text class="ch-lbl" x="128" y="75.5" text-anchor="end">Hy-MT3-30B-A3B</text>
+<line class="track" x1="136" x2="261.2" y1="71.5" y2="71.5"/>
+<circle class="dot-q" cx="261.2" cy="71.5" r="5"/>
+<text class="ch-val" x="270.2" y="75.5">91.30</text>
+<text class="ch-lbl" x="128" y="96.5" text-anchor="end">Qwen3.8-Max</text>
+<line class="track" x1="136" x2="259.8" y1="92.5" y2="92.5"/>
+<circle class="dot-o" cx="259.8" cy="92.5" r="5"/>
+<text class="ch-val" x="268.8" y="96.5">90.94</text>
+<text class="ch-lbl" x="128" y="117.5" text-anchor="end">Kimi-K3.1-Pro</text>
+<line class="track" x1="136" x2="256.9" y1="113.5" y2="113.5"/>
+<circle class="dot-o" cx="256.9" cy="113.5" r="5"/>
+<text class="ch-val" x="265.9" y="117.5">90.23</text>
+<text class="ch-lbl" x="128" y="138.5" text-anchor="end">DeepSeek-V4.1-Flash</text>
+<line class="track" x1="136" x2="255.3" y1="134.5" y2="134.5"/>
+<circle class="dot-o" cx="255.3" cy="134.5" r="5"/>
+<text class="ch-val" x="264.3" y="138.5">89.82</text>
+<text class="ch-lbl" x="128" y="159.5" text-anchor="end">Hy-MT3-7B</text>
+<line class="track" x1="136" x2="252.4" y1="155.5" y2="155.5"/>
+<circle class="dot-qi" cx="252.4" cy="155.5" r="5"/>
+<text class="ch-val" x="261.4" y="159.5">89.09</text>
+<text class="ch-lbl" x="128" y="180.5" text-anchor="end">Index-Translate-35B-A3B</text>
+<line class="track" x1="136" x2="241.9" y1="176.5" y2="176.5"/>
+<circle class="dot-o2" cx="241.9" cy="176.5" r="5"/>
+<text class="ch-val" x="250.9" y="180.5">86.47</text>
+<text class="ch-lbl" x="128" y="201.5" text-anchor="end">Gemma4-26B-A4B</text>
+<line class="track" x1="136" x2="237.6" y1="197.5" y2="197.5"/>
+<circle class="dot-o" cx="237.6" cy="197.5" r="5"/>
+<text class="ch-val" x="246.6" y="201.5">85.41</text>
+<text class="ch-lbl" x="128" y="222.5" text-anchor="end">Qwen3.6-35B-A3B</text>
+<line class="track" x1="136" x2="234.1" y1="218.5" y2="218.5"/>
+<circle class="dot-o" cx="234.1" cy="218.5" r="5"/>
+<text class="ch-val" x="243.1" y="222.5">84.53</text>
+<text class="ch-lbl" x="128" y="243.5" text-anchor="end">Hy-MT3-1.8B</text>
+<line class="track" x1="136" x2="233.8" y1="239.5" y2="239.5"/>
+<circle class="dot-qi" cx="233.8" cy="239.5" r="5"/>
+<text class="ch-val" x="242.8" y="243.5">84.45</text>
+<text class="ch-lbl" x="128" y="264.5" text-anchor="end">Qwen-MT-Flash</text>
+<text class="ch-ax" x="140" y="264.5">未评测</text>
+<text class="ch-lbl" x="128" y="285.5" text-anchor="end">Microsoft-Translator</text>
+<text class="ch-ax" x="140" y="285.5">未评测</text>
+</svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 320 318" role="img" aria-label="IFMTBench Total">
+<text class="ch-t" x="0" y="14">IFMTBench Total</text>
+<text class="ch-src" x="0" y="29">表 3 · 横轴从 60 起</text>
+<line class="grid" x1="136.0" x2="136.0" y1="36" y2="292"/>
+<text class="ch-ax" x="136.0" y="310" text-anchor="middle">60</text>
+<line class="grid" x1="176.0" x2="176.0" y1="36" y2="292"/>
+<text class="ch-ax" x="176.0" y="310" text-anchor="middle">70</text>
+<line class="grid" x1="216.0" x2="216.0" y1="36" y2="292"/>
+<text class="ch-ax" x="216.0" y="310" text-anchor="middle">80</text>
+<line class="grid" x1="256.0" x2="256.0" y1="36" y2="292"/>
+<text class="ch-ax" x="256.0" y="310" text-anchor="middle">90</text>
+<text class="ch-lbl" x="128" y="54.5" text-anchor="end">GPT-6.1-Sol (T)</text>
+<line class="track" x1="136" x2="249.5" y1="50.5" y2="50.5"/>
+<circle class="dot-t" cx="249.5" cy="50.5" r="5"/>
+<text class="ch-val" x="258.5" y="54.5">88.38</text>
+<text class="ch-lbl" x="128" y="75.5" text-anchor="end">Hy-MT3-30B-A3B</text>
+<line class="track" x1="136" x2="242.6" y1="71.5" y2="71.5"/>
+<circle class="dot-q" cx="242.6" cy="71.5" r="5"/>
+<text class="ch-val" x="251.6" y="75.5">86.66</text>
+<text class="ch-lbl" x="128" y="96.5" text-anchor="end">Qwen3.8-Max</text>
+<line class="track" x1="136" x2="242.0" y1="92.5" y2="92.5"/>
+<circle class="dot-o" cx="242.0" cy="92.5" r="5"/>
+<text class="ch-val" x="251.0" y="96.5">86.49</text>
+<text class="ch-lbl" x="128" y="117.5" text-anchor="end">Kimi-K3.1-Pro</text>
+<line class="track" x1="136" x2="233.0" y1="113.5" y2="113.5"/>
+<circle class="dot-o" cx="233.0" cy="113.5" r="5"/>
+<text class="ch-val" x="242.0" y="117.5">84.25</text>
+<text class="ch-lbl" x="128" y="138.5" text-anchor="end">Hy-MT3-7B</text>
+<line class="track" x1="136" x2="230.6" y1="134.5" y2="134.5"/>
+<circle class="dot-qi" cx="230.6" cy="134.5" r="5"/>
+<text class="ch-val" x="239.6" y="138.5">83.66</text>
+<text class="ch-lbl" x="128" y="159.5" text-anchor="end">DeepSeek-V4.1-Flash</text>
+<line class="track" x1="136" x2="218.8" y1="155.5" y2="155.5"/>
+<circle class="dot-o" cx="218.8" cy="155.5" r="5"/>
+<text class="ch-val" x="227.8" y="159.5">80.71</text>
+<text class="ch-lbl" x="128" y="180.5" text-anchor="end">Gemma4-26B-A4B</text>
+<line class="track" x1="136" x2="213.2" y1="176.5" y2="176.5"/>
+<circle class="dot-o" cx="213.2" cy="176.5" r="5"/>
+<text class="ch-val" x="222.2" y="180.5">79.29</text>
+<text class="ch-lbl" x="128" y="201.5" text-anchor="end">Index-Translate-35B-A3B</text>
+<line class="track" x1="136" x2="211.8" y1="197.5" y2="197.5"/>
+<circle class="dot-o2" cx="211.8" cy="197.5" r="5"/>
+<text class="ch-val" x="220.8" y="201.5">78.96</text>
+<text class="ch-lbl" x="128" y="222.5" text-anchor="end">Qwen3.6-35B-A3B</text>
+<line class="track" x1="136" x2="195.0" y1="218.5" y2="218.5"/>
+<circle class="dot-o" cx="195.0" cy="218.5" r="5"/>
+<text class="ch-val" x="204.0" y="222.5">74.75</text>
+<text class="ch-lbl" x="128" y="243.5" text-anchor="end">Hy-MT3-1.8B</text>
+<line class="track" x1="136" x2="169.4" y1="239.5" y2="239.5"/>
+<circle class="dot-qi" cx="169.4" cy="239.5" r="5"/>
+<text class="ch-val" x="178.4" y="243.5">68.34</text>
+<text class="ch-lbl" x="128" y="264.5" text-anchor="end">Qwen-MT-Flash</text>
+<text class="ch-ax" x="140" y="264.5">未评测</text>
+<text class="ch-lbl" x="128" y="285.5" text-anchor="end">Microsoft-Translator</text>
+<text class="ch-ax" x="140" y="285.5">未评测</text>
+</svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="lq">Hy-MT3-30B-A3B</span><span class="lqi">Hy-MT3 小尺寸</span><span class="lo">通用模型（非思考）</span><span class="lo2">翻译专用 / 商用 API</span><span class="lt">GPT-6.1-Sol（思考，参照）</span></div>
+  <p class="tbl-note wide">据表 2、表 3 重绘（模型集合同论文图 1）。点图横轴从 60 起，读差值看数字，不看点距。</p>
+
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型（TransRubric）</th><th>FLORES-33 ZH⇔XX</th><th>低资源 ZH⇔XX</th><th>低资源 EN⇔XX</th><th>WMT26</th><th>Mand.⇔Min.</th><th class="q">Avg.（TR / GEMBA）</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best">94.06</td><td class="best">91.52</td><td>92.74</td><td>85.63</td><td class="best">83.85</td><td class="best q">88.50 <span class="gm">/ 81.87</span></td></tr>
+        <tr><td>Hy-MT3-7B</td><td>92.30</td><td>88.38</td><td>90.35</td><td>81.74</td><td>82.79</td><td class="q">86.12 <span class="gm">/ 80.39</span></td></tr>
+        <tr><td>Hy-MT3-1.8B</td><td>85.89</td><td>73.48</td><td>77.40</td><td>70.62</td><td>71.72</td><td class="q">75.05 <span class="gm">/ 71.66</span></td></tr>
+        <tr><td>Hy-MT2-30B-A3B</td><td>90.42</td><td>63.89</td><td>67.75</td><td>73.03</td><td>79.51</td><td class="q">76.75 <span class="gm">/ 75.17</span></td></tr>
+        <tr><td>Qwen3.8-Max</td><td>93.60</td><td>91.38</td><td class="best">92.99</td><td class="best">86.88</td><td>81.94</td><td class="q">88.02 <span class="gm">/ 81.08</span></td></tr>
+        <tr><td>Kimi-K3.1-Pro</td><td>92.95</td><td>88.98</td><td>91.68</td><td>85.86</td><td>76.90</td><td class="q">86.01 <span class="gm">/ 81.47</span></td></tr>
+        <tr><td>DeepSeek-V4.1-Flash</td><td>93.49</td><td>90.46</td><td>92.96</td><td>83.68</td><td>70.72</td><td class="q">84.27 <span class="gm">/ 78.98</span></td></tr>
+        <tr><td>Index-Translate-35B-A3B</td><td>90.61</td><td>85.51</td><td>88.96</td><td>81.66</td><td>57.24</td><td class="q">78.75 <span class="gm">/ 79.24</span></td></tr>
+        <tr><td>GPT-6.1-Sol<sup>T</sup></td><td>94.08</td><td>93.83</td><td>93.84</td><td>89.49</td><td>92.12</td><td class="q">92.08 <span class="gm">/ 82.96</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">非思考组最佳（仅本节选范围内）</span><span>表 2 节选，单元格为 TransRubric；Avg. 为 4 个 benchmark 级分数的不加权平均</span></div>
+  <details class="more wide">
+    <summary>表 2 全表：通用多语翻译<span class="hint">TransRubric / GEMBA，0–100</span></summary>
+    <div class="body">
+      <div class="tbl-wrap tall"><table>
+<thead><tr><th>模型</th><th>FLORES-33<br>ZH⇔XX</th><th>FLORES-33<br>EN⇔XX</th><th>FLORES-33<br>XX⇔XX</th><th>低资源<br>ZH⇔XX</th><th>低资源<br>EN⇔XX</th><th>WMT26</th><th>Mand.⇔Min.</th><th class="q">Avg.</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="9">Hy-MT3（本文）</td></tr>
+<tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best">94.06<span class="gm"> / 90.72</span></td><td class="best">94.82<span class="gm"> / 91.37</span></td><td class="best">92.12<span class="gm"> / 89.14</span></td><td class="best">91.52<span class="gm"> / 86.59</span></td><td>92.74<span class="gm"> / 87.15</span></td><td>85.63<span class="gm"> / 81.07</span></td><td class="best">83.85<span class="gm"> / 70.17</span></td><td class="best q">88.50<span class="gm"> / 81.87</span></td></tr>
+<tr><td>Hy-MT3-7B</td><td>92.30<span class="gm"> / 89.61</span></td><td>93.64<span class="gm"> / 90.66</span></td><td>90.26<span class="gm"> / 88.01</span></td><td>88.38<span class="gm"> / 84.29</span></td><td>90.35<span class="gm"> / 85.36</span></td><td>81.74<span class="gm"> / 79.82</span></td><td>82.79<span class="gm"> / 68.66</span></td><td class="q">86.12<span class="gm"> / 80.39</span></td></tr>
+<tr><td>Hy-MT3-1.8B</td><td>85.89<span class="gm"> / 85.02</span></td><td>88.18<span class="gm"> / 86.58</span></td><td>81.82<span class="gm"> / 81.65</span></td><td>73.48<span class="gm"> / 72.28</span></td><td>77.40<span class="gm"> / 74.14</span></td><td>70.62<span class="gm"> / 70.39</span></td><td>71.72<span class="gm"> / 60.88</span></td><td class="q">75.05<span class="gm"> / 71.66</span></td></tr>
+<tr class="grp"><td colspan="9">Hy-MT2（前代）</td></tr>
+<tr><td>Hy-MT2-30B-A3B</td><td>90.42<span class="gm"> / 90.40</span></td><td>92.06<span class="gm"> / 90.90</span></td><td>88.28<span class="gm"> / 88.54</span></td><td>63.89<span class="gm"> / 66.37</span></td><td>67.75<span class="gm"> / 67.42</span></td><td>73.03<span class="gm"> / 75.39</span></td><td>79.51<span class="gm"> / 69.59</span></td><td class="q">76.75<span class="gm"> / 75.17</span></td></tr>
+<tr><td>Hy-MT2-7B</td><td>86.52<span class="gm"> / 88.65</span></td><td>89.95<span class="gm"> / 89.43</span></td><td>84.51<span class="gm"> / 86.66</span></td><td>37.75<span class="gm"> / 44.24</span></td><td>38.81<span class="gm"> / 44.14</span></td><td>66.30<span class="gm"> / 69.20</span></td><td>78.88<span class="gm"> / 68.82</span></td><td class="q">67.10<span class="gm"> / 67.29</span></td></tr>
+<tr><td>Hy-MT2-1.8B</td><td>80.78<span class="gm"> / 82.42</span></td><td>82.81<span class="gm"> / 83.72</span></td><td>75.56<span class="gm"> / 78.41</span></td><td>24.44<span class="gm"> / 27.50</span></td><td>26.88<span class="gm"> / 30.09</span></td><td>53.59<span class="gm"> / 55.84</span></td><td>70.50<span class="gm"> / 62.24</span></td><td class="q">56.51<span class="gm"> / 56.46</span></td></tr>
+<tr class="grp"><td colspan="9">通用模型 · 非思考</td></tr>
+<tr><td>Kimi-K3.1-Pro</td><td>92.95<span class="gm"> / 90.79</span></td><td>93.82<span class="gm"> / 91.27</span></td><td>90.60<span class="gm"> / 89.00</span></td><td>88.98<span class="gm"> / 85.74</span></td><td>91.68<span class="gm"> / 87.31</span></td><td>85.86<span class="gm"> / 81.60</span></td><td>76.90<span class="gm"> / 68.54</span></td><td class="q">86.01<span class="gm"> / 81.47</span></td></tr>
+<tr><td>DeepSeek-V4.1-Flash</td><td>93.49<span class="gm"> / 90.37</span></td><td>94.23<span class="gm"> / 90.90</span></td><td>90.56<span class="gm"> / 87.95</span></td><td>90.46<span class="gm"> / 85.78</span></td><td>92.96<span class="gm"> / 87.01</span></td><td>83.68<span class="gm"> / 79.18</span></td><td>70.72<span class="gm"> / 62.06</span></td><td class="q">84.27<span class="gm"> / 78.98</span></td></tr>
+<tr><td>Qwen3.8-Max</td><td>93.60<span class="gm"> / 91.51</span></td><td>94.56<span class="gm"> / 92.12</span></td><td>91.82<span class="gm"> / 89.86</span></td><td>91.38<span class="gm"> / 88.27</span></td><td class="best">92.99<span class="gm"> / 88.89</span></td><td class="best">86.88<span class="gm"> / 81.28</span></td><td>81.94<span class="gm"> / 64.36</span></td><td class="q">88.02<span class="gm"> / 81.08</span></td></tr>
+<tr><td>Qwen3.8-Flash-Next</td><td>86.93<span class="gm"> / 87.06</span></td><td>88.51<span class="gm"> / 87.74</span></td><td>79.30<span class="gm"> / 80.54</span></td><td>83.39<span class="gm"> / 83.18</span></td><td>86.99<span class="gm"> / 84.49</span></td><td>80.00<span class="gm"> / 79.77</span></td><td>60.52<span class="gm"> / 61.76</span></td><td class="q">76.50<span class="gm"> / 76.68</span></td></tr>
+<tr><td>Qwen3.8-27B</td><td>83.60<span class="gm"> / 84.09</span></td><td>85.44<span class="gm"> / 84.67</span></td><td>74.25<span class="gm"> / 75.95</span></td><td>73.89<span class="gm"> / 75.21</span></td><td>78.78<span class="gm"> / 77.06</span></td><td>72.73<span class="gm"> / 72.63</span></td><td>49.33<span class="gm"> / 54.45</span></td><td class="q">68.47<span class="gm"> / 70.04</span></td></tr>
+<tr><td>Qwen3.6-35B-A3B</td><td>87.28<span class="gm"> / 87.73</span></td><td>89.35<span class="gm"> / 88.73</span></td><td>82.92<span class="gm"> / 84.51</span></td><td>76.16<span class="gm"> / 77.83</span></td><td>82.15<span class="gm"> / 80.92</span></td><td>73.20<span class="gm"> / 74.40</span></td><td>50.28<span class="gm"> / 56.64</span></td><td class="q">71.55<span class="gm"> / 73.84</span></td></tr>
+<tr><td>Gemma4-31B</td><td>90.69<span class="gm"> / 90.02</span></td><td>93.23<span class="gm"> / 90.93</span></td><td>89.33<span class="gm"> / 88.75</span></td><td>80.47<span class="gm"> / 79.51</span></td><td>85.82<span class="gm"> / 81.64</span></td><td>79.98<span class="gm"> / 77.72</span></td><td>50.73<span class="gm"> / 55.38</span></td><td class="q">75.87<span class="gm"> / 75.66</span></td></tr>
+<tr><td>Gemma4-26B-A4B</td><td>89.59<span class="gm"> / 89.08</span></td><td>92.55<span class="gm"> / 90.48</span></td><td>87.83<span class="gm"> / 87.72</span></td><td>73.16<span class="gm"> / 73.34</span></td><td>81.66<span class="gm"> / 78.14</span></td><td>76.92<span class="gm"> / 75.96</span></td><td>40.63<span class="gm"> / 43.94</span></td><td class="q">70.79<span class="gm"> / 70.90</span></td></tr>
+<tr><td>Gemma4-E4B</td><td>84.06<span class="gm"> / 84.00</span></td><td>88.29<span class="gm"> / 86.82</span></td><td>79.60<span class="gm"> / 80.40</span></td><td>55.89<span class="gm"> / 57.63</span></td><td>68.42<span class="gm"> / 65.72</span></td><td>65.36<span class="gm"> / 64.98</span></td><td>31.92<span class="gm"> / 38.88</span></td><td class="q">59.95<span class="gm"> / 61.63</span></td></tr>
+<tr><td>Gemma4-E2B</td><td>76.39<span class="gm"> / 76.95</span></td><td>84.88<span class="gm"> / 83.56</span></td><td>75.30<span class="gm"> / 76.20</span></td><td>40.61<span class="gm"> / 42.45</span></td><td>59.12<span class="gm"> / 56.38</span></td><td>58.13<span class="gm"> / 58.28</span></td><td>26.78<span class="gm"> / 33.18</span></td><td class="q">52.68<span class="gm"> / 54.39</span></td></tr>
+<tr class="grp"><td colspan="9">翻译专用模型 / 商用 API</td></tr>
+<tr><td>Index-Translate-35B-A3B</td><td>90.61<span class="gm"> / 90.05</span></td><td>93.00<span class="gm"> / 90.72</span></td><td>88.46<span class="gm"> / 87.95</span></td><td>85.51<span class="gm"> / 83.84</span></td><td>88.96<span class="gm"> / 85.12</span></td><td>81.66<span class="gm"> / 81.53</span></td><td>57.24<span class="gm"> / 62.71</span></td><td class="q">78.75<span class="gm"> / 79.24</span></td></tr>
+<tr><td>Index-Translate-9B</td><td>90.13<span class="gm"> / 89.68</span></td><td>92.49<span class="gm"> / 90.36</span></td><td>87.30<span class="gm"> / 87.13</span></td><td>84.47<span class="gm"> / 82.84</span></td><td>87.95<span class="gm"> / 84.62</span></td><td>79.86<span class="gm"> / 80.64</span></td><td>56.80<span class="gm"> / 62.23</span></td><td class="q">77.66<span class="gm"> / 78.52</span></td></tr>
+<tr><td>Index-Translate-2B</td><td>76.49<span class="gm"> / 77.30</span></td><td>78.68<span class="gm"> / 77.54</span></td><td>63.45<span class="gm"> / 63.87</span></td><td>64.68<span class="gm"> / 65.20</span></td><td>68.05<span class="gm"> / 66.65</span></td><td>64.54<span class="gm"> / 66.25</span></td><td>44.42<span class="gm"> / 50.80</span></td><td class="q">60.11<span class="gm"> / 62.12</span></td></tr>
+<tr><td>Tower-Plus-72B</td><td>79.59<span class="gm"> / 78.30</span></td><td>80.29<span class="gm"> / 78.43</span></td><td>67.19<span class="gm"> / 66.37</span></td><td>52.23<span class="gm"> / 51.15</span></td><td>55.82<span class="gm"> / 53.04</span></td><td>65.57<span class="gm"> / 64.06</span></td><td>27.62<span class="gm"> / 28.45</span></td><td class="q">53.98<span class="gm"> / 53.10</span></td></tr>
+<tr><td>Qwen-MT-Flash</td><td>88.70<span class="gm"> / 88.98</span></td><td>90.06<span class="gm"> / 89.15</span></td><td>84.72<span class="gm"> / 85.71</span></td><td>71.03<span class="gm"> / 73.89</span></td><td>72.43<span class="gm"> / 73.56</span></td><td>77.77<span class="gm"> / 80.05</span></td><td>33.21<span class="gm"> / 38.37</span></td><td class="q">67.00<span class="gm"> / 69.56</span></td></tr>
+<tr><td>Microsoft-Translator</td><td>85.74<span class="gm"> / 85.61</span></td><td>89.12<span class="gm"> / 87.50</span></td><td>83.70<span class="gm"> / 83.91</span></td><td>76.40<span class="gm"> / 76.59</span></td><td>79.38<span class="gm"> / 78.35</span></td><td>66.53<span class="gm"> / 66.96</span></td><td>55.82<span class="gm"> / 50.99</span></td><td class="q">71.09<span class="gm"> / 69.91</span></td></tr>
+<tr><td>iFlytek-Translator</td><td>86.79<span class="gm"> / 85.25</span></td><td>87.14<span class="gm"> / 84.98</span></td><td>77.61<span class="gm"> / 78.22</span></td><td>77.84<span class="gm"> / 76.28</span></td><td>76.70<span class="gm"> / 73.90</span></td><td>60.26<span class="gm"> / 59.16</span></td><td>76.79<span class="gm"> / 63.56</span></td><td class="q">73.26<span class="gm"> / 69.21</span></td></tr>
+<tr><td>Volcano-Translator</td><td>83.82<span class="gm"> / 82.28</span></td><td>86.15<span class="gm"> / 84.35</span></td><td>80.17<span class="gm"> / 79.23</span></td><td>51.59<span class="gm"> / 52.06</span></td><td>52.07<span class="gm"> / 52.23</span></td><td>51.48<span class="gm"> / 51.79</span></td><td>30.57<span class="gm"> / 36.02</span></td><td class="q">53.65<span class="gm"> / 54.92</span></td></tr>
+<tr class="grp"><td colspan="9">思考模式（T，仅作参照）</td></tr>
+<tr><td>GPT-6.1-Sol<sup>T</sup></td><td>94.08<span class="gm"> / 91.18</span></td><td>95.17<span class="gm"> / 91.80</span></td><td>92.66<span class="gm"> / 89.70</span></td><td>93.83<span class="gm"> / 88.71</span></td><td>93.84<span class="gm"> / 88.08</span></td><td>89.49<span class="gm"> / 81.73</span></td><td>92.12<span class="gm"> / 71.80</span></td><td class="q">92.08<span class="gm"> / 82.96</span></td></tr>
+<tr><td>Claude-Opus-5.5<sup>T</sup></td><td>94.07<span class="gm"> / 92.29</span></td><td>95.05<span class="gm"> / 93.21</span></td><td>92.83<span class="gm"> / 90.91</span></td><td>93.92<span class="gm"> / 90.06</span></td><td>95.13<span class="gm"> / 90.83</span></td><td>89.19<span class="gm"> / 81.27</span></td><td>90.62<span class="gm"> / 70.17</span></td><td class="q">91.84<span class="gm"> / 83.25</span></td></tr>
+<tr><td>Gemini-4-Argon<sup>T</sup></td><td>93.58<span class="gm"> / 91.79</span></td><td>94.60<span class="gm"> / 92.33</span></td><td>91.85<span class="gm"> / 90.41</span></td><td>93.12<span class="gm"> / 89.23</span></td><td>94.12<span class="gm"> / 89.41</span></td><td>87.10<span class="gm"> / 79.19</span></td><td>86.85<span class="gm"> / 69.80</span></td><td class="q">89.92<span class="gm"> / 82.23</span></td></tr>
+<tr><td>Kimi-K3.1-Pro<sup>T</sup></td><td>95.34<span class="gm"> / 92.08</span></td><td>95.82<span class="gm"> / 92.47</span></td><td>93.35<span class="gm"> / 90.50</span></td><td>94.32<span class="gm"> / 89.04</span></td><td>94.80<span class="gm"> / 89.41</span></td><td>89.46<span class="gm"> / 83.04</span></td><td>90.88<span class="gm"> / 68.10</span></td><td class="q">92.13<span class="gm"> / 82.77</span></td></tr>
+<tr><td>DeepSeek-V4.1-Flash<sup>T</sup></td><td class="bestT">96.19<span class="gm"> / 91.70</span></td><td class="bestT">96.75<span class="gm"> / 92.14</span></td><td class="bestT">95.08<span class="gm"> / 90.04</span></td><td class="bestT">96.14<span class="gm"> / 88.89</span></td><td class="bestT">96.61<span class="gm"> / 89.37</span></td><td class="bestT">92.57<span class="gm"> / 83.46</span></td><td class="bestT">92.18<span class="gm"> / 67.87</span></td><td class="bestT q">94.09<span class="gm"> / 82.68</span></td></tr>
+<tr><td>GLM-5.3<sup>T</sup></td><td>94.89<span class="gm"> / 91.80</span></td><td>95.42<span class="gm"> / 91.87</span></td><td>92.95<span class="gm"> / 89.60</span></td><td>93.48<span class="gm"> / 88.19</span></td><td>94.17<span class="gm"> / 88.25</span></td><td>78.35<span class="gm"> / 75.97</span></td><td>71.40<span class="gm"> / 60.21</span></td><td class="q">84.20<span class="gm"> / 78.57</span></td></tr>
+<tr><td>Qwen3.8-Max<sup>T</sup></td><td>94.97<span class="gm"> / 91.76</span></td><td>96.16<span class="gm"> / 92.05</span></td><td>94.13<span class="gm"> / 90.31</span></td><td>94.55<span class="gm"> / 89.05</span></td><td>95.86<span class="gm"> / 89.53</span></td><td>91.34<span class="gm"> / 83.51</span></td><td>84.93<span class="gm"> / 66.92</span></td><td class="q">91.45<span class="gm"> / 82.56</span></td></tr>
+<tr><td>Qwen3.8-Flash-Next<sup>T</sup></td><td>92.62<span class="gm"> / 90.24</span></td><td>94.27<span class="gm"> / 90.76</span></td><td>90.79<span class="gm"> / 88.07</span></td><td>91.52<span class="gm"> / 87.39</span></td><td>92.84<span class="gm"> / 87.27</span></td><td>86.67<span class="gm"> / 80.15</span></td><td>80.15<span class="gm"> / 60.60</span></td><td class="q">87.52<span class="gm"> / 79.11</span></td></tr>
+<tr><td>Qwen3.8-27B<sup>T</sup></td><td>90.31<span class="gm"> / 88.32</span></td><td>91.70<span class="gm"> / 88.30</span></td><td>86.22<span class="gm"> / 84.34</span></td><td>84.80<span class="gm"> / 82.04</span></td><td>86.20<span class="gm"> / 81.37</span></td><td>78.84<span class="gm"> / 73.48</span></td><td>64.10<span class="gm"> / 53.71</span></td><td class="q">78.81<span class="gm"> / 73.43</span></td></tr>
+<tr><td>Qwen3.6-35B-A3B<sup>T</sup></td><td>91.83<span class="gm"> / 90.24</span></td><td>93.00<span class="gm"> / 90.50</span></td><td>88.90<span class="gm"> / 87.96</span></td><td>87.54<span class="gm"> / 84.78</span></td><td>88.68<span class="gm"> / 84.47</span></td><td>76.32<span class="gm"> / 74.79</span></td><td>66.03<span class="gm"> / 59.12</span></td><td class="q">79.94<span class="gm"> / 76.70</span></td></tr>
+<tr><td>Gemma4-31B<sup>T</sup></td><td>93.45<span class="gm"> / 91.20</span></td><td>94.94<span class="gm"> / 91.73</span></td><td>92.39<span class="gm"> / 89.90</span></td><td>88.35<span class="gm"> / 85.52</span></td><td>90.48<span class="gm"> / 85.77</span></td><td>84.10<span class="gm"> / 80.17</span></td><td>73.12<span class="gm"> / 55.26</span></td><td class="q">84.81<span class="gm"> / 77.79</span></td></tr>
+<tr><td>Gemma4-26B-A4B<sup>T</sup></td><td>93.01<span class="gm"> / 90.86</span></td><td>94.67<span class="gm"> / 91.54</span></td><td>91.91<span class="gm"> / 89.34</span></td><td>85.22<span class="gm"> / 82.94</span></td><td>87.74<span class="gm"> / 83.42</span></td><td>82.09<span class="gm"> / 80.15</span></td><td>60.73<span class="gm"> / 47.61</span></td><td class="q">80.36<span class="gm"> / 75.13</span></td></tr>
+<tr><td>Gemma4-E4B<sup>T</sup></td><td>84.10<span class="gm"> / 84.57</span></td><td>89.05<span class="gm"> / 87.51</span></td><td>83.00<span class="gm"> / 83.43</span></td><td>58.22<span class="gm"> / 59.79</span></td><td>69.79<span class="gm"> / 67.36</span></td><td>66.21<span class="gm"> / 66.08</span></td><td>32.80<span class="gm"> / 38.86</span></td><td class="q">61.61<span class="gm"> / 63.06</span></td></tr>
+<tr><td>Gemma4-E2B<sup>T</sup></td><td>85.05<span class="gm"> / 84.57</span></td><td>87.77<span class="gm"> / 86.39</span></td><td>81.89<span class="gm"> / 82.14</span></td><td>59.83<span class="gm"> / 59.87</span></td><td>64.10<span class="gm"> / 61.46</span></td><td>60.74<span class="gm"> / 61.38</span></td><td>32.15<span class="gm"> / 41.25</span></td><td class="q">59.32<span class="gm"> / 61.46</span></td></tr>
+</tbody></table></div>
+      <div class="keybox"><span class="k-best">非思考组最佳（按 TransRubric）</span><span class="k-bestT">思考组最佳</span><span class="k-q">Avg.</span></div>
+      <p class="tbl-note">ZH⇔XX 含中英；EN⇔XX 含英不含中；XX⇔XX 不含中英。空译文两种指标均记 0<span class="src">表 2 注</span>。</p>
+    </div>
+  </details>
+
+  <ul class="prose">
+    <li>30B-A3B 在 FLORES-33 三个子集的 TransRubric 均为非思考第一（94.06 / 94.82 / 92.12）<span class="src">§3.2</span>；但按 GEMBA，Qwen3.8-Max 三个子集都更高（91.51 / 92.12 / 89.86 vs 90.72 / 91.37 / 89.14）<span class="src">表 2</span>。</li>
+    <li>WMT26 上 30B-A3B 85.63，低于 Qwen3.8-Max 86.88 与 Kimi-K3.1-Pro 85.86<span class="src">表 2</span>。</li>
+    <li>1.8B 平均 75.05，高于讯飞 73.26、微软 71.09、Qwen-MT-Flash 67.00<span class="src">§3.2</span>。</li>
+  </ul>
+
+  <h3 class="prose">6.3 质量 vs 推理算力</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><div class="fig-crop"><img src="figures/fig3.jpg" alt="论文图 3：通用翻译质量与每样本推理算力（对数轴）" loading="lazy"></div></div>
+    <figcaption><b>通用翻译 TransRubric 均分 vs 每样本估算推理算力。</b>横轴 ≈ 2 × 激活参数 × 生成 token（含思考 token），对数轴；箭头连接同一模型的非思考 → 思考；虚线为尺寸未公开的闭源模型。30B-A3B 每样本 &lt; 1 TFLOP，却高于算力超其 30 倍的 Qwen3.8-Max、Kimi-K3.1-Pro（非思考）<span class="src">§3.2</span>。<span class="from">来源：论文图 3</span>（页面只显示图表区域）</figcaption>
+  </figure>
+
+  <h3 class="prose">6.4 真实场景、难例与指令遵循</h3>
+  <ul class="prose">
+    <li><b>WildMTBench-202611</b>：30B-A3B 91.30，非思考第一（Qwen3.8-Max 90.94、Kimi-K3.1-Pro 90.23）；高于 Gemini-4-Argon<sup>T</sup> 90.30，低于 GPT-6.1-Sol<sup>T</sup> 92.50、DeepSeek-V4.1-Flash<sup>T</sup> 94.21。1.8B（84.45）已超过上代 30B-A3B（83.62）<span class="src">表 3</span></li>
+    <li><b>HardMTBench</b>：30B-A3B 从 81.38 升至 88.93，高于同量级 Index-Translate-35B-A3B 85.57；但落后 Qwen3.8-Max 92.30、Kimi-K3.1-Pro 92.04，论文归因于大模型的知识容量<span class="src">§3.3</span></li>
+    <li><b>IFMTBench</b>：Simple / Complex / Total = 91.02 / 79.74 / 86.66；Simple 与 Total 非思考第一，Complex 落后 Qwen3.8-Max 82.84、Kimi-K3.1-Pro 82.21<span class="src">表 3</span></li>
+  </ul>
+  <details class="more wide">
+    <summary>表 3 全表：WildMTBench / HardMTBench / IFMTBench<span class="hint">0–100</span></summary>
+    <div class="body">
+      <div class="tbl-wrap tall"><table>
+<thead><tr><th>模型</th><th>WildMTBench<br>-202611</th><th>HardMTBench<br>TransRubric</th><th>HardMTBench<br>GEMBA</th><th>IFMTBench<br>Simple</th><th>IFMTBench<br>Complex</th><th class="q">IFMTBench<br>Total</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="7">Hy-MT3（本文）</td></tr>
+<tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best">91.30</td><td>88.93</td><td>89.80</td><td class="best">91.02</td><td>79.74</td><td class="best q">86.66</td></tr>
+<tr><td>Hy-MT3-7B</td><td>89.09</td><td>83.91</td><td>86.50</td><td>88.36</td><td>76.19</td><td class="q">83.66</td></tr>
+<tr><td>Hy-MT3-1.8B</td><td>84.45</td><td>76.44</td><td>81.77</td><td>76.40</td><td>55.56</td><td class="q">68.34</td></tr>
+<tr class="grp"><td colspan="7">Hy-MT2（前代）</td></tr>
+<tr><td>Hy-MT2-30B-A3B</td><td>83.62</td><td>81.38</td><td>88.84</td><td>89.14</td><td>74.14</td><td class="q">83.35</td></tr>
+<tr><td>Hy-MT2-7B</td><td>80.99</td><td>73.16</td><td>84.12</td><td>87.87</td><td>71.08</td><td class="q">81.38</td></tr>
+<tr><td>Hy-MT2-1.8B</td><td>76.91</td><td>68.07</td><td>78.15</td><td>74.76</td><td>52.68</td><td class="q">66.23</td></tr>
+<tr class="grp"><td colspan="7">通用模型 · 非思考</td></tr>
+<tr><td>Kimi-K3.1-Pro</td><td>90.23</td><td>92.04</td><td>91.47</td><td>85.53</td><td>82.21</td><td class="q">84.25</td></tr>
+<tr><td>DeepSeek-V4.1-Flash</td><td>89.82</td><td>90.48</td><td>90.34</td><td>81.75</td><td>79.06</td><td class="q">80.71</td></tr>
+<tr><td>Qwen3.8-Max</td><td>90.94</td><td class="best">92.30</td><td class="best">91.71</td><td>88.79</td><td class="best">82.84</td><td class="q">86.49</td></tr>
+<tr><td>Qwen3.8-Flash-Next</td><td>86.28</td><td>87.98</td><td>90.64</td><td>83.02</td><td>78.89</td><td class="q">81.42</td></tr>
+<tr><td>Qwen3.8-27B</td><td>85.46</td><td>84.54</td><td>88.13</td><td>81.55</td><td>76.29</td><td class="q">79.52</td></tr>
+<tr><td>Qwen3.6-35B-A3B</td><td>84.53</td><td>84.26</td><td>88.62</td><td>77.73</td><td>70.02</td><td class="q">74.75</td></tr>
+<tr><td>Gemma4-31B</td><td>84.77</td><td>84.74</td><td>88.31</td><td>84.25</td><td>72.77</td><td class="q">79.81</td></tr>
+<tr><td>Gemma4-26B-A4B</td><td>85.41</td><td>83.01</td><td>87.17</td><td>82.89</td><td>73.59</td><td class="q">79.29</td></tr>
+<tr><td>Gemma4-E4B</td><td>82.11</td><td>74.23</td><td>81.17</td><td>74.19</td><td>67.05</td><td class="q">71.43</td></tr>
+<tr><td>Gemma4-E2B</td><td>76.90</td><td>69.27</td><td>76.94</td><td>62.86</td><td>48.94</td><td class="q">57.48</td></tr>
+<tr class="grp"><td colspan="7">翻译专用模型 / 商用 API</td></tr>
+<tr><td>Index-Translate-35B-A3B</td><td>86.47</td><td>85.57</td><td>88.94</td><td>80.26</td><td>76.88</td><td class="q">78.96</td></tr>
+<tr><td>Index-Translate-9B</td><td>85.94</td><td>83.45</td><td>88.26</td><td>78.49</td><td>72.76</td><td class="q">76.27</td></tr>
+<tr><td>Index-Translate-2B</td><td>77.56</td><td>73.06</td><td>80.72</td><td>70.66</td><td>57.67</td><td class="q">65.64</td></tr>
+<tr><td>Tower-Plus-72B</td><td>84.55</td><td>82.12</td><td>87.34</td><td>79.01</td><td>73.07</td><td class="q">76.72</td></tr>
+<tr><td>Qwen-MT-Flash</td><td>–</td><td>84.22</td><td>88.74</td><td>–</td><td>–</td><td class="q">–</td></tr>
+<tr><td>Microsoft-Translator</td><td>–</td><td>71.13</td><td>77.21</td><td>–</td><td>–</td><td class="q">–</td></tr>
+<tr><td>iFlytek-Translator</td><td>–</td><td>73.99</td><td>78.81</td><td>–</td><td>–</td><td class="q">–</td></tr>
+<tr><td>Volcano-Translator</td><td>–</td><td>69.43</td><td>73.66</td><td>–</td><td>–</td><td class="q">–</td></tr>
+<tr class="grp"><td colspan="7">思考模式（T，仅作参照）</td></tr>
+<tr><td>GPT-6.1-Sol<sup>T</sup></td><td>92.50</td><td>93.26</td><td>91.98</td><td>90.68</td><td class="bestT">84.75</td><td class="q">88.38</td></tr>
+<tr><td>Claude-Opus-5.5<sup>T</sup></td><td>92.09</td><td>92.90</td><td>91.85</td><td>87.44</td><td>75.51</td><td class="q">82.82</td></tr>
+<tr><td>Gemini-4-Argon<sup>T</sup></td><td>90.30</td><td>91.65</td><td>91.32</td><td class="bestT">93.41</td><td>83.73</td><td class="bestT q">89.68</td></tr>
+<tr><td>Kimi-K3.1-Pro<sup>T</sup></td><td>93.51</td><td class="bestT">94.69</td><td class="bestT">92.30</td><td>88.89</td><td class="bestT">84.75</td><td class="q">87.29</td></tr>
+<tr><td>DeepSeek-V4.1-Flash<sup>T</sup></td><td class="bestT">94.21</td><td>94.38</td><td>91.53</td><td>86.57</td><td>83.46</td><td class="q">85.37</td></tr>
+<tr><td>GLM-5.3<sup>T</sup></td><td>91.39</td><td>92.25</td><td>90.75</td><td>86.85</td><td>81.29</td><td class="q">84.70</td></tr>
+<tr><td>Qwen3.8-Max<sup>T</sup></td><td>91.96</td><td>93.49</td><td>91.72</td><td>87.87</td><td>83.87</td><td class="q">86.32</td></tr>
+<tr><td>Qwen3.8-Flash-Next<sup>T</sup></td><td>90.40</td><td>91.11</td><td>91.13</td><td>88.09</td><td>84.06</td><td class="q">86.53</td></tr>
+<tr><td>Qwen3.8-27B<sup>T</sup></td><td>90.55</td><td>89.24</td><td>89.45</td><td>88.00</td><td>83.49</td><td class="q">86.26</td></tr>
+<tr><td>Qwen3.6-35B-A3B<sup>T</sup></td><td>88.73</td><td>88.00</td><td>90.55</td><td>84.02</td><td>82.42</td><td class="q">83.40</td></tr>
+<tr><td>Gemma4-31B<sup>T</sup></td><td>88.91</td><td>87.28</td><td>89.54</td><td>86.11</td><td>74.21</td><td class="q">81.51</td></tr>
+<tr><td>Gemma4-26B-A4B<sup>T</sup></td><td>88.70</td><td>86.23</td><td>88.77</td><td>84.48</td><td>74.61</td><td class="q">80.67</td></tr>
+<tr><td>Gemma4-E4B<sup>T</sup></td><td>82.01</td><td>75.06</td><td>82.28</td><td>76.84</td><td>69.65</td><td class="q">74.06</td></tr>
+<tr><td>Gemma4-E2B<sup>T</sup></td><td>80.71</td><td>71.54</td><td>78.90</td><td>73.87</td><td>63.97</td><td class="q">70.04</td></tr>
+</tbody></table></div>
+      <div class="keybox"><span class="k-best">非思考组最佳</span><span class="k-bestT">思考组最佳</span></div>
+      <p class="tbl-note">WildMTBench 为无参考 TransRubric、固定分母 5,000；HardMTBench 为 TransRubric / GEMBA；IFMTBench 为官方规则 + GPT-OSS-120B judge、对 valid samples 取均值，Total 汇总 7,344 条<span class="src">表 3 注</span>。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">6.5 领域拆分（WildMTBench 10 领域 × 500 条）</h3>
+  <ul class="prose">
+    <li>30B-A3B 在政治、金融、科技、医疗、其他 5 个领域非思考第一；法律、教育、文娱、生活社会距最佳 ≤ 0.35 分<span class="src">§3.4</span></li>
+    <li>「其他」领域领先 Qwen3.8-Max 3.23 分（90.93 vs 87.70）；最大差距在体育（90.17 vs 91.14）<span class="src">表 4</span></li>
+  </ul>
+  <details class="more wide">
+    <summary>表 4 全表：领域分数<span class="hint">无参考 TransRubric；Avg. = 10 领域等权均值</span></summary>
+    <div class="body">
+      <div class="tbl-wrap tall"><table>
+<thead><tr><th>模型</th><th>Politics</th><th>Finance</th><th>Tech.</th><th>Medical</th><th>Legal</th><th>Education</th><th>Culture &amp; Ent.</th><th>Sports</th><th>Life &amp; Social</th><th>Others</th><th class="q">Avg.</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="12">Hy-MT3（本文）</td></tr>
+<tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best">91.80</td><td class="best">91.41</td><td class="best">92.63</td><td class="best">92.32</td><td>92.57</td><td>89.73</td><td>91.55</td><td>90.17</td><td>89.90</td><td class="best">90.93</td><td class="best q">91.30</td></tr>
+<tr><td>Hy-MT3-7B</td><td>89.87</td><td>89.30</td><td>90.21</td><td>90.02</td><td>91.69</td><td>87.81</td><td>88.74</td><td>86.73</td><td>87.91</td><td>88.61</td><td class="q">89.09</td></tr>
+<tr><td>Hy-MT3-1.8B</td><td>84.45</td><td>84.26</td><td>86.66</td><td>85.38</td><td>87.43</td><td>83.89</td><td>83.72</td><td>80.16</td><td>82.89</td><td>85.64</td><td class="q">84.45</td></tr>
+<tr class="grp"><td colspan="12">Hy-MT2（前代）</td></tr>
+<tr><td>Hy-MT2-30B-A3B</td><td>84.17</td><td>84.17</td><td>83.72</td><td>81.33</td><td>86.15</td><td>82.14</td><td>84.13</td><td>83.86</td><td>83.01</td><td>83.49</td><td class="q">83.62</td></tr>
+<tr><td>Hy-MT2-7B</td><td>81.19</td><td>82.14</td><td>80.95</td><td>79.11</td><td>83.39</td><td>80.00</td><td>81.95</td><td>79.70</td><td>81.00</td><td>80.52</td><td class="q">80.99</td></tr>
+<tr><td>Hy-MT2-1.8B</td><td>76.73</td><td>78.11</td><td>77.97</td><td>75.14</td><td>80.99</td><td>76.47</td><td>76.94</td><td>73.41</td><td>73.93</td><td>79.38</td><td class="q">76.91</td></tr>
+<tr class="grp"><td colspan="12">通用模型 · 非思考</td></tr>
+<tr><td>Kimi-K3.1-Pro</td><td>90.78</td><td>89.51</td><td>91.45</td><td>91.12</td><td>91.86</td><td>89.66</td><td>90.48</td><td>90.84</td><td>88.53</td><td>88.04</td><td class="q">90.23</td></tr>
+<tr><td>DeepSeek-V4.1-Flash</td><td>89.85</td><td>90.32</td><td>90.96</td><td>90.89</td><td>91.82</td><td>89.36</td><td>89.61</td><td>90.21</td><td>88.30</td><td>86.91</td><td class="q">89.82</td></tr>
+<tr><td>Qwen3.8-Max</td><td>90.90</td><td>91.33</td><td>92.33</td><td>91.59</td><td class="best">92.74</td><td class="best">90.05</td><td class="best">91.61</td><td class="best">91.14</td><td class="best">90.03</td><td>87.70</td><td class="q">90.94</td></tr>
+<tr><td>Qwen3.8-Flash-Next</td><td>87.38</td><td>86.22</td><td>88.23</td><td>86.99</td><td>88.42</td><td>85.72</td><td>86.32</td><td>86.09</td><td>83.72</td><td>83.68</td><td class="q">86.28</td></tr>
+<tr><td>Qwen3.8-27B</td><td>86.11</td><td>86.21</td><td>87.77</td><td>85.83</td><td>88.18</td><td>84.96</td><td>85.21</td><td>84.76</td><td>82.68</td><td>82.94</td><td class="q">85.46</td></tr>
+<tr><td>Qwen3.6-35B-A3B</td><td>85.24</td><td>85.96</td><td>86.36</td><td>85.49</td><td>87.14</td><td>83.84</td><td>83.87</td><td>83.88</td><td>81.54</td><td>81.97</td><td class="q">84.53</td></tr>
+<tr><td>Gemma4-31B</td><td>86.63</td><td>80.29</td><td>86.00</td><td>85.21</td><td>87.88</td><td>83.61</td><td>87.20</td><td>87.40</td><td>79.96</td><td>83.48</td><td class="q">84.77</td></tr>
+<tr><td>Gemma4-26B-A4B</td><td>86.21</td><td>85.75</td><td>86.80</td><td>85.98</td><td>88.16</td><td>84.22</td><td>86.26</td><td>84.88</td><td>82.56</td><td>83.24</td><td class="q">85.41</td></tr>
+<tr><td>Gemma4-E4B</td><td>81.37</td><td>82.74</td><td>84.17</td><td>81.12</td><td>84.77</td><td>82.29</td><td>82.19</td><td>78.75</td><td>82.29</td><td>81.36</td><td class="q">82.11</td></tr>
+<tr><td>Gemma4-E2B</td><td>74.80</td><td>76.62</td><td>80.76</td><td>76.22</td><td>81.29</td><td>78.59</td><td>77.43</td><td>68.42</td><td>77.16</td><td>77.73</td><td class="q">76.90</td></tr>
+<tr class="grp"><td colspan="12">翻译专用模型</td></tr>
+<tr><td>Index-Translate-35B-A3B</td><td>84.57</td><td>87.14</td><td>87.97</td><td>86.22</td><td>87.65</td><td>86.12</td><td>87.06</td><td>85.51</td><td>86.44</td><td>85.97</td><td class="q">86.47</td></tr>
+<tr><td>Index-Translate-9B</td><td>84.48</td><td>86.91</td><td>87.14</td><td>85.49</td><td>88.05</td><td>85.36</td><td>87.06</td><td>84.34</td><td>85.88</td><td>84.69</td><td class="q">85.94</td></tr>
+<tr><td>Index-Translate-2B</td><td>76.05</td><td>79.68</td><td>79.84</td><td>77.84</td><td>81.55</td><td>77.73</td><td>76.39</td><td>73.15</td><td>75.30</td><td>78.10</td><td class="q">77.56</td></tr>
+<tr><td>Tower-Plus-72B</td><td>84.36</td><td>85.70</td><td>85.91</td><td>84.72</td><td>86.86</td><td>84.52</td><td>84.22</td><td>83.84</td><td>81.99</td><td>83.38</td><td class="q">84.55</td></tr>
+<tr class="grp"><td colspan="12">思考模式（T）</td></tr>
+<tr><td>GPT-6.1-Sol<sup>T</sup></td><td>91.71</td><td>91.85</td><td>92.70</td><td>93.28</td><td>93.71</td><td>91.62</td><td>93.09</td><td>93.67</td><td>91.26</td><td>92.10</td><td class="q">92.50</td></tr>
+<tr><td>Claude-Opus-5.5<sup>T</sup></td><td>92.54</td><td>91.91</td><td>92.18</td><td>92.02</td><td>93.40</td><td>91.51</td><td>91.91</td><td>93.01</td><td>91.87</td><td>90.53</td><td class="q">92.09</td></tr>
+<tr><td>Gemini-4-Argon<sup>T</sup></td><td>91.08</td><td>89.92</td><td>90.91</td><td>92.16</td><td>91.80</td><td>88.87</td><td>89.71</td><td>91.03</td><td>89.89</td><td>87.60</td><td class="q">90.30</td></tr>
+<tr><td>Kimi-K3.1-Pro<sup>T</sup></td><td>93.56</td><td>92.78</td><td>94.46</td><td>94.16</td><td>94.66</td><td>92.88</td><td>93.49</td><td>94.12</td><td>93.20</td><td>91.75</td><td class="q">93.51</td></tr>
+<tr><td>DeepSeek-V4.1-Flash<sup>T</sup></td><td class="bestT">94.31</td><td class="bestT">93.41</td><td class="bestT">94.86</td><td class="bestT">94.58</td><td class="bestT">95.59</td><td class="bestT">93.08</td><td class="bestT">94.81</td><td class="bestT">94.89</td><td class="bestT">93.39</td><td class="bestT">93.15</td><td class="bestT q">94.21</td></tr>
+<tr><td>GLM-5.3<sup>T</sup></td><td>90.84</td><td>90.92</td><td>92.28</td><td>91.95</td><td>93.28</td><td>90.96</td><td>91.98</td><td>92.03</td><td>90.24</td><td>89.47</td><td class="q">91.39</td></tr>
+<tr><td>Qwen3.8-Max<sup>T</sup></td><td>91.58</td><td>92.04</td><td>93.29</td><td>92.73</td><td>93.32</td><td>91.62</td><td>92.34</td><td>92.65</td><td>91.31</td><td>88.75</td><td class="q">91.96</td></tr>
+<tr><td>Qwen3.8-Flash-Next<sup>T</sup></td><td>90.06</td><td>90.90</td><td>92.30</td><td>91.77</td><td>91.57</td><td>90.02</td><td>90.39</td><td>89.41</td><td>88.70</td><td>88.94</td><td class="q">90.40</td></tr>
+<tr><td>Qwen3.8-27B<sup>T</sup></td><td>91.00</td><td>90.36</td><td>92.81</td><td>91.22</td><td>92.14</td><td>89.61</td><td>90.18</td><td>90.13</td><td>88.76</td><td>89.31</td><td class="q">90.55</td></tr>
+<tr><td>Qwen3.6-35B-A3B<sup>T</sup></td><td>88.67</td><td>87.99</td><td>90.12</td><td>90.53</td><td>90.74</td><td>87.60</td><td>88.98</td><td>88.93</td><td>86.32</td><td>87.46</td><td class="q">88.73</td></tr>
+<tr><td>Gemma4-31B<sup>T</sup></td><td>89.93</td><td>87.06</td><td>89.63</td><td>89.12</td><td>91.06</td><td>87.28</td><td>90.71</td><td>89.74</td><td>86.58</td><td>88.00</td><td class="q">88.91</td></tr>
+<tr><td>Gemma4-26B-A4B<sup>T</sup></td><td>89.01</td><td>87.82</td><td>89.41</td><td>89.45</td><td>89.91</td><td>87.03</td><td>89.56</td><td>89.30</td><td>87.30</td><td>88.16</td><td class="q">88.70</td></tr>
+<tr><td>Gemma4-E4B<sup>T</sup></td><td>81.93</td><td>82.52</td><td>83.70</td><td>82.06</td><td>84.79</td><td>82.22</td><td>82.06</td><td>78.90</td><td>81.31</td><td>80.61</td><td class="q">82.01</td></tr>
+<tr><td>Gemma4-E2B<sup>T</sup></td><td>78.22</td><td>82.08</td><td>85.02</td><td>80.84</td><td>84.25</td><td>81.64</td><td>80.18</td><td>72.05</td><td>81.59</td><td>81.26</td><td class="q">80.71</td></tr>
+</tbody></table></div>
+      <div class="keybox"><span class="k-best">非思考组最佳</span><span class="k-bestT">思考组最佳</span></div>
+      <p class="tbl-note">商用翻译 API 未评测。论文图 4 为同一数据的雷达图，因裁图缺失标签未引用。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">6.6 相对 Hy-MT2 的提升从哪来</h3>
+  <div class="grid2 wide">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>指标（5,000 条）</th><th>Hy-MT2-30B</th><th>Hy-MT3-30B</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td>平均分 ↑</td><td>83.62</td><td>91.30</td><td class="up">+7.68</td></tr>
+          <tr><td>满分率（=100）↑</td><td>25.5%</td><td>40.6%</td><td class="up">+15.1 pt</td></tr>
+          <tr><td>≥ 90 分占比 ↑</td><td>46.1%</td><td>70.9%</td><td class="up">+24.8 pt</td></tr>
+          <tr><td>≥ 80 分占比 ↑</td><td>68.2%</td><td>87.2%</td><td class="up">+19.0 pt</td></tr>
+          <tr><td>差译率（&lt; 60）↓</td><td>7.4%</td><td>2.2%</td><td class="up">−5.2 pt（−70%）</td></tr>
+          <tr><td>每样本 issue 数 ↓</td><td>2.14</td><td>1.13</td><td class="up">−1.01（−47%）</td></tr>
+        </tbody>
+      </table>
+      <p class="tbl-note" style="padding:0 10px 8px">表 5a。逐样本对比：Hy-MT3 胜 58.9%、负 15.5%<span class="src">§3.5</span>，余 25.6% 持平<span class="src calc">推算</span>。</p>
+    </div>
+    <div class="chart-cell">
+      <svg class="chart" viewBox="0 0 470 250" role="img" aria-label="错误类型样本占比">
+<text class="ch-t" x="0" y="14">含该类错误的样本占比（WildMTBench-202611，5,000 条）</text>
+<text class="ch-src" x="0" y="29">表 5b · 横轴从 0 起 · 类型不互斥</text>
+<line class="grid" x1="150.0" x2="150.0" y1="36" y2="224"/>
+<text class="ch-ax" x="150.0" y="242" text-anchor="middle">0%</text>
+<line class="grid" x1="240.0" x2="240.0" y1="36" y2="224"/>
+<text class="ch-ax" x="240.0" y="242" text-anchor="middle">20%</text>
+<line class="grid" x1="330.0" x2="330.0" y1="36" y2="224"/>
+<text class="ch-ax" x="330.0" y="242" text-anchor="middle">40%</text>
+<line class="grid" x1="420.0" x2="420.0" y1="36" y2="224"/>
+<text class="ch-ax" x="420.0" y="242" text-anchor="middle">60%</text>
+<text class="ch-lbl" x="142" y="62" text-anchor="end">Accuracy（误译）</text>
+<rect class="bar-o" x="150" y="44" width="252.0" height="15" rx="3"/>
+<text class="ch-val" x="408.0" y="56">56.0%</text>
+<rect class="bar-q" x="150" y="62" width="143.1" height="15" rx="3"/>
+<text class="ch-val" x="299.1" y="74">31.8%</text>
+<text class="ch-delta" x="466" y="66" text-anchor="end">−43%</text>
+<text class="ch-lbl" x="142" y="108" text-anchor="end">Terminology（术语）</text>
+<rect class="bar-o" x="150" y="90" width="127.4" height="15" rx="3"/>
+<text class="ch-val" x="283.4" y="102">28.3%</text>
+<rect class="bar-q" x="150" y="108" width="80.5" height="15" rx="3"/>
+<text class="ch-val" x="236.5" y="120">17.9%</text>
+<text class="ch-delta" x="466" y="112" text-anchor="end">−37%</text>
+<text class="ch-lbl" x="142" y="154" text-anchor="end">Completeness（漏/增译）</text>
+<rect class="bar-o" x="150" y="136" width="95.4" height="15" rx="3"/>
+<text class="ch-val" x="251.4" y="148">21.2%</text>
+<rect class="bar-q" x="150" y="154" width="24.8" height="15" rx="3"/>
+<text class="ch-val" x="180.8" y="166">5.5%</text>
+<text class="ch-delta" x="466" y="158" text-anchor="end">−74%</text>
+<text class="ch-lbl" x="142" y="200" text-anchor="end">Instruction following</text>
+<rect class="bar-o" x="150" y="182" width="74.2" height="15" rx="3"/>
+<text class="ch-val" x="230.2" y="194">16.5%</text>
+<rect class="bar-q" x="150" y="200" width="44.1" height="15" rx="3"/>
+<text class="ch-val" x="200.1" y="212">9.8%</text>
+<text class="ch-delta" x="466" y="204" text-anchor="end">−40%</text>
+</svg>
+      <div class="chart-legend"><span class="l3">Hy-MT2-30B-A3B</span><span class="l1">Hy-MT3-30B-A3B</span></div>
+    </div>
+  </div>
+  <p class="prose">论文解释：指令遵循错误的下降主要来自「不再自行续写/扩写源文」和「更好地保留格式与标签」<span class="src">§3.5</span>。注意这些统计全部来自 LLM judge 的错误标签，不是人工标注。</p>
+
+  <details class="more wide">
+    <summary>案例（图 6 摘录）<span class="hint">原文为排版表格，未提供裁图</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table class="case">
+          <thead><tr><th>类型</th><th>源文要点</th><th>Hy-MT2</th><th>Hy-MT3</th></tr></thead>
+          <tbody>
+            <tr><td>误译</td><td>夏雨雨感动无数国人，14亿人为之动容</td><td>把人名「夏雨雨」译成 “The summer rains”，并把「动容」过度译为 “moved to tears”</td><td>“Xia Yuyu Moved Countless Chinese People—1.4 Billion Were Touched”</td></tr>
+            <tr><td>误译（增译）</td><td>Creatine MagnaPower® unites the powerful pairing of creatine and magnesium…</td><td>加入源文没有的「卓越功效」「完美」</td><td>忠实译出 “powerful pairing”“designed to support”</td></tr>
+            <tr><td>漏译</td><td>&lt;x0&gt;…to a Chippy Exhibition Victory…&lt;/x0&gt;</td><td>丢掉 “Chippy Exhibition”</td><td>译为「对抗激烈的表演赛」，并保留 &lt;x0&gt; 标签</td></tr>
+            <tr><td>漏译</td><td>野球场硬核投篮，肘姐出手就进</td><td>丢掉「硬核」</td><td>“Hardcore shots on the street court…”</td></tr>
+            <tr><td>指令遵循</td><td>英文参考文献条目译中文</td><td>把作者名与期刊名也译成中文</td><td>按引用惯例保留作者与期刊原文</td></tr>
+            <tr><td>指令遵循</td><td>要求「最符合口语表达」</td><td>正式书面腔</td><td>更口语化的表达</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">来源：论文图 6 与 §3.6。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">6.7 垂直场景：游戏与图像翻译</h3>
+  <div class="grid2 wide">
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模型</th><th>Off-target↓</th><th>占位符↓</th><th>富文本↓</th><th>术语↓</th><th class="q">总分↑</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best">0.24%</td><td class="best">0.08%</td><td class="best">0.08%</td><td class="best">0.08%</td><td class="best q">89.6</td></tr>
+            <tr><td>Gemini 3.1 Pro<sup>T</sup></td><td>0.38%</td><td class="best">0.08%</td><td>0.19%</td><td>0.54%</td><td class="q">88.7</td></tr>
+            <tr><td>GPT-5.5<sup>T</sup></td><td>0.58%</td><td>0.15%</td><td>0.46%</td><td>0.27%</td><td class="q">88.6</td></tr>
+            <tr><td>DeepSeek-V4-Pro<sup>T</sup></td><td>0.65%</td><td>0.12%</td><td>0.46%</td><td>0.54%</td><td class="q">88.3</td></tr>
+            <tr><td>Qwen3.6-35B-A3B<sup>T</sup></td><td>2.81%</td><td>0.42%</td><td>1.38%</td><td>1.15%</td><td class="q">83.4</td></tr>
+            <tr><td>Gemma4-26B-A4B<sup>T</sup></td><td>2.11%</td><td>0.35%</td><td>1.38%</td><td>0.81%</td><td class="q">83.2</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">表 6，游戏翻译人评。错误率 = 含该类错误的样本占比；总分为人工整体评分。评测集与人评协议与王者荣耀团队共建；样本量 <span class="nd">原文未披露</span>。对比对象均为思考模式，且与主表不是同一批模型（Gemini 3.1 Pro、GPT-5.5、DeepSeek-V4-Pro）。</p>
+    </div>
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模型（VISTA-Bench 文本轨）</th><th class="q">翻译质量</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Hy-MT3-30B-A3B</td><td class="best q">45.73</td></tr>
+            <tr><td>Gemma4-26B-A4B</td><td class="q">45.46</td></tr>
+            <tr><td>Qwen3.6-35B-A3B</td><td class="q">41.82</td></tr>
+            <tr><td>Index-Translate-35B-A3B</td><td class="q">43.63</td></tr>
+            <tr><td>Index-Translate-9B</td><td class="q">43.05</td></tr>
+            <tr><td>Index-Translate-2B</td><td class="q">33.35</td></tr>
+            <tr><td>GPT-6.1-Sol<sup>T</sup></td><td class="bestT q">51.97</td></tr>
+            <tr><td>GLM-5.3<sup>T</sup></td><td class="q">42.84</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">表 7。图片先经 PaddleOCR 识别，再把文本交给各模型，模型看不到图；text-only judge 按图像专属 rubric 判分（不看图、不看参考），原子条目按核心 / 支持 / 次要 = 3 / 2 / 1 加权，对 506 个语向取平均。OCR 错误无法在无图条件下恢复，绝对分偏低，只适合同一 OCR 输入下的相对比较<span class="src">表 7 注</span>。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 新在哪 ============ -->
+<section class="sec" id="novel">
+  <div class="sec-head">
+    <div class="sec-num">07 · WHAT'S NEW</div>
+    <h2>新在哪</h2>
+    <p class="sec-intro">方法细节没公开，所以「新」主要落在评测与场景上。量化、MoE 属于常规工程，不列入。</p>
+  </div>
+  <div class="novel wide">
+    <div class="card nv"><h4>TransRubric：rubric + 错误类型 + 严重度的翻译 judge，并开源</h4><p>一次判分同时产出可解释的 issue 标签和 0–100 分，支持有参考 / 无参考两种模式<span class="src">§2</span>。</p><p class="why">可核对：WMT26 Task 2 上 PDP 0.744 / Avg Corr 0.832<span class="src">表 1</span>；10 次重复标准差 3.31 vs 人工 15.57<span class="src">§2</span>。</p></div>
+    <div class="card nv"><h4>用错误标签做代际归因，而不只比均分</h4><p>以「含某类错误的样本占比」和分数分布（满分率、≥90、&lt;60、每样本 issue 数）对比两代模型，把 +7.68 的均分提升拆到忠实度上<span class="src">表 5</span>。</p><p class="why">可核对：漏/增译 −74%、误译 −43%、术语 −37%、指令遵循 −40%<span class="src">表 5b</span>。</p></div>
+    <div class="card nv"><h4>非思考小激活模型对标思考模式大模型，并给出算力口径</h4><p>以 2 × 激活参数 × 生成 token 估算每样本算力，把质量和算力放在一张图上比较<span class="src">图 3</span>。</p><p class="why">可核对：30B-A3B &lt; 1 TFLOP/样本，Avg. 88.50 高于非思考的 Qwen3.8-Max 88.02<span class="src">§3.2 / 表 2</span>。</p></div>
+    <div class="card nv"><h4>语种 38 → 102，低资源增益集中在小模型</h4><p>新增 64 种语言<span class="src">表 9</span>；1.8B 在新增语种 ZH⇔XX 上 24.44 → 73.48<span class="src">表 2</span>。</p><p class="why">数据怎么补的未披露，只能确认结果。</p></div>
+    <div class="card nv"><h4>两个工业场景的专用评测：游戏硬约束错误率 + OCR 级联</h4><p>游戏评测拆成 off-target、占位符、富文本、术语四项错误率，并开源接入工具链<span class="src">§3.7</span>；图像翻译在 PaddleOCR 级联设定下评测<span class="src">§3.8</span>。</p><p class="why">可核对：术语错误率 0.08% vs Gemini 3.1 Pro 0.54%<span class="src">表 6</span>；VISTA-Bench 45.73<span class="src">表 7</span>。</p></div>
+  </div>
+</section>
+
+<!-- ============ 08 启示 ============ -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE EDITING</div>
+    <h2>对图像编辑数据 / 评测 / caption 的启示</h2>
+    <p class="sec-intro">每条先写论文做法（带出处），再写可迁移做法。<b>橙色「迁移建议」都是本页观点，不是论文内容。</b></p>
+
+    <div class="impl-group">评测协议</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">E1</span>judge 先列错误，再给分</h4>
+        <p class="paper">论文：judge 对照 rubric 列出每个 issue 的类型与严重度，再出 0–100 分；分数可解释，并能直接汇总成错误分析<span class="src">§2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 judge 输出改成「issue 列表 + 分数」，类型固定为如：指令未执行 / 过度编辑 / 非编辑区被改 / 身份或主体漂移 / 文字渲染错误 / 画质退化，每条带严重度。均分之外，同时能回答「错在哪」。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">E2</span>上线前先量 judge 的稳定性和人类一致性</h4>
+        <p class="paper">论文：同一译文 judge 重复打 10 次，对比 10 名人工的标准差（3.31 vs 15.57）；再用专家金标算成对准确率，judge 59.91%，人类均值 54.7%<span class="src">§2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给编辑 judge 做同样两项体检：①同一 (源图, 指令, 结果) 重复判 N 次看标准差；②每源图配 3 个候选结果，按专家金标算成对偏好准确率，并和每位标注员单独比较，而不只和「人类均值」比较。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">E3</span>固定分母：失败、拒答、judge 解析失败都记 0</h4>
+        <p class="paper">论文：以应有样本数为分母，空输出和未打分样本记 0，并在表注写明 judge 失败条数<span class="src">§2 / 表 4 注</span>；但 IFMTBench 改用 valid samples 均值<span class="src">表 3 注</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测统一用固定分母，生成失败、安全拦截、输出尺寸不符都计 0 并单列条数；同一份报告里不要混用「有效样本均值」，否则掉样本多的模型反而占便宜。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">E4</span>主 judge 不要和被测模型同源</h4>
+        <p class="paper">论文：主指标的两个 judge 之一 DeepSeek-V4.1-Flash 同时是被比较的 baseline；元评测则用的是另一套 judge（Gemini 3.6 Flash）<span class="src">§2 / 表 2 注</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测里若用某 VLM 当 judge，就不要把它（或同家族）编辑模型的结果直接与他人同榜；元评测要用<b>实际上线的那套 judge 组合</b>来做。</p>
+      </div>
+    </div>
+
+    <div class="impl-group">数据与基准构建</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">D1</span>真实请求集：领域均分 + 日期版本号</h4>
+        <p class="paper">论文：WildMTBench-202611 由真实场景数据组成，5,000 条在 10 个领域各 500 条，无参考评测；名字里带版本日期<span class="src">§3.1 / 表 4 注</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑在线评测集从真实用户指令抽样，按编辑类型（换背景 / 增删物体 / 改文字 / 人像精修…）等量分层，不按自然流量比例；集名带日期，定期刷新，旧版冻结做回归。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">D2</span>单约束 / 多约束分开报</h4>
+        <p class="paper">论文：IFMTBench 拆 Simple（单约束）与 Complex（多约束）；30B-A3B Simple 91.02，Complex 只有 79.74，落后 Qwen3.8-Max 的 82.84<span class="src">表 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑指令按「单操作 / 多操作组合」切子集分开报分；多操作样本往往是均分掩盖的短板，训练集也应单独统计多操作 caption 的占比。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">D3</span>按「难点特征」分层，并单列硬约束错误率</h4>
+        <p class="paper">论文：游戏评测集按文本长度、富文本、占位符分层，另报 off-target / 占位符 / 富文本 / 术语四项错误率，与人评总分并列<span class="src">§3.7 / 表 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑集按难点特征分层（小目标、多人、含文字、透明 / 反光材质…），并把「绝不能错」的项（非编辑区像素改动、文字错字、logo 变形）做成单独错误率，不并进总分。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">D4</span>上游噪声固定，只做相对比较</h4>
+        <p class="paper">论文：图像翻译统一用 PaddleOCR 结果作输入，judge 不看图；作者明说绝对分偏低，只适合同一 OCR 输入下的相对比较<span class="src">表 7 注</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>如果编辑流程依赖上游模块（分割 mask、OCR、VLM 改写的指令），评测时冻结上游产物，所有被测模型吃同一份输入，并在报告里写明绝对分不可跨设置比较。</p>
+      </div>
+    </div>
+
+    <div class="impl-group">Caption 与标注</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">C1</span>把「增译 / 漏译」当成 caption 的头号错误</h4>
+        <p class="paper">论文：Hy-MT2 会给营销文案加上源文没有的「卓越功效」「完美」，也会丢掉 “Chippy Exhibition”；completeness 错误从 21.2% 降到 5.5% 是最大单项改进<span class="src">§3.6 / 表 5b</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑训练对的 caption 质检至少分三类：<b>增写</b>（描述了 src→tgt 之间不存在的变化）、<b>漏写</b>（真实发生的变化没写）、<b>误写</b>；按「含该类错误的样本占比」统计，而不是只给 caption 打一个总分。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C2</span>让模型容忍上游噪声，而不是假设输入干净</h4>
+        <p class="paper">论文：针对 OCR 错字、漏字、错误切分，加强上下文理解与纠错（具体做法未披露）<span class="src">§3.8</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型的指令常由 VLM 自动改写，训练时可混入带轻度噪声的 caption（错别字、遗漏属性），评测时另设「噪声指令」子集，测鲁棒性。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C3</span>格式 / 标签保真作为 caption 规范的一部分</h4>
+        <p class="paper">论文：指令遵循错误下降主要来自「不再续写扩写源文」和「保留格式与标签」，案例中保留 &lt;x0&gt; 标签与参考文献原文<span class="src">§3.5 / §3.6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>结构化 caption（JSON 编辑操作 + 自然语言）要对字段、引号、专名做「原样保留」校验；VLM 生成 caption 时禁止补充图中没有的品牌名、修饰语，可用规则 + judge 双检。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 局限 ============ -->
+<section class="sec" id="limits">
+  <div class="sec-head">
+    <div class="sec-num">09 · CAVEATS</div>
+    <h2>局限与存疑</h2>
+  </div>
+  <ul class="limits wide">
+    <li class="key"><b>性质：评测 / 发布报告，不是完整技术报告。</b>没有架构参数、训练数据、配比、训练阶段、超参，也没有任何消融；−74% 漏译这类提升无法归因到具体数据或方法<span class="src">全文</span>。</li>
+    <li class="key"><b>主指标自研，且 judge 与 baseline 重叠。</b>TransRubric 的两个 judge 之一 DeepSeek-V4.1-Flash 本身是被比较模型<span class="src">表 2 注</span>；WMT26 元评测用的是 Gemini 3.6 Flash 单 judge<span class="src">§2</span>，验证结论不能直接套到正文实际用的 DeepSeek + Qwen 组合上。</li>
+    <li><b>换指标幅度明显缩水。</b>Hy-MT2→Hy-MT3（30B-A3B）在 FLORES-33 ZH⇔XX 上 TransRubric +3.64、GEMBA 仅 +0.32；HardMTBench 上 TransRubric +7.55、GEMBA +0.96<span class="src calc">推算</span>（数据见表 2、表 3）。按 GEMBA，FLORES-33 三个子集最佳都是 Qwen3.8-Max<span class="src">表 2</span>。</li>
+    <li><b>元评测领先很薄。</b>TransRubric Avg Corr 0.832 vs 官方第一 0.830，SPA 0.920 低于 0.924；它不是官方提交，其他系统数字取自 WMT26 findings<span class="src">表 1 注</span>。</li>
+    <li><b>人机对照的范围窄。</b>只有中⇔英、651 条、英语专业标注员；金标由标注员自己的分数修订而来<span class="src">§2</span>。</li>
+    <li><b>内部集不可复现。</b>WildMTBench-202611 原文未说明是否公开；游戏评测集样本量和人评协议细节未披露<span class="src">§3.1 / §3.7</span>。</li>
+    <li><b>游戏对比不同代。</b>表 6 的对手是 Gemini 3.1 Pro、GPT-5.5、DeepSeek-V4-Pro，而主表对比的是 Gemini-4-Argon、GPT-6.1-Sol 等；也未列 Hy-MT2<span class="src">表 6</span>。</li>
+    <li><b>图像翻译证据单薄。</b>只报了 30B-A3B，没有 Hy-MT2 和 7B/1.8B；对 Gemma4-26B-A4B 仅领先 0.27（45.73 vs 45.46）；judge 不看图<span class="src">表 7</span>；「增强纠错」怎么做未披露。</li>
+    <li><b>聚合口径不统一。</b>TransRubric 系列用固定分母、失败记 0，IFMTBench 用 valid samples 均值<span class="src">表 3 注</span>，两者对「无效输出」的惩罚不同。</li>
+    <li><b>算力横轴无法复核。</b>只给了公式（2 × 激活参数 × 生成 token），各模型激活参数和平均生成长度没有列表<span class="src">图 3</span>。</li>
+    <li><b>「低资源」命名偏宽。</b>64 种「low-resource」语言含瑞典语、丹麦语、芬兰语等<span class="src">表 9</span>，读数时应理解为「上代未覆盖语种」。</li>
+    <li><b>思考模式仍有差距。</b>WildMTBench 上 DeepSeek-V4.1-Flash<sup>T</sup> 94.21、Kimi-K3.1-Pro<sup>T</sup> 93.51 高于 91.30<span class="src">表 3</span>；论文用的是「approaches」，不是「超过」。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 图表索引 ============ -->
+<section class="sec" id="figs">
+  <div class="sec-head">
+    <div class="sec-num">10 · INDEX</div>
+    <h2>图表索引</h2>
+  </div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>编号</th><th>内容</th><th>本页处理</th></tr></thead>
+      <tbody>
+        <tr><td>图 1</td><td>总体性能柱状图（通用 / WildMTBench / IFMTBench）</td><td>裁图缺图例与横轴、带 arXiv 水印，未引用；§6.2 据表 2、3 重绘</td></tr>
+        <tr><td>图 2</td><td>TransRubric vs 10 名人工：稳定性、成对准确率</td><td>裁图缺前两名与坐标，未引用；§6.1 据 §2 数字重绘</td></tr>
+        <tr><td>图 3</td><td>质量 vs 推理算力</td><td>§6.3 引用原图（CSS 隐去裁进来的正文）</td></tr>
+        <tr><td>图 4</td><td>WildMTBench 领域雷达图</td><td>裁图缺领域标签，未引用；用表 4 代替</td></tr>
+        <tr><td>图 5</td><td>错误类型样本占比</td><td>裁图缺图例与类目，未引用；§6.6 据表 5b 重绘</td></tr>
+        <tr><td>图 6</td><td>案例对比</td><td>§6.6 文字摘录</td></tr>
+        <tr><td>表 1</td><td>WMT26 Task 2 元评测</td><td>§6.1</td></tr>
+        <tr><td>表 2</td><td>通用多语翻译（TransRubric / GEMBA）</td><td>§6.2 节选 + 全表</td></tr>
+        <tr><td>表 3</td><td>WildMTBench / HardMTBench / IFMTBench</td><td>§6.4 全表</td></tr>
+        <tr><td>表 4</td><td>WildMTBench 领域分数</td><td>§6.5 全表</td></tr>
+        <tr><td>表 5</td><td>Hy-MT2 vs Hy-MT3 细粒度对比</td><td>§6.6</td></tr>
+        <tr><td>表 6</td><td>游戏翻译人评</td><td>§6.7</td></tr>
+        <tr><td>表 7</td><td>VISTA-Bench 图像翻译</td><td>§6.7</td></tr>
+        <tr><td>表 8</td><td>量化</td><td>§05 全表</td></tr>
+        <tr><td>表 9</td><td>102 种支持语言</td><td>§04 语种条 + 清单</td></tr>
+        <tr><td>示意图 ×2</td><td>使用场景与部署；TransRubric 流程</td><td>本页绘制，标注「示意」</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页基于 Tencent Hunyuan Team《Hy-MT3: More Accurate, Robust and Practical Multilingual Translation Models in the Wild》（<a href="https://arxiv.org/abs/2611.27673" target="_blank" rel="noopener">arXiv:2611.27673</a>；v1 发布于 2026-11-20，本页按 v2 PDF 核对）。
+    文中数字均来自原文，标 <span class="src calc">推算</span> 的为本页据原文数字计算；「迁移建议」为本页观点，不代表论文作者。论文图片版权归原作者所有，重绘图与示意图依据原文数据绘制。
+    <br><a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

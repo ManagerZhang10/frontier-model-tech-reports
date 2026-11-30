@@ -1,5 +1,15 @@
 # 更新日志
 
+## 2026-11-30
+
+- 本周（2026-11-23 至 11-30）新增 5 篇：3 篇深读 + 2 篇【短记】（短记仅依据官方博客 / 系统卡，不是完整深读）：
+  - [Qwen-Image-HD](./reports/image/qwen-image-hd/)（图像生成 · 高分辨率；研究型论文，不是完整模型技术报告）
+  - [Nemotron-Labs-VisualCreation](./reports/image/nemotron-labs-visualcreation/)（图像生成 · Agentic 创作；系统论文）
+  - [Hy-MT3](./reports/llm/hy-mt3/)（LLM · 多语种翻译；arXiv v1 为 2026-11-20，略早于窗口）
+  - [【短记】GLM-5.4](./reports/llm/glm-5.4-blog/)（LLM · 短记，仅官方博客）
+  - [【短记】Claude Fable 5.2 / Mythos 5.2 System Card](./reports/llm/claude-fable-5.2-card/)（LLM · 短记；系统卡封面 2026-11-09，上周遗留候选）
+- 其余候选与跳过项记入 CANDIDATES.md。
+
 ## 2026-11-23
 
 - 本周（2026-11-16 至 11-23）新增 3 篇【短记】（均为官方新闻稿 / 系统卡 / 模型卡，不是完整深读）：

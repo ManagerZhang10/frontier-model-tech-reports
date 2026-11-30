@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen-Image-HD 深读 · 块级自回归扩散做 4K 生成 | 前沿模型技术报告</title>
+<meta name="description" content="Qwen-Image-HD（Qwen Team, Alibaba, arXiv 2611.32736）中文深读：1K tile 块级自回归扩散、双尺度历史、画布对齐 RoPE、NSE 条纹指标、Wavefront 并行推理。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+/* —— 本页特有：原图显示裁切（只裁页边水印 / 半截标签，不改原文件） —— */
+.crop { position: relative; overflow: hidden; }
+figure.fig .crop img { max-width: none; }
+.crop-f1 { aspect-ratio: 971 / 724; }
+figure.fig .crop-f1 img { width: 121.83%; margin-left: -21.83%; }
+.crop-f5 { aspect-ratio: 1132 / 603; }
+/* —— 本页 SVG 示意 —— */
+.arr { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.arr-w { stroke: var(--warm); stroke-width: 1.6; fill: none; }
+.dash { stroke-dasharray: 5 4; }
+.ah { fill: var(--muted); }
+.ah-w { fill: var(--warm); }
+.dg-train { fill: var(--card); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.dg-good { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.dg-lbl { fill: var(--warm); font: 600 11px var(--f-body); }
+.cv-cell { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.cv-done { fill: var(--bg-accent); stroke: var(--line); stroke-width: 1; }
+.cv-tgt { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 2; }
+.cv-nb { fill: color-mix(in srgb, var(--accent) 38%, transparent); stroke: var(--accent); stroke-width: 1.2; }
+.cv-c { fill: var(--muted); font: 500 10px var(--f-mono); }
+.cv-n { fill: var(--ink); font: 700 15px var(--f-mono); text-anchor: middle; }
+.cv-act { fill: color-mix(in srgb, var(--accent) 22%, var(--card)); stroke: var(--accent); stroke-width: 1.4; }
+.bar-w { fill: var(--warm); }
+.ratio .rbar .n { background: var(--bar-other); color: var(--ink); }
+.tpl { font: 500 .86rem/1.6 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; margin: 8px 0; color: var(--ink-2); }
+td.second { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent); }
+.keybox .k-2nd { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · 图像生成</div>
+    <h1>Qwen-Image-HD<span class="sub">Autoregressive Diffusion for High Definition Image Generation</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Qwen Team, Alibaba</b></span>
+      <span>发布 <b>2026-11-24</b>（arXiv v1）</span>
+      <span>编号 <b>arXiv:2611.32736</b></span>
+      <span>通讯作者 <b>Chenfei Wu</b></span>
+    </div>
+    <p class="lede">不在整张 4K 画布上微调，而是让 Qwen-Image 2.0 一次只生成一块 1K tile：条件是上/左邻居的 256&nbsp;px 高清边带，加一张 1024² 的「历史缩略图」，三者统一映射到全画布 RoPE 坐标。每次调用的图像 token 上界 10,240<span class="src">§3.2</span>。和同底座的全图 4K SFT 相比，训练 FLOPs 少 68.0%，Overall 高 1.17 分，重复条纹也更少<span class="src">§4.3</span>。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>图像生成 · 高分辨率</span>
+      <span class="badge">研究型论文（不是完整模型技术报告）</span>
+      <span class="badge">开源：原文未披露</span>
+      <span class="badge">许可证：原文未披露</span>
+      <span class="badge">参数规模：原文未披露（底座 Qwen-Image 2.0）</span>
+      <span class="badge">定量评测 4096²；展示 18,920×14,190</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2611.32736" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>arXiv 摘要页</a>
+      <a href="https://arxiv.org/pdf/2611.32736" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>PDF</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>返回系列首页</a>
+    </div>
+    <figure class="fig card wide hero-fig">
+      <div class="img-pad"><div class="crop crop-f1"><img src="figures/fig1.jpg" alt="Qwen-Image-HD 生成样例：左侧为多张 4K 图，右侧为一张 18,920×14,190 的梯田图及逐级放大细节" loading="eager"></div></div>
+      <figcaption><b>生成样例。</b>左：多张 4K 输出；右：一张 18,920×14,190 的图（论文称 16K），红框 1 / 1a / 1b 为逐级放大。显示时裁掉了左侧页边的 arXiv 水印。<span class="from">来源：论文图 1</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑数据的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#index">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均出自 arXiv v1 原文；<span style="color:var(--warm)">橙色胶囊</span>为本文推算。</div>
+  </nav>
+
+  <main>
+    <!-- 01 速览 -->
+    <section class="sec" id="glance">
+      <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+      <div class="glance wide">
+        <div class="card stat"><div class="stat-k">底座</div><div class="stat-num sm">Qwen-Image 2.0</div><div class="stat-sub">生成 Transformer 全参训练；文本编码器、VAE 冻结</div><span class="src">§4.1</span></div>
+        <div class="card stat"><div class="stat-k">生成单元</div><div class="stat-num sm">1K tile × 4×4</div><div class="stat-sub">4096² 评测：R=C=4，tile 1024²，Serial 光栅序</div><span class="src">§3.1</span></div>
+        <div class="card stat"><div class="stat-k">每次调用图像 token</div><div class="stat-num">≤10,240</div><div class="stat-sub">全图 4K 为 65,536，是它的 6.4 倍（不计文本）</div><span class="src">§3.2</span></div>
+        <div class="card stat"><div class="stat-k">训练成本</div><div class="stat-num sm">20k 步 · 966 GPU·h</div><div class="stat-sub">同底座全图 SFT：6k 步 · 4,426 GPU·h</div><span class="src">§4.1</span></div>
+        <div class="card stat"><div class="stat-k">每步耗时</div><div class="stat-num sm">2.7 s vs 41.5 s</div><div class="stat-sub">同 batch、同 GPU 分配，约 15.4×</div><span class="src">§4.3</span></div>
+        <div class="card stat"><div class="stat-k">Qwen-Image-Bench 4K Overall</div><div class="stat-num">59.44</div><div class="stat-sub">SFT 58.27；FLUX-3-Image-Klein-Base 57.69</div><span class="src">表 1</span></div>
+        <div class="card stat"><div class="stat-k">NSE（重复条纹，越低越好）</div><div class="stat-num">0.0124</div><div class="stat-sub">SFT 0.0316，Nature-384</div><span class="src">§4.3</span></div>
+        <div class="card stat"><div class="stat-k">4 卡单图延迟</div><div class="stat-num">139 s</div><div class="stat-sub">Wavefront (Opt.)；Serial 166 s，SFT 180 s</div><span class="src">表 4</span></div>
+        <div class="card stat"><div class="stat-k">训练数据量</div><div class="stat-num sm"><span class="nd">原文未披露</span></div><div class="stat-sub">只给 12 类内容占比和宽高比分布</div><span class="src">图 4</span></div>
+        <div class="card stat"><div class="stat-k">版本</div><div class="stat-num sm">arXiv v1</div><div class="stat-sub">2026-11-24；本地 PDF 就是 v1</div><span class="src">PDF 页眉</span></div>
+      </div>
+    </section>
+
+    <!-- 02 TL;DR -->
+    <section class="sec" id="tldr">
+      <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五条要点</h2></div>
+      <div class="tldr wide">
+        <div class="card tl"><span class="idx">01</span><h3>4K 改成按 1K tile 做块级自回归</h3><p>每个 tile 的条件只有上/左邻居的 256&nbsp;px 边带和一张 1024² 历史缩略图，后者 token 数固定。每次调用的图像 token 上界 10,240，和画布尺寸无关<span class="src">§3.2</span>。</p></div>
+        <div class="card tl"><span class="idx">02</span><h3>算力更少，分数更高</h3><p>和同底座全图 4K SFT 比：Overall 59.44 vs 58.27，估算训练 FLOPs 750 vs 2,350 EFLOPs（−68.0%）<span class="src">§4.3</span>；只用到 525 EFLOPs 时已达 58.63，超过图中 SFT 的最高分<span class="src">§4.3</span>。</p></div>
+        <div class="card tl"><span class="idx">03</span><h3>自定义无参考条纹指标 NSE</h3><p>NSE 0.0124 vs SFT 0.0316<span class="src">§4.3</span>。在人工打分不同的配对 crop 上，NSE 与人工排序一致 90.79%（95% CI 83.58–97.01%）<span class="src">§4.3</span>。</p></div>
+        <div class="card tl"><span class="idx">04</span><h3>历史缩略图是承重墙</h3><p>去掉缩略图，Overall 掉 8.95 分；换成同 token 预算的 Recurrent Memory / Learned Compression，分别只有 56.10 / 56.88。去掉两类画布坐标对齐，各掉约 2 分<span class="src">表 3</span>。</p></div>
+        <div class="card tl caveat"><span class="idx">05</span><h3>Wavefront：用质量换延迟</h3><p>同一条反对角线上的 tile 并行生成，4 卡 139 s，比 Serial 4 卡快约 16%。代价是 Overall 59.44→58.52；改用 Wavefront 方式训练（58.26）也补不回来<span class="src">表 4</span>。</p></div>
+      </div>
+    </section>
+
+    <!-- 03 架构 -->
+    <section class="sec" id="arch">
+      <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：底座不动，改「输入怎么组织」</h2>
+        <p class="sec-intro">论文图 2 的裁图不完整（只裁到上半部分），这里不引用，改按图 2 的文字标注和 §3 重画示意。原文没提新增参数模块，改动都在条件构造、位置编码和损失范围上。</p></div>
+
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 1100 490" role="img" aria-label="Qwen-Image-HD 单个 tile 的前向与画布更新示意">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+            <marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-w"/></marker>
+          </defs>
+          <!-- top: train / infer -->
+          <rect x="20" y="14" width="250" height="44" rx="8" class="dg-train"/>
+          <text x="145" y="33" class="dg-t" text-anchor="middle">训练：只对 target 算 FM loss</text>
+          <text x="145" y="50" class="dg-s" text-anchor="middle">邻居、缩略图保持干净 · §3.1</text>
+          <rect x="590" y="14" width="250" height="44" rx="8" class="dg-vit"/>
+          <text x="715" y="33" class="dg-t" text-anchor="middle">推理：Rectified Flow 采样</text>
+          <text x="715" y="50" class="dg-s" text-anchor="middle">40 步 / tile，CFG 4 · §4.1</text>
+          <!-- output projection -->
+          <rect x="300" y="80" width="260" height="40" rx="8" class="dg-box"/>
+          <text x="430" y="105" class="dg-t" text-anchor="middle">Output Projection（预测速度场）</text>
+          <path d="M370 80 V68 H145 V58" class="arr dash" marker-end="url(#ah)"/>
+          <path d="M490 80 V68 H715 V58" class="arr" marker-end="url(#ah)"/>
+          <!-- backbone -->
+          <rect x="20" y="146" width="840" height="88" rx="10" class="dg-llm-hot"/>
+          <text x="440" y="176" class="dg-t" text-anchor="middle" style="font-size:14px">Qwen-Image 2.0 Block × L（全参数训练）+ Time Embedding t</text>
+          <text x="440" y="198" class="dg-s" text-anchor="middle">文本 token 与四段 image block 同序列输入；block id 按序递增，区分缩略图 / 邻居 / target · §3.3</text>
+          <text x="440" y="219" class="dg-s" text-anchor="middle">RoPE 三轴：block id 保留，行 / 列换成全画布坐标（见下图）</text>
+          <path d="M430 146 V120" class="arr" marker-end="url(#ah)"/>
+          <!-- projections -->
+          <rect x="20" y="262" width="170" height="36" rx="8" class="dg-box"/>
+          <text x="105" y="285" class="dg-t" text-anchor="middle">Text Projection</text>
+          <rect x="220" y="262" width="640" height="36" rx="8" class="dg-box"/>
+          <text x="540" y="285" class="dg-t" text-anchor="middle">Image Projection（四段 image block 共享）</text>
+          <path d="M105 262 V234" class="arr" marker-end="url(#ah)"/>
+          <path d="M540 262 V234" class="arr" marker-end="url(#ah)"/>
+          <!-- encoders -->
+          <rect x="20" y="320" width="170" height="44" rx="8" class="dg-llm"/>
+          <text x="105" y="339" class="dg-t" text-anchor="middle">Qwen3-VL</text>
+          <text x="105" y="356" class="dg-s" text-anchor="middle">文本编码器 · 冻结</text>
+          <rect x="220" y="320" width="170" height="44" rx="8" class="dg-llm"/>
+          <text x="305" y="339" class="dg-t" text-anchor="middle">VAE Encoder</text>
+          <text x="305" y="356" class="dg-s" text-anchor="middle">冻结 · 编码缩略图</text>
+          <rect x="410" y="320" width="280" height="44" rx="8" class="dg-box"/>
+          <text x="550" y="339" class="dg-t" text-anchor="middle">从 latent 画布裁边带</text>
+          <text x="550" y="356" class="dg-s" text-anchor="middle">训练用 GT latent，推理用已生成画布</text>
+          <rect x="710" y="320" width="150" height="44" rx="8" class="dg-box"/>
+          <text x="785" y="339" class="dg-t" text-anchor="middle">target latent</text>
+          <text x="785" y="356" class="dg-s" text-anchor="middle">z_t = (1−t)z + tε</text>
+          <path d="M105 320 V298" class="arr" marker-end="url(#ah)"/>
+          <path d="M305 320 V298" class="arr" marker-end="url(#ah)"/>
+          <path d="M550 320 V298" class="arr" marker-end="url(#ah)"/>
+          <path d="M785 320 V298" class="arr" marker-end="url(#ah)"/>
+          <!-- inputs -->
+          <rect x="20" y="400" width="170" height="50" rx="8" class="dg-box"/>
+          <text x="105" y="421" class="dg-t" text-anchor="middle">文本 + tile 位置</text>
+          <text x="105" y="439" class="dg-s" text-anchor="middle">固定模板前缀 · §3.1</text>
+          <rect x="220" y="400" width="170" height="50" rx="8" class="dg-vit"/>
+          <text x="305" y="421" class="dg-t" text-anchor="middle">历史缩略图 · 1024²</text>
+          <text x="305" y="439" class="dg-s" text-anchor="middle">未生成区域为白色</text>
+          <rect x="410" y="400" width="130" height="50" rx="8" class="dg-vit"/>
+          <text x="475" y="421" class="dg-t" text-anchor="middle">上邻边带</text>
+          <text x="475" y="439" class="dg-s" text-anchor="middle">1024×256</text>
+          <rect x="560" y="400" width="130" height="50" rx="8" class="dg-vit"/>
+          <text x="625" y="421" class="dg-t" text-anchor="middle">左邻边带</text>
+          <text x="625" y="439" class="dg-s" text-anchor="middle">256×1024</text>
+          <rect x="710" y="400" width="150" height="50" rx="8" class="dg-merger"/>
+          <text x="785" y="421" class="dg-t" text-anchor="middle">噪声 target tile</text>
+          <text x="785" y="439" class="dg-s" text-anchor="middle">1024²，唯一加噪项</text>
+          <path d="M105 400 V364" class="arr" marker-end="url(#ah)"/>
+          <path d="M305 400 V364" class="arr" marker-end="url(#ah)"/>
+          <path d="M475 400 V364" class="arr" marker-end="url(#ah)"/>
+          <path d="M625 400 V364" class="arr" marker-end="url(#ah)"/>
+          <path d="M785 400 V364" class="arr" marker-end="url(#ah)"/>
+          <!-- right loop -->
+          <rect x="890" y="14" width="190" height="44" rx="8" class="dg-good"/>
+          <text x="985" y="33" class="dg-t" text-anchor="middle">写入 4K latent 画布</text>
+          <text x="985" y="50" class="dg-s" text-anchor="middle">供后续 tile 裁邻居</text>
+          <path d="M840 36 H890" class="arr" marker-end="url(#ah)"/>
+          <rect x="890" y="100" width="190" height="50" rx="8" class="dg-good"/>
+          <text x="985" y="121" class="dg-t" text-anchor="middle">VAE decode → 下采样 4×</text>
+          <text x="985" y="139" class="dg-s" text-anchor="middle">贴回缩略图对应位置</text>
+          <path d="M985 58 V100" class="arr" marker-end="url(#ah)"/>
+          <rect x="920" y="180" width="160" height="50" rx="8" class="dg-box"/>
+          <text x="1000" y="201" class="dg-t" text-anchor="middle">16 块全部完成</text>
+          <text x="1000" y="219" class="dg-s" text-anchor="middle">VAE 解码整张画布</text>
+          <path d="M1080 36 H1092 V205 H1080" class="arr" marker-end="url(#ah)"/>
+          <path d="M880 58 V309 H550 V320" class="arr-w dash" marker-end="url(#ahw)"/>
+          <text x="868" y="290" class="dg-lbl" text-anchor="end">下一块的邻居</text>
+          <path d="M900 150 V475 H305 V450" class="arr-w" marker-end="url(#ahw)"/>
+          <text x="600" y="470" class="dg-lbl" text-anchor="middle">更新后的缩略图 → 下一块的条件</text>
+        </svg>
+        <div class="cap">示意：依据论文图 2 的文字标注与 §3.1–3.4、算法 1/2 重绘，不是原图。Qwen3-VL、共享 Image Projection 取自图 2 标注。邻居 latent 直接从已存的 tile latent 中裁出（§3.2），图中没有为邻居单独画 VAE 编码。</div>
+      </figure>
+
+      <h3>相对底座 / 同类做法的四处改动</h3>
+      <div class="grid2 wide">
+        <div class="card mod"><h4>① 任务形式：整图 → tile 条件生成 <span class="tag">§3.1</span></h4>
+          <p>画布均分成 R×C 块，按 Serial 光栅序分解：<code style="white-space:normal">p(Z|c)=∏ p(z_i | c_i, N_i, M_&lt;i, P_i)</code>。tile 级文本用固定模板把网格尺寸和行列号拼到 caption 前，训练和推理用同一模板：</p>
+          <div class="tpl">This is one tile of a large image arranged in an R×C grid (row r, column c).
+The original caption is: &lt;caption&gt;</div></div>
+        <div class="card mod"><h4>② 双尺度历史 <span class="tag">§3.2</span></h4>
+          <ul>
+            <li><b>高清邻居</b>：上邻取上方 tile 底部 1024×256，左邻取左侧 tile 最右 256×1024；深度 <code>min(256, B)</code>。首行只用左邻，首列只用上邻，左上角没有邻居。</li>
+            <li><b>历史缩略图</b>：已完成区域下采样 4× 写入 1024² 白底图（4K 画布时），由冻结 VAE 编码。第一块时全白。</li>
+          </ul></div>
+        <div class="card mod"><h4>③ 画布对齐 RoPE <span class="tag">§3.3</span></h4>
+          <p>底座原本给每张输入图独立居中坐标，用在 tile 上会让不同 tile 的同位置撞坐标，相邻 token 反而坐标相距很远。改法：保留 block-id 轴，行/列换成全画布坐标；邻居和 target 步长为 1，缩略图步长 <code>s=4</code>（256/64）。</p></div>
+        <div class="card mod"><h4>④ 损失只覆盖 target <span class="tag">§3.1 · §3.4</span></h4>
+          <p>Rectified Flow，速度目标 <code>ε − z</code>。只有 target 加噪、计入 MSE，邻居和缩略图都是干净条件。训练历史取 GT 前序区域，推理取模型自己的输出。</p></div>
+      </div>
+
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 980 330" role="img" aria-label="4K 画布上 target tile、邻居边带与缩略图坐标关系示意">
+          <text x="30" y="24" class="dg-t">4K latent 画布 256×256（f=16）· 4×4 网格 · 当前 target = 第 2 行第 3 列</text>
+          <g transform="translate(60,44)">
+            <!-- row 1 done -->
+            <rect x="0" y="0" width="64" height="64" class="cv-done"/><rect x="64" y="0" width="64" height="64" class="cv-done"/><rect x="128" y="0" width="64" height="64" class="cv-done"/><rect x="192" y="0" width="64" height="64" class="cv-done"/>
+            <rect x="0" y="64" width="64" height="64" class="cv-done"/><rect x="64" y="64" width="64" height="64" class="cv-done"/>
+            <rect x="128" y="64" width="64" height="64" class="cv-tgt"/>
+            <rect x="192" y="64" width="64" height="64" class="cv-cell"/>
+            <rect x="0" y="128" width="64" height="64" class="cv-cell"/><rect x="64" y="128" width="64" height="64" class="cv-cell"/><rect x="128" y="128" width="64" height="64" class="cv-cell"/><rect x="192" y="128" width="64" height="64" class="cv-cell"/>
+            <rect x="0" y="192" width="64" height="64" class="cv-cell"/><rect x="64" y="192" width="64" height="64" class="cv-cell"/><rect x="128" y="192" width="64" height="64" class="cv-cell"/><rect x="192" y="192" width="64" height="64" class="cv-cell"/>
+            <rect x="128" y="48" width="64" height="16" class="cv-nb"/>
+            <rect x="112" y="64" width="16" height="64" class="cv-nb"/>
+            <text x="-6" y="10" class="cv-c" text-anchor="end">−128</text><text x="-6" y="74" class="cv-c" text-anchor="end">−64</text><text x="-6" y="138" class="cv-c" text-anchor="end">0</text><text x="-6" y="202" class="cv-c" text-anchor="end">64</text>
+            <text x="0" y="272" class="cv-c">−128</text><text x="64" y="272" class="cv-c">−64</text><text x="128" y="272" class="cv-c">0</text><text x="192" y="272" class="cv-c">64</text>
+            <text x="160" y="100" class="dg-t" text-anchor="middle" style="font-size:11px">target</text>
+          </g>
+          <g transform="translate(350,60)">
+            <rect x="0" y="0" width="14" height="14" class="cv-done"/><text x="22" y="12" class="dg-s">已完成（Serial 序）</text>
+            <rect x="0" y="24" width="14" height="14" class="cv-tgt"/><text x="22" y="36" class="dg-s">target，左上角坐标 (−64, 0)</text>
+            <rect x="0" y="48" width="14" height="14" class="cv-nb"/><text x="22" y="60" class="dg-s">上邻起点 (−80, 0)，左邻起点 (−64, −16)：各 16 个 latent 行/列 = 256 px</text>
+            <text x="0" y="98" class="dg-t">同一行坐标、两种步长</text>
+            <text x="0" y="120" class="dg-s">target tile（64×64 token）· 步长 1：−64, −63, −62, …</text>
+            <text x="0" y="140" class="dg-s">缩略图（64×64 token 覆盖整张画布）· 步长 4：−64, −60, −56, …</text>
+            <text x="0" y="170" class="dg-t">token 预算（每次调用，图像部分）</text>
+            <text x="0" y="192" class="dg-s">n（target）4096 + k·p（2 个邻居）2×1024 + m（缩略图）4096 = 10,240 上界</text>
+            <text x="0" y="212" class="dg-s">对照：全图 4K 一次处理 65,536 个图像 token</text>
+          </g>
+        </svg>
+        <div class="cap">示意：坐标数值全部取自 §3.2–3.3 和图 2 右半部分的标注；数值是左上角坐标，偏移 o<sub>h</sub>、o<sub>w</sub> 已把画布居中。</div>
+      </figure>
+
+      <div class="wide card" style="padding:14px 18px">
+        <div class="stat-k">每次调用的图像 token：Qwen-Image-HD 上界 vs 全图 4K <span class="src">§3.2</span></div>
+        <div style="font-size:.88rem;margin-top:8px">Qwen-Image-HD ≤ 10,240</div>
+        <div class="tokbar"><i style="width:15.6%"></i></div>
+        <div style="font-size:.88rem;margin-top:8px">全图 4K 65,536</div>
+        <div class="tokbar seqbar"><i style="width:100%"></i></div>
+        <p class="footnote" style="margin-top:8px">上界和画布尺寸无关；但整图仍要逐块采样，总计算量和画布存储随输出尺寸增长（原文 §3.2 自己说明）。条长按 10,240 / 65,536 ≈ 15.6% 画<span class="src calc">推算</span>。</p>
+      </div>
+
+      <h3>推理：Serial 与 Wavefront</h3>
+      <div class="grid2 wide">
+        <figure class="card diagram" style="margin:0">
+          <svg viewBox="0 0 580 210" role="img" aria-label="Serial 与 Wavefront 生成顺序">
+            <text x="10" y="18" class="dg-t">Serial · 1 GPU：16 步</text>
+            <text x="280" y="18" class="dg-t">Wavefront：7 轮（数字 = 轮次）</text>
+            <g transform="translate(10,30)">
+              <rect x="0" y="0" width="40" height="40" class="cv-cell"/><text x="20" y="26" class="cv-n">1</text>
+              <rect x="40" y="0" width="40" height="40" class="cv-cell"/><text x="60" y="26" class="cv-n">2</text>
+              <rect x="80" y="0" width="40" height="40" class="cv-cell"/><text x="100" y="26" class="cv-n">3</text>
+              <rect x="120" y="0" width="40" height="40" class="cv-cell"/><text x="140" y="26" class="cv-n">4</text>
+              <rect x="0" y="40" width="40" height="40" class="cv-cell"/><text x="20" y="66" class="cv-n">5</text>
+              <rect x="40" y="40" width="40" height="40" class="cv-cell"/><text x="60" y="66" class="cv-n">6</text>
+              <rect x="80" y="40" width="40" height="40" class="cv-cell"/><text x="100" y="66" class="cv-n">7</text>
+              <rect x="120" y="40" width="40" height="40" class="cv-cell"/><text x="140" y="66" class="cv-n">8</text>
+              <rect x="0" y="80" width="40" height="40" class="cv-cell"/><text x="20" y="106" class="cv-n">9</text>
+              <rect x="40" y="80" width="40" height="40" class="cv-cell"/><text x="60" y="106" class="cv-n">10</text>
+              <rect x="80" y="80" width="40" height="40" class="cv-cell"/><text x="100" y="106" class="cv-n">11</text>
+              <rect x="120" y="80" width="40" height="40" class="cv-cell"/><text x="140" y="106" class="cv-n">12</text>
+              <rect x="0" y="120" width="40" height="40" class="cv-cell"/><text x="20" y="146" class="cv-n">13</text>
+              <rect x="40" y="120" width="40" height="40" class="cv-cell"/><text x="60" y="146" class="cv-n">14</text>
+              <rect x="80" y="120" width="40" height="40" class="cv-cell"/><text x="100" y="146" class="cv-n">15</text>
+              <rect x="120" y="120" width="40" height="40" class="cv-cell"/><text x="140" y="146" class="cv-n">16</text>
+            </g>
+            <g transform="translate(280,30)">
+              <rect x="0" y="0" width="40" height="40" class="cv-cell"/><text x="20" y="26" class="cv-n">1</text>
+              <rect x="40" y="0" width="40" height="40" class="cv-cell"/><text x="60" y="26" class="cv-n">2</text>
+              <rect x="80" y="0" width="40" height="40" class="cv-cell"/><text x="100" y="26" class="cv-n">3</text>
+              <rect x="120" y="0" width="40" height="40" class="cv-act"/><text x="140" y="26" class="cv-n">4</text>
+              <rect x="0" y="40" width="40" height="40" class="cv-cell"/><text x="20" y="66" class="cv-n">2</text>
+              <rect x="40" y="40" width="40" height="40" class="cv-cell"/><text x="60" y="66" class="cv-n">3</text>
+              <rect x="80" y="40" width="40" height="40" class="cv-act"/><text x="100" y="66" class="cv-n">4</text>
+              <rect x="120" y="40" width="40" height="40" class="cv-cell"/><text x="140" y="66" class="cv-n">5</text>
+              <rect x="0" y="80" width="40" height="40" class="cv-cell"/><text x="20" y="106" class="cv-n">3</text>
+              <rect x="40" y="80" width="40" height="40" class="cv-act"/><text x="60" y="106" class="cv-n">4</text>
+              <rect x="80" y="80" width="40" height="40" class="cv-cell"/><text x="100" y="106" class="cv-n">5</text>
+              <rect x="120" y="80" width="40" height="40" class="cv-cell"/><text x="140" y="106" class="cv-n">6</text>
+              <rect x="0" y="120" width="40" height="40" class="cv-act"/><text x="20" y="146" class="cv-n">4</text>
+              <rect x="40" y="120" width="40" height="40" class="cv-cell"/><text x="60" y="146" class="cv-n">5</text>
+              <rect x="80" y="120" width="40" height="40" class="cv-cell"/><text x="100" y="146" class="cv-n">6</text>
+              <rect x="120" y="120" width="40" height="40" class="cv-cell"/><text x="140" y="146" class="cv-n">7</text>
+              <text x="172" y="78" class="dg-s">紫色 = 第 4 轮</text>
+              <text x="172" y="96" class="dg-s">4 块共用冻结历史</text>
+            </g>
+            <text x="10" y="205" class="dg-s">轮次 d：r+c−2=d，共 R+C−1 轮，最宽 min(R,C) 块（式 8）</text>
+          </svg>
+          <div class="cap">示意：顺序取自论文图 3(a)。</div>
+        </figure>
+        <div class="card mod" style="margin:0">
+          <h4>Wavefront 怎么省时间 <span class="tag">§3.5</span></h4>
+          <ul>
+            <li><b>Basic</b>：同一轮的 tile 读同一份冻结历史，各占一张卡；轮末交换输出、更新画布。每卡一份完整模型副本。</li>
+            <li><b>Optimized</b>：1 块的轮次，4 卡拆两路 CFG，每路 2 卡做序列并行；2 块的轮次，每块 2 卡分正负 CFG；3–4 块的轮次，先算完的卡在预定步数接手未完成 tile 的一路 CFG。最后并行做 VAE 解码。</li>
+            <li>理想情况下 4×4 网格 4 卡：Serial 16τ，Wavefront 7τ（式 9）。实测 Basic 228 s 对 Serial 单卡 520 s，约 2.28×，接近 16/7≈2.29<span class="src calc">推算</span>。</li>
+            <li>直接套在 Serial 训练的权重上，不用再训。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 数据 -->
+    <section class="sec" id="data">
+      <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：只给了类别占比，规模和流程一概没写</h2>
+        <p class="sec-intro">论文讲数据只有一段话加图 4：「收集了覆盖人像、自然风景、动物、建筑和城市场景的 4K 图像，分辨率与宽高比多样」<span class="src">§4.1</span>。真正有信息量的是「一张图如何变成训练样本」，这部分写在方法里。</p></div>
+
+      <h3>已披露 / 未披露</h3>
+      <div class="tbl-wrap wide">
+        <table class="idx-table">
+          <thead><tr><th>项目</th><th>原文怎么说</th><th>出处</th></tr></thead>
+          <tbody>
+            <tr><td>图像来源</td><td><span class="nd">原文未披露</span>。只说「collect 4K images」</td><td>§4.1</td></tr>
+            <tr><td>训练图像数量</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+            <tr><td>分辨率</td><td>4K 图像，分辨率与宽高比多样</td><td>§4.1</td></tr>
+            <tr><td>内容类别</td><td>12 类，给了精确占比（见下图）</td><td>图 4(a)</td></tr>
+            <tr><td>宽高比分布</td><td>只有分布图（横轴约 0.5–2.0），没给数值表</td><td>图 4(b)</td></tr>
+            <tr><td>清洗 / 过滤 / 去重</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+            <tr><td>合成数据</td><td><span class="nd">原文未提及</span></td><td>—</td></tr>
+            <tr><td>caption 来源与长度</td><td><span class="nd">原文未披露</span>。只规定 tile 级模板（网格尺寸 + 行列号 + 原 caption）</td><td>§3.1</td></tr>
+            <tr><td>与 SFT 基线的关系</td><td>全图 SFT 使用相同的训练数据来源和训练超参</td><td>§4.1</td></tr>
+            <tr><td>tile 索引的采样分布</td><td><span class="nd">原文未披露</span>（每个样本 = 图像、文本、目标 tile 索引）</td><td>§3.4</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 640 345" class="chart" role="img" aria-label="训练数据 12 类内容占比">
+          <text x="0" y="16" class="ch-t">训练数据内容类别占比（%）</text>
+          <text x="640" y="16" class="ch-src" text-anchor="end">据论文图 4(a) 数值重绘</text>
+          <g class="ax">
+            <line x1="180" y1="30" x2="180" y2="318" class="axis"/>
+            <text x="180" y="334" class="ch-ax" text-anchor="middle">0</text>
+            <text x="306.7" y="334" class="ch-ax" text-anchor="middle">10</text>
+            <text x="433.3" y="334" class="ch-ax" text-anchor="middle">20</text>
+            <text x="560" y="334" class="ch-ax" text-anchor="middle">30</text>
+          </g>
+          <g>
+            <text x="172" y="49" class="ch-lbl" text-anchor="end">人物 People</text><rect x="180" y="37" width="351.0" height="16" rx="3" class="bar-q"/><text x="537" y="49" class="ch-val">27.71</text>
+            <text x="172" y="72" class="ch-lbl" text-anchor="end">海报与版式</text><rect x="180" y="60" width="192.0" height="16" rx="3" class="bar-w"/><text x="378" y="72" class="ch-val">15.16</text>
+            <text x="172" y="95" class="ch-lbl" text-anchor="end">图表与信息图</text><rect x="180" y="83" width="151.7" height="16" rx="3" class="bar-w"/><text x="338" y="95" class="ch-val">11.98</text>
+            <text x="172" y="118" class="ch-lbl" text-anchor="end">自然风景</text><rect x="180" y="106" width="149.3" height="16" rx="3" class="bar-o"/><text x="335" y="118" class="ch-val">11.79</text>
+            <text x="172" y="141" class="ch-lbl" text-anchor="end">建筑与城市</text><rect x="180" y="129" width="114.9" height="16" rx="3" class="bar-o"/><text x="301" y="141" class="ch-val">9.07</text>
+            <text x="172" y="164" class="ch-lbl" text-anchor="end">物体与产品</text><rect x="180" y="152" width="88.3" height="16" rx="3" class="bar-o"/><text x="274" y="164" class="ch-val">6.97</text>
+            <text x="172" y="187" class="ch-lbl" text-anchor="end">动物</text><rect x="180" y="175" width="61.4" height="16" rx="3" class="bar-o"/><text x="247" y="187" class="ch-val">4.85</text>
+            <text x="172" y="210" class="ch-lbl" text-anchor="end">植物与花卉</text><rect x="180" y="198" width="60.2" height="16" rx="3" class="bar-o"/><text x="246" y="210" class="ch-val">4.75</text>
+            <text x="172" y="233" class="ch-lbl" text-anchor="end">交通工具</text><rect x="180" y="221" width="37.4" height="16" rx="3" class="bar-o"/><text x="223" y="233" class="ch-val">2.95</text>
+            <text x="172" y="256" class="ch-lbl" text-anchor="end">食物与饮品</text><rect x="180" y="244" width="29.4" height="16" rx="3" class="bar-o"/><text x="215" y="256" class="ch-val">2.32</text>
+            <text x="172" y="279" class="ch-lbl" text-anchor="end">室内与家居</text><rect x="180" y="267" width="25.2" height="16" rx="3" class="bar-o"/><text x="211" y="279" class="ch-val">1.99</text>
+            <text x="172" y="302" class="ch-lbl" text-anchor="end">抽象与图案</text><rect x="180" y="290" width="5.8" height="16" rx="3" class="bar-o"/><text x="192" y="302" class="ch-val">0.46</text>
+          </g>
+        </svg>
+        <div class="cap">数值来自图 4(a)，12 类合计 100.00%<span class="src calc">推算</span>。橙色两类（海报与版式、图表与信息图）合计 27.14%<span class="src calc">推算</span>，但 §4.1 正文列举类别时没有提到。图 4 裁图上下被截断，所以没有引用原图。</div>
+      </figure>
+
+      <h3>一张 4K 图如何变成训练样本</h3>
+      <div class="pipe wide">
+        <div class="pipe-head"><span></span><span>输入</span><span>构造条件</span><span>监督</span></div>
+        <div class="pipe-row"><div class="lbl">切块</div>
+          <div class="chip">4K 图 + caption + 目标 tile 索引 i<span class="src">§3.4</span></div>
+          <div class="chip m">按 R×C 均分，tile ≈1K；VAE 编码整图得 Z<sub>gt</sub><span class="src">算法 1</span></div>
+          <div class="chip o">只取第 i 块 latent 作 target</div></div>
+        <div class="pipe-row"><div class="lbl">邻居</div>
+          <div class="chip">位置决定可用邻居：左上角无、首行只左、首列只上</div>
+          <div class="chip m">从 Z<sub>gt</sub> 裁上邻底部 d<sub>h</sub>/f 行、左邻最右 d<sub>w</sub>/f 列<span class="src">§3.2</span></div>
+          <div class="chip o">干净条件，不计 loss</div></div>
+        <div class="pipe-row"><div class="lbl">缩略图</div>
+          <div class="chip">白底画布</div>
+          <div class="chip m">贴入 j&lt;i 的 GT tile（下采样）→ VAE 编码<span class="src">算法 1</span></div>
+          <div class="chip o">干净条件，不计 loss</div></div>
+        <div class="pipe-row"><div class="lbl">文本</div>
+          <div class="chip">原 caption</div>
+          <div class="chip m">拼接模板前缀：网格 R×C + (row r, column c)<span class="src">§3.1</span></div>
+          <div class="chip o">target 加噪 → 只对 target 算速度 MSE</div></div>
+      </div>
+      <div class="legend-dots"><span class="m">构造步骤</span><span class="o">监督 / 损失范围</span></div>
+      <p class="prose footnote">由此一张 4×4 切分的 4K 图最多能产出 16 个不同条件的训练样本<span class="src calc">推算</span>。原文没说每张图采几个 tile，也没说位置是否均匀采样。</p>
+
+      <h3>评测侧用到的数据</h3>
+      <div class="tbl-wrap wide">
+        <table>
+          <thead><tr><th>集合</th><th>规模</th><th>用途</th><th>出处</th></tr></thead>
+          <tbody>
+            <tr><td>Aesthetic-4K</td><td>195 prompts</td><td style="text-align:left">4K 质量对比（21 个外部方法）</td><td>§4.1</td></tr>
+            <tr><td>DrawBench</td><td>200 prompts</td><td style="text-align:left">同上</td><td>§4.1</td></tr>
+            <tr><td>Qwen-Image-Bench</td><td>1,000 prompts</td><td style="text-align:left">主表、消融、Wavefront 质量</td><td>§4.1</td></tr>
+            <tr class="hl"><td>Nature-384（自建）</td><td>384 条自然场景描述</td><td style="text-align:left">专门诊断草地 / 山林植被上的重复条纹</td><td>§4.3</td></tr>
+            <tr><td>人工评测</td><td>400 样本 · 4 名标注员</td><td style="text-align:left">NSE 校验；视觉质量 / 细节清晰度偏好</td><td>§4.3</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 05 训练 -->
+    <section class="sec" id="train">
+      <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：只有一个微调阶段</h2>
+        <p class="sec-intro">没有多阶段预训练，也没有 RL / 偏好对齐。在 Qwen-Image 2.0 上直接做一段局部条件训练。底座的预训练细节不在本文。</p></div>
+      <div class="flow wide">
+        <div class="card stage"><div class="sid">S0 · 起点</div><h4>Qwen-Image 2.0 预训练权重</h4><dl><dt>来源</dt><dd>Zhao et al., 2026</dd><dt>参数量</dt><dd><span class="nd">未披露</span></dd></dl></div>
+        <div class="card stage"><div class="sid">S1 · 局部条件训练</div><h4>tile 级 Rectified Flow</h4><dl><dt>步数</dt><dd>20k</dd><dt>成本</dt><dd>966 GPU·h</dd><dt>可训</dt><dd>生成 Transformer 全参</dd></dl></div>
+        <div class="card stage"><div class="sid">后训练 / RL</div><h4>无</h4><dl><dt>原文</dt><dd>没有提及</dd></dl></div>
+        <div class="card stage"><div class="sid">推理</div><h4>Serial 或 Wavefront</h4><dl><dt>网格</dt><dd>4×4</dd><dt>步数</dt><dd>40 / tile</dd><dt>CFG</dt><dd>4</dd></dl></div>
+      </div>
+      <div class="grid2 wide">
+        <div class="card mod"><h4>已披露超参 <span class="tag ok-tag">§4.1</span></h4>
+          <dl class="kv">
+            <dt>优化器</dt><dd>AdamW，(β₁, β₂) = (0.9, 0.95)</dd>
+            <dt>全局 batch</dt><dd>64</dd>
+            <dt>学习率</dt><dd>1e-5，warmup 200 步</dd>
+            <dt>梯度裁剪</dt><dd>1.0</dd>
+            <dt>冻结</dt><dd>文本编码器、VAE</dd>
+            <dt>训练量</dt><dd>20k 步，966 GPU·h</dd>
+          </dl></div>
+        <div class="card mod"><h4>未披露 <span class="tag nd-tag">原文没写</span></h4>
+          <ul>
+            <li>GPU 型号、卡数（按「步时 × 步数」反推两边都约 64 卡<span class="src calc">推算</span>，原文没直接给）</li>
+            <li>weight decay、LR schedule 形状、EMA</li>
+            <li>timestep t 的采样分布、shift</li>
+            <li>每张图采几个 tile、各位置怎么采样</li>
+            <li>非方形 / 非 4K 图如何选 R×C（只说按分辨率与宽高比选，tile 保持约 1K）</li>
+          </ul></div>
+      </div>
+      <details class="more wide">
+        <summary>对照组怎么训 <span class="hint">SFT 基线 / Wavefront 训练变体 / 消融变体</span></summary>
+        <div class="body">
+          <ul>
+            <li><b>全图 4K SFT</b>：同底座、同数据来源、同训练超参；6k 步，4,426 GPU·h<span class="src">§4.1</span>。同 batch、同 GPU 分配下每步 41.5 s，Qwen-Image-HD 每步 2.7 s<span class="src">§4.3</span>。</li>
+            <li><b>Wavefront 训练变体</b>：训练时每个 tile 只看已完成的前序轮次，和 Wavefront 推理的历史可见性对齐<span class="src">§4.5</span>。</li>
+            <li><b>消融变体</b>：每个都从同一底座独立训练，训练数据、学习率、随机种子、全局 target-tile batch 均一致<span class="src">§4.4</span>。</li>
+            <li><b>Recurrent Memory / Learned Compression</b>：已完成的 latent tile 各自平均池化到紧凑画布对应格子，编码器输入池化值、可用性 mask 和归一化坐标，输出 64×64 token（与缩略图同几何、同 token 数）。编码器 96 hidden channels，2 个残差空间块（depthwise 3×3 + pointwise），未观测格子用可学习的空 embedding，与生成器联合训练<span class="src">§4.4</span>。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 06 评测 -->
+    <section class="sec" id="eval">
+      <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测</h2>
+        <p class="sec-intro">统一在 4096² 下评测。Qwen-Image-HD 用 4×4 网格、40 步/tile、CFG 4；外部方法沿用各自发表的采样配置和各自的底座<span class="src">§4.1</span>。主要评分器是官方 Q-Judger（五个维度 + Overall），Aesthetic-4K / DrawBench 另报 HPSv3、PickScore、ArtiMuse。</p></div>
+
+      <h3>Qwen-Image-Bench（4K，1,000 prompts）</h3>
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 640 270" class="chart" role="img" aria-label="Qwen-Image-Bench 4K Overall 条形图">
+          <text x="0" y="16" class="ch-t">Q-Judger Overall（横轴从 0 起）</text>
+          <text x="640" y="16" class="ch-src" text-anchor="end">表 1</text>
+          <line x1="190" y1="28" x2="190" y2="244" class="axis"/>
+          <text x="190" y="260" class="ch-ax" text-anchor="middle">0</text><text x="316.7" y="260" class="ch-ax" text-anchor="middle">20</text><text x="443.3" y="260" class="ch-ax" text-anchor="middle">40</text><text x="570" y="260" class="ch-ax" text-anchor="middle">60</text>
+          <text x="182" y="45" class="ch-lbl" text-anchor="end">Qwen-Image-HD</text><rect x="190" y="33" width="376.5" height="16" rx="3" class="bar-q"/><text x="572" y="45" class="ch-val">59.44</text>
+          <text x="182" y="69" class="ch-lbl" text-anchor="end">Qwen-Image 2.0 SFT</text><rect x="190" y="57" width="369.0" height="16" rx="3" class="bar-qi"/><text x="565" y="69" class="ch-val">58.27</text>
+          <text x="182" y="93" class="ch-lbl" text-anchor="end">FLUX-3-Image-Klein-Base</text><rect x="190" y="81" width="365.4" height="16" rx="3" class="bar-o2"/><text x="561" y="93" class="ch-val">57.69</text>
+          <text x="182" y="117" class="ch-lbl" text-anchor="end">FLUX-3-Image-Klein</text><rect x="190" y="105" width="363.3" height="16" rx="3" class="bar-o2"/><text x="559" y="117" class="ch-val">57.37</text>
+          <text x="182" y="141" class="ch-lbl" text-anchor="end">UltraFlux</text><rect x="190" y="129" width="316.7" height="16" rx="3" class="bar-o"/><text x="513" y="141" class="ch-val">50.00</text>
+          <text x="182" y="165" class="ch-lbl" text-anchor="end">UltraPixel</text><rect x="190" y="153" width="299.1" height="16" rx="3" class="bar-o"/><text x="495" y="165" class="ch-val">47.23</text>
+          <text x="182" y="189" class="ch-lbl" text-anchor="end">URAE</text><rect x="190" y="177" width="293.9" height="16" rx="3" class="bar-o"/><text x="490" y="189" class="ch-val">46.41</text>
+          <text x="182" y="213" class="ch-lbl" text-anchor="end">Sana</text><rect x="190" y="201" width="292.4" height="16" rx="3" class="bar-o"/><text x="488" y="213" class="ch-val">46.17</text>
+          <text x="182" y="237" class="ch-lbl" text-anchor="end">Diffusion-4K</text><rect x="190" y="225" width="260.5" height="16" rx="3" class="bar-o"/><text x="457" y="237" class="ch-val">41.13</text>
+        </svg>
+        <div class="chart-legend"><span class="l1">Qwen-Image-HD</span><span class="l2">同底座全图 SFT</span><span class="l4">FLUX-3-Image-Klein 系</span><span class="l3">其他训练式高分辨率方法</span></div>
+      </figure>
+      <div class="tbl-wrap wide">
+        <table>
+          <thead><tr><th>方法</th><th>Quality ↑</th><th>Aesthetics ↑</th><th>Alignment ↑</th><th>Real-World Fidelity ↑</th><th>Creative Gen. ↑</th><th class="q">Overall ↑</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="7">External Methods</td></tr>
+            <tr><td>UltraPixel</td><td>51.43</td><td>55.29</td><td>41.71</td><td>40.35</td><td>39.54</td><td class="q">47.23</td></tr>
+            <tr><td>Sana</td><td>46.66</td><td>52.36</td><td>46.29</td><td>40.34</td><td>38.55</td><td class="q">46.17</td></tr>
+            <tr><td>URAE</td><td>46.59</td><td>51.61</td><td>46.42</td><td>40.54</td><td>41.44</td><td class="q">46.41</td></tr>
+            <tr><td>Diffusion-4K</td><td>44.39</td><td>45.43</td><td>38.97</td><td>39.71</td><td>33.01</td><td class="q">41.13</td></tr>
+            <tr><td>UltraFlux</td><td>51.09</td><td>56.24</td><td>49.55</td><td>42.30</td><td>43.78</td><td class="q">50.00</td></tr>
+            <tr><td>FLUX-3-Image-Klein-Base</td><td>53.93</td><td>62.57</td><td class="second">60.35</td><td class="best">48.59</td><td>58.19</td><td class="q">57.69</td></tr>
+            <tr><td>FLUX-3-Image-Klein</td><td>54.48</td><td>61.81</td><td>59.95</td><td class="second">47.80</td><td>57.67</td><td class="q">57.37</td></tr>
+            <tr class="grp"><td colspan="7">Same-Backbone Comparison</td></tr>
+            <tr><td>Qwen-Image 2.0 SFT</td><td class="second">55.25</td><td class="second">64.54</td><td>59.35</td><td>46.49</td><td class="second">60.20</td><td class="q second">58.27</td></tr>
+            <tr class="hl"><td>Qwen-Image-HD</td><td class="best">56.99</td><td class="best">65.79</td><td class="best">60.42</td><td>47.59</td><td class="best">60.59</td><td class="q best">59.44</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="keybox"><span class="k-best">原表加粗 = 该列最佳</span><span class="k-2nd">下划线 = 该列第二（原表同样用下划线）</span><span class="k-q">Overall 列</span></div>
+      <p class="prose">Real-World Fidelity 是 Qwen-Image-HD 唯一没拿第一的维度（47.59，FLUX-3-Image-Klein-Base 48.59）。Overall 比 FLUX-3-Image-Klein-Base 高 1.75，比同底座 SFT 高 1.17，对 SFT 五个维度全部领先<span class="src">§4.2</span>。</p>
+
+      <h3>Aesthetic-4K / DrawBench（精选行）</h3>
+      <div class="tbl-wrap wide">
+        <table>
+          <thead><tr><th>方法</th><th>HPSv3 ↑</th><th>PickScore ↑</th><th>ArtiMuse ↑</th><th>Quality ↑</th><th>Aesthetics ↑</th><th>Alignment ↑</th><th>RW Fidelity ↑</th><th>Creative ↑</th><th class="q">Overall ↑</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="10">Aesthetic-4K（195 prompts）</td></tr>
+            <tr><td>HiFlow（免训练最佳）</td><td>12.47</td><td>23.38</td><td>67.70</td><td>46.37</td><td>61.96</td><td>58.55</td><td>42.98</td><td>40.82</td><td class="q">50.14</td></tr>
+            <tr><td>UltraFlux</td><td>12.48</td><td>23.54</td><td class="second">70.88</td><td>52.55</td><td>65.92</td><td>61.27</td><td>44.66</td><td>45.21</td><td class="q">53.97</td></tr>
+            <tr><td>FLUX-3-Image-Klein</td><td>12.05</td><td>23.30</td><td>70.21</td><td>54.80</td><td>65.82</td><td>62.82</td><td class="second">47.36</td><td>46.79</td><td class="q">55.52</td></tr>
+            <tr><td>FLUX-3-Image-Klein-Base</td><td>11.38</td><td>23.04</td><td>69.84</td><td>54.78</td><td>66.60</td><td>63.46</td><td class="best">47.81</td><td>48.46</td><td class="q">56.24</td></tr>
+            <tr><td>Qwen-Image 2.0 SFT</td><td class="second">12.89</td><td class="second">23.75</td><td>70.73</td><td class="second">56.17</td><td class="second">71.58</td><td class="best">64.21</td><td>47.21</td><td class="second">48.74</td><td class="q second">57.60</td></tr>
+            <tr class="hl"><td>Qwen-Image-HD</td><td class="best">13.30</td><td class="best">23.85</td><td class="best">72.79</td><td class="best">58.81</td><td class="best">72.28</td><td class="second">64.17</td><td>46.50</td><td class="best">52.37</td><td class="q best">58.83</td></tr>
+            <tr class="grp"><td colspan="10">DrawBench（200 prompts）</td></tr>
+            <tr><td>HRDiT（免训练最佳）</td><td>11.36</td><td>22.85</td><td>60.48</td><td>47.37</td><td>56.11</td><td>48.15</td><td>38.14</td><td>37.08</td><td class="q">45.36</td></tr>
+            <tr><td>UltraFlux</td><td>10.52</td><td>22.51</td><td class="second">62.30</td><td>50.78</td><td>54.14</td><td>47.25</td><td>37.49</td><td>36.66</td><td class="q">45.22</td></tr>
+            <tr><td>FLUX-3-Image-Klein</td><td>10.93</td><td>23.02</td><td>58.37</td><td class="second">54.57</td><td>59.25</td><td>60.08</td><td class="second">43.89</td><td>47.73</td><td class="q">53.12</td></tr>
+            <tr><td>FLUX-3-Image-Klein-Base</td><td>10.62</td><td>22.93</td><td>56.75</td><td>53.84</td><td>58.46</td><td>59.76</td><td class="best">45.88</td><td class="second">49.91</td><td class="q second">53.66</td></tr>
+            <tr><td>Qwen-Image 2.0 SFT</td><td class="second">12.27</td><td class="second">23.12</td><td>60.08</td><td>54.21</td><td class="second">61.65</td><td class="best">62.19</td><td>40.58</td><td>48.33</td><td class="q">53.40</td></tr>
+            <tr class="hl"><td>Qwen-Image-HD</td><td class="best">12.36</td><td class="best">23.17</td><td class="best">62.81</td><td class="best">58.05</td><td class="best">64.31</td><td class="second">60.59</td><td>41.82</td><td class="best">51.80</td><td class="q best">55.32</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">最佳 / 次佳是按原表全部 23 行判定的，不只看这里的精选行。Q-Judger Overall 比最强外部方法分别高 2.59（Aesthetic-4K）和 1.66（DrawBench）<span class="src">§4.2</span>。两个基准上 Alignment 都是 SFT 最高，Real-World Fidelity 都是 FLUX-3-Image-Klein-Base 最高。</p>
+      <details class="more wide">
+        <summary>表 2 全表（21 个外部方法） <span class="hint">展开</span></summary>
+        <div class="body">
+          <div class="tbl-wrap tall">
+            <table>
+              <thead><tr><th>方法</th><th>HPSv3</th><th>PickScore</th><th>ArtiMuse</th><th>Quality</th><th>Aesthetics</th><th>Alignment</th><th>RW Fid.</th><th>Creative</th><th class="q">Overall</th></tr></thead>
+              <tbody>
+                <tr class="grp"><td colspan="10">Aesthetic-4K · Training-Free</td></tr>
+                <tr><td>ScaleCrafter</td><td>6.52</td><td>21.59</td><td>67.66</td><td>42.02</td><td>51.66</td><td>43.17</td><td>42.82</td><td>34.67</td><td class="q">42.87</td></tr>
+                <tr><td>DemoFusion</td><td>8.08</td><td>22.75</td><td>61.96</td><td>36.19</td><td>44.04</td><td>48.14</td><td>42.98</td><td>39.90</td><td class="q">42.25</td></tr>
+                <tr><td>HiDiffusion</td><td>7.45</td><td>22.07</td><td>65.05</td><td>39.99</td><td>55.24</td><td>45.89</td><td>43.77</td><td>33.89</td><td class="q">43.80</td></tr>
+                <tr><td>FouriScale</td><td>7.32</td><td>21.81</td><td>65.89</td><td>44.23</td><td>56.49</td><td>45.55</td><td>43.37</td><td>35.80</td><td class="q">45.11</td></tr>
+                <tr><td>DiffuseHigh</td><td>8.89</td><td>22.89</td><td>63.89</td><td>41.44</td><td>59.28</td><td>52.93</td><td>43.87</td><td>41.70</td><td class="q">47.85</td></tr>
+                <tr><td>FreCaS</td><td>9.58</td><td>22.73</td><td>68.14</td><td>48.10</td><td>61.96</td><td>51.81</td><td>44.49</td><td>41.39</td><td class="q">49.59</td></tr>
+                <tr><td>AccDiffusion</td><td>8.35</td><td>22.75</td><td>63.97</td><td>42.59</td><td>58.93</td><td>53.30</td><td>44.24</td><td>38.38</td><td class="q">47.52</td></tr>
+                <tr><td>FreeScale</td><td>10.04</td><td>22.78</td><td>63.17</td><td>43.78</td><td>57.33</td><td>52.68</td><td>42.70</td><td>39.58</td><td class="q">47.23</td></tr>
+                <tr><td>HiFlow</td><td>12.47</td><td>23.38</td><td>67.70</td><td>46.37</td><td>61.96</td><td>58.55</td><td>42.98</td><td>40.82</td><td class="q">50.14</td></tr>
+                <tr><td>DyPE</td><td>1.79</td><td>20.43</td><td>58.45</td><td>24.69</td><td>32.21</td><td>34.97</td><td>41.99</td><td>18.81</td><td class="q">30.59</td></tr>
+                <tr><td>ScaleDiff</td><td>12.02</td><td>23.25</td><td>66.13</td><td>44.89</td><td>54.06</td><td>53.25</td><td>43.68</td><td>40.62</td><td class="q">47.31</td></tr>
+                <tr><td>SEGA</td><td>6.94</td><td>21.71</td><td>63.85</td><td>33.52</td><td>47.39</td><td>46.49</td><td>44.32</td><td>30.26</td><td class="q">40.44</td></tr>
+                <tr><td>SigMa</td><td>8.78</td><td>22.18</td><td>70.58</td><td>45.59</td><td>55.95</td><td>52.34</td><td>46.95</td><td>37.82</td><td class="q">47.77</td></tr>
+                <tr><td>HRDiT</td><td>12.73</td><td>23.48</td><td>68.46</td><td>44.84</td><td>60.50</td><td>57.87</td><td>43.86</td><td>42.79</td><td class="q">49.97</td></tr>
+                <tr class="grp"><td colspan="10">Aesthetic-4K · Training-Based</td></tr>
+                <tr><td>UltraPixel</td><td>10.86</td><td>23.54</td><td>70.28</td><td>55.29</td><td>64.97</td><td>55.37</td><td>46.70</td><td>45.08</td><td class="q">53.52</td></tr>
+                <tr><td>Sana</td><td>10.80</td><td>23.15</td><td>64.71</td><td>45.17</td><td>61.95</td><td>58.03</td><td>42.72</td><td>42.33</td><td class="q">50.05</td></tr>
+                <tr><td>URAE</td><td>10.06</td><td>22.36</td><td>66.95</td><td>44.74</td><td>57.97</td><td>56.37</td><td>43.72</td><td>38.63</td><td class="q">48.31</td></tr>
+                <tr><td>Diffusion-4K</td><td>8.29</td><td>21.67</td><td>62.03</td><td>44.64</td><td>54.24</td><td>51.78</td><td>43.83</td><td>35.55</td><td class="q">46.04</td></tr>
+                <tr><td>UltraFlux</td><td>12.48</td><td>23.54</td><td>70.88</td><td>52.55</td><td>65.92</td><td>61.27</td><td>44.66</td><td>45.21</td><td class="q">53.97</td></tr>
+                <tr><td>FLUX-3-Image-Klein</td><td>12.05</td><td>23.30</td><td>70.21</td><td>54.80</td><td>65.82</td><td>62.82</td><td>47.36</td><td>46.79</td><td class="q">55.52</td></tr>
+                <tr><td>FLUX-3-Image-Klein-Base</td><td>11.38</td><td>23.04</td><td>69.84</td><td>54.78</td><td>66.60</td><td>63.46</td><td>47.81</td><td>48.46</td><td class="q">56.24</td></tr>
+                <tr><td>Qwen-Image 2.0 SFT</td><td>12.89</td><td>23.75</td><td>70.73</td><td>56.17</td><td>71.58</td><td>64.21</td><td>47.21</td><td>48.74</td><td class="q">57.60</td></tr>
+                <tr class="hl"><td>Qwen-Image-HD</td><td>13.30</td><td>23.85</td><td>72.79</td><td>58.81</td><td>72.28</td><td>64.17</td><td>46.50</td><td>52.37</td><td class="q">58.83</td></tr>
+                <tr class="grp"><td colspan="10">DrawBench · Training-Free</td></tr>
+                <tr><td>ScaleCrafter</td><td>2.37</td><td>21.17</td><td>59.61</td><td>42.13</td><td>44.87</td><td>30.01</td><td>35.06</td><td>20.40</td><td class="q">34.61</td></tr>
+                <tr><td>DemoFusion</td><td>6.06</td><td>21.95</td><td>53.54</td><td>31.23</td><td>35.21</td><td>34.17</td><td>34.25</td><td>22.73</td><td class="q">31.55</td></tr>
+                <tr><td>HiDiffusion</td><td>3.13</td><td>21.45</td><td>51.34</td><td>35.90</td><td>45.69</td><td>35.72</td><td>34.47</td><td>20.57</td><td class="q">34.46</td></tr>
+                <tr><td>FouriScale</td><td>2.40</td><td>21.19</td><td>58.09</td><td>43.93</td><td>47.48</td><td>30.83</td><td>33.56</td><td>19.66</td><td class="q">35.22</td></tr>
+                <tr><td>DiffuseHigh</td><td>7.43</td><td>22.23</td><td>56.37</td><td>43.58</td><td>47.95</td><td>39.73</td><td>35.08</td><td>24.88</td><td class="q">38.32</td></tr>
+                <tr><td>FreCaS</td><td>8.40</td><td>22.24</td><td>61.41</td><td>46.54</td><td>50.77</td><td>40.19</td><td>35.57</td><td>29.37</td><td class="q">40.56</td></tr>
+                <tr><td>AccDiffusion</td><td>6.92</td><td>22.03</td><td>55.12</td><td>36.51</td><td>41.35</td><td>40.02</td><td>33.89</td><td>18.96</td><td class="q">34.19</td></tr>
+                <tr><td>FreeScale</td><td>8.69</td><td>22.16</td><td>56.26</td><td>45.82</td><td>50.29</td><td>40.95</td><td>34.93</td><td>28.22</td><td class="q">40.14</td></tr>
+                <tr><td>HiFlow</td><td>11.18</td><td>22.82</td><td>58.69</td><td>47.96</td><td>56.07</td><td>48.37</td><td>36.62</td><td>35.24</td><td class="q">44.86</td></tr>
+                <tr><td>DyPE</td><td>−5.33</td><td>19.90</td><td>46.10</td><td>27.41</td><td>26.40</td><td>21.25</td><td>32.68</td><td>13.76</td><td class="q">24.38</td></tr>
+                <tr><td>ScaleDiff</td><td>11.01</td><td>22.71</td><td>58.20</td><td>44.96</td><td>52.28</td><td>47.38</td><td>35.70</td><td>33.06</td><td class="q">42.68</td></tr>
+                <tr><td>SEGA</td><td>1.53</td><td>21.12</td><td>48.83</td><td>32.09</td><td>42.71</td><td>36.86</td><td>34.58</td><td>20.14</td><td class="q">33.39</td></tr>
+                <tr><td>SigMa</td><td>2.38</td><td>21.07</td><td>58.49</td><td>36.92</td><td>38.06</td><td>32.56</td><td>34.91</td><td>21.37</td><td class="q">32.70</td></tr>
+                <tr><td>HRDiT</td><td>11.36</td><td>22.85</td><td>60.48</td><td>47.37</td><td>56.11</td><td>48.15</td><td>38.14</td><td>37.08</td><td class="q">45.36</td></tr>
+                <tr class="grp"><td colspan="10">DrawBench · Training-Based</td></tr>
+                <tr><td>UltraPixel</td><td>9.23</td><td>22.68</td><td>60.70</td><td>52.18</td><td>54.92</td><td>46.03</td><td>36.84</td><td>30.29</td><td class="q">44.23</td></tr>
+                <tr><td>Sana</td><td>9.81</td><td>22.48</td><td>55.20</td><td>47.08</td><td>54.20</td><td>46.52</td><td>36.39</td><td>32.63</td><td class="q">43.42</td></tr>
+                <tr><td>URAE</td><td>8.61</td><td>22.01</td><td>56.05</td><td>47.07</td><td>49.69</td><td>46.28</td><td>37.80</td><td>28.31</td><td class="q">41.87</td></tr>
+                <tr><td>Diffusion-4K</td><td>4.30</td><td>21.20</td><td>53.61</td><td>46.74</td><td>48.91</td><td>38.93</td><td>37.14</td><td>21.86</td><td class="q">38.93</td></tr>
+                <tr><td>UltraFlux</td><td>10.52</td><td>22.51</td><td>62.30</td><td>50.78</td><td>54.14</td><td>47.25</td><td>37.49</td><td>36.66</td><td class="q">45.22</td></tr>
+                <tr><td>FLUX-3-Image-Klein</td><td>10.93</td><td>23.02</td><td>58.37</td><td>54.57</td><td>59.25</td><td>60.08</td><td>43.89</td><td>47.73</td><td class="q">53.12</td></tr>
+                <tr><td>FLUX-3-Image-Klein-Base</td><td>10.62</td><td>22.93</td><td>56.75</td><td>53.84</td><td>58.46</td><td>59.76</td><td>45.88</td><td>49.91</td><td class="q">53.66</td></tr>
+                <tr><td>Qwen-Image 2.0 SFT</td><td>12.27</td><td>23.12</td><td>60.08</td><td>54.21</td><td>61.65</td><td>62.19</td><td>40.58</td><td>48.33</td><td class="q">53.40</td></tr>
+                <tr class="hl"><td>Qwen-Image-HD</td><td>12.36</td><td>23.17</td><td>62.81</td><td>58.05</td><td>64.31</td><td>60.59</td><td>41.82</td><td>51.80</td><td class="q">55.32</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tbl-note">来源：论文表 2。</p>
+        </div>
+      </details>
+
+      <figure class="fig card wide">
+        <div class="img-pad"><div class="crop crop-f5"><img src="figures/fig5.jpg" alt="Aesthetic-4K 上三个 prompt 的六方法生成对比" loading="lazy"></div></div>
+        <figcaption><b>Aesthetic-4K 定性对比。</b>三行对应三个 prompt（卷发男子立于悬崖、红月下的宝塔剪影、银河下的石林）；六列从左到右依次为 Diffusion-4K、URAE、Sana、UltraFlux、UltraPixel、Qwen-Image-HD。原裁图底部的方法名被截了一半，显示时裁掉了。<span class="from">来源：论文图 5</span></figcaption>
+      </figure>
+
+      <h3>同底座：Qwen-Image-HD vs 全图 4K SFT</h3>
+      <div class="tbl-wrap wide">
+        <table class="pairs">
+          <thead><tr><th>指标</th><th>Qwen-Image-HD</th><th>全图 4K SFT</th><th style="text-align:left">出处</th></tr></thead>
+          <tbody>
+            <tr><td>QIB Overall ↑</td><td class="win"><span class="a">59.44</span></td><td><span class="b">58.27</span></td><td style="text-align:left">表 1</td></tr>
+            <tr><td>估算累计训练 FLOPs</td><td class="win"><span class="a">750 EFLOPs</span></td><td><span class="b">2,350 EFLOPs</span></td><td style="text-align:left">§4.3（−68.0%）</td></tr>
+            <tr><td>训练步数 / GPU·h</td><td><span class="a">20k / 966</span></td><td><span class="b">6k / 4,426</span></td><td style="text-align:left">§4.1</td></tr>
+            <tr><td>每步耗时</td><td class="win"><span class="a">2.7 s</span></td><td><span class="b">41.5 s</span></td><td style="text-align:left">§4.3（15.4×）</td></tr>
+            <tr><td>NSE ↓（Nature-384）</td><td class="win"><span class="a">0.0124</span></td><td><span class="b">0.0316</span></td><td style="text-align:left">§4.3（−60.85%）</td></tr>
+            <tr><td>单卡 / 4 卡延迟</td><td class="win"><span class="a">520 s / 166 s</span></td><td><span class="b">660 s / 180 s</span></td><td style="text-align:left">表 4</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">FLOPs 只算生成器前向+反向，按训练分布里的图像尺寸、文本长度、历史条件取平均<span class="src">§4.3</span>。两边分数都取各自训练范围内 Overall 最高的 checkpoint。</p>
+
+      <div class="grid2 wide">
+        <div class="card mod">
+          <h4>人工偏好（4 名标注员 × 400 例） <span class="tag">图 9</span></h4>
+          <div class="ratio"><div class="rlab"><span>视觉质量</span><span>HD 更好 53.3 · 相同 20.3 · SFT 更好 26.4</span></div>
+            <div class="rbar"><span class="a" style="width:53.3%">53.3</span><span class="n" style="width:20.3%">20.3</span><span class="b" style="width:26.4%">26.4</span></div></div>
+          <div class="ratio"><div class="rlab"><span>细节清晰度</span><span>68.3 · 24.5 · 7.2</span></div>
+            <div class="rbar"><span class="a" style="width:68.3%">68.3</span><span class="n" style="width:24.5%">24.5</span><span class="b" style="width:7.2%">7.2</span></div></div>
+          <p class="footnote">单位 %。紫 = HD 更好，灰 = 相同，橙 = SFT 更好。人评单独设「细节清晰度」，是因为 NSE 衡量不了清晰度（§4.3 原话）。</p>
+        </div>
+        <div class="card mod">
+          <h4>NSE：怎么算，可信度多少 <span class="tag">§4.3</span></h4>
+          <p>周期性条纹会把能量集中在局部频谱的窄带上。NSE 计算功率谱高出局部背景的超额能量，只依赖生成图本身，不需要参考图，也不需要训练评测模型。</p>
+          <p><b>校验</b>：从 Nature-384 抽样，在 HD 和 SFT 输出的同一随机位置各取 1024² crop，共 400 个样本；4 名标注员按 1–5 级打条纹严重度，隐藏方法和分数、随机顺序。对人工分不同的配对，NSE 排序与人工一致 90.79%（95% CI 83.58–97.01%，按原始 case 做 2,000 次 bootstrap、保持配对）。</p>
+        </div>
+      </div>
+      <details class="more wide">
+        <summary>NSE 完整超参 <span class="hint">可直接复现</span></summary>
+        <div class="body">
+          <dl class="kv">
+            <dt>灰度</dt><dd>8-bit RGB 归一化到 [0,1]，Y = 0.2126R + 0.7152G + 0.0722B</dd>
+            <dt>窗口</dt><dd>L = 256，stride 128，边界窗口贴边对齐</dd>
+            <dt>去低频</dt><dd>D = Y − G<sub>σ</sub>∗Y，σ = 4 px；再乘 2D Hann 窗，做未归一化 DFT 取功率谱</dd>
+            <dt>频带</dt><dd>L/32 ≤ ‖k‖ ≤ L/2，即 1/32–1/2 cycles/pixel</dd>
+            <dt>背景</dt><dd>max(9×9 邻域中值, 同方向径向中值)，径向偏移 δ ∈ {±3,…,±8} bins；径向插值用双线性 + 周期边界，高斯和中值滤波用反射边界</dd>
+            <dt>窗口分</dt><dd>s = Σ[P − λB]<sub>+</sub> / (Σ P + τ²·Z<sub>h</sub>)，λ = 6，τ = 4/255，Z<sub>h</sub> 补偿 Fourier 与 Hann 能量缩放</dd>
+            <dt>整图</dt><dd>逐像素对覆盖它的窗口分求平均，再对全图像素平均；数据集分 = 图像级 NSE 等权平均</dd>
+          </dl>
+          <p class="tbl-note">来源：式 10–13。窗口分公式这里写成等价形式（E<sub>j</sub> 与 E<sup>ex</sup><sub>j</sub> 同除 Z<sub>h</sub>）。</p>
+        </div>
+      </details>
+
+      <figure class="fig card wide">
+        <div class="img-pad"><img src="figures/fig7.jpg" alt="4K SFT 与 Qwen-Image-HD 在草地、山林、树枝上的原分辨率 crop 及 NSE 热力图" loading="lazy"></div>
+        <figcaption><b>重复条纹与 NSE 热力图。</b>上两行：4K SFT 的原图 / 放大 crop 及其 NSE 热力图；下两行：Qwen-Image-HD 同 prompt 的结果。三列分别是稻田草地、山体植被、树枝。热力图共用一个色标（0 到 ≥0.08），越亮表示窄带超额越强。<span class="from">来源：论文图 8</span>（文件名为 fig7.jpg，内容核对后是图 8）</figcaption>
+      </figure>
+
+      <h3>消融（Qwen-Image-Bench）</h3>
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 640 215" class="chart" role="img" aria-label="消融相对完整模型的 Overall 降幅">
+          <text x="0" y="16" class="ch-t">相对完整模型（59.44）的 Overall 降幅</text>
+          <text x="640" y="16" class="ch-src" text-anchor="end">由表 3 相减 · 推算</text>
+          <line x1="250" y1="28" x2="250" y2="192" class="axis"/>
+          <text x="250" y="208" class="ch-ax" text-anchor="middle">0</text><text x="430" y="208" class="ch-ax" text-anchor="middle">5</text><text x="610" y="208" class="ch-ax" text-anchor="middle">10</text>
+          <text x="242" y="45" class="ch-lbl" text-anchor="end">w/o Historical Thumbnail</text><rect x="250" y="33" width="322.2" height="16" rx="3" class="bar-w"/><text x="578" y="45" class="ch-val">−8.95</text>
+          <text x="242" y="69" class="ch-lbl" text-anchor="end">Recurrent Memory</text><rect x="250" y="57" width="120.2" height="16" rx="3" class="bar-o2"/><text x="376" y="69" class="ch-val">−3.34</text>
+          <text x="242" y="93" class="ch-lbl" text-anchor="end">Learned Compression</text><rect x="250" y="81" width="92.2" height="16" rx="3" class="bar-o2"/><text x="348" y="93" class="ch-val">−2.56</text>
+          <text x="242" y="117" class="ch-lbl" text-anchor="end">w/o Neighbor Tiles</text><rect x="250" y="105" width="74.9" height="16" rx="3" class="bar-o"/><text x="331" y="117" class="ch-val">−2.08</text>
+          <text x="242" y="141" class="ch-lbl" text-anchor="end">w/o Thumbnail–Canvas Align</text><rect x="250" y="129" width="74.2" height="16" rx="3" class="bar-o"/><text x="330" y="141" class="ch-val">−2.06</text>
+          <text x="242" y="165" class="ch-lbl" text-anchor="end">w/o Neighbor–Target Align</text><rect x="250" y="153" width="73.1" height="16" rx="3" class="bar-o"/><text x="329" y="165" class="ch-val">−2.03</text>
+          <text x="242" y="189" class="ch-lbl" text-anchor="end">Full-size Neighbor Tiles</text><rect x="250" y="177" width="13.3" height="16" rx="3" class="bar-o"/><text x="269" y="189" class="ch-val">−0.37</text>
+        </svg>
+      </figure>
+      <div class="tbl-wrap wide">
+        <table>
+          <thead><tr><th>变体</th><th>Quality ↑</th><th>Aesthetics ↑</th><th>Alignment ↑</th><th>RW Fidelity ↑</th><th>Creative ↑</th><th class="q">Overall ↑</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Full Model（256 px 上 + 左邻）</td><td class="best">56.99</td><td class="best">65.79</td><td class="best">60.42</td><td class="best">47.59</td><td class="best">60.59</td><td class="q best">59.44</td></tr>
+            <tr><td>Recurrent Memory</td><td>55.68</td><td>62.02</td><td>56.31</td><td>45.26</td><td>54.40</td><td class="q">56.10</td></tr>
+            <tr><td>Learned Compression</td><td>55.60</td><td>63.02</td><td>57.11</td><td>45.97</td><td>56.32</td><td class="q">56.88</td></tr>
+            <tr><td>w/o Historical Thumbnail</td><td>52.46</td><td>52.27</td><td>50.63</td><td>45.05</td><td>48.70</td><td class="q">50.49</td></tr>
+            <tr><td>w/o Neighbor Tiles</td><td>55.52</td><td>63.18</td><td>58.37</td><td class="second">47.40</td><td>56.76</td><td class="q">57.36</td></tr>
+            <tr><td>w/o Thumbnail–Canvas Alignment</td><td>55.08</td><td>63.43</td><td>58.51</td><td>46.20</td><td>57.46</td><td class="q">57.38</td></tr>
+            <tr><td>w/o Neighbor–Target Alignment</td><td>55.78</td><td>63.59</td><td>58.00</td><td>46.34</td><td>57.62</td><td class="q">57.41</td></tr>
+            <tr><td>Full-size Neighbor Tiles（1024²）</td><td class="second">56.82</td><td class="second">65.54</td><td class="second">60.14</td><td>46.73</td><td class="second">59.76</td><td class="q second">59.07</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="prose">
+        <li><b>缩略图</b>：去掉后 Overall −8.95，Aesthetics −13.53、Alignment −9.79<span class="src">§4.4</span>；图 10 中出现区域突变和局部内容重复。只有高清邻居，撑不起跨区域的一致布局。</li>
+        <li><b>邻居</b>：去掉后缩略图仍能定住粗布局，但 tile 边界出现接缝，横竖接缝交汇处成十字，还伴有亮度 / 纹理断层<span class="src">§4.4</span>。</li>
+        <li><b>对齐</b>：两种对齐各去掉一种，条件和 tile 数都不变，只改位置编码，五维全降<span class="src">§4.4</span>。</li>
+        <li><b>邻居尺寸</b>：上下文从 256 px 加到整块 1024²，五维全降（Overall −0.37）。更大的邻居没带来收益，还更费算力<span class="src">§4.4</span>。</li>
+      </ul>
+      <figure class="fig card wide">
+        <div class="img-pad"><img src="figures/fig10.jpg" alt="四个文字排版类案例的消融可视化" loading="lazy"></div>
+        <figcaption><b>历史条件与空间对齐的消融可视化。</b>四行是四个文字 / 版式类案例（Reduce Plastic 海报、面料对比页、亚麻页、咖啡包装）。列从左到右：完整模型、去缩略图–画布对齐、去邻居–目标对齐、去历史缩略图、去邻居 tile，最后一列放大去邻居结果的红框区域（可见十字接缝）。原裁图顶部的列标题缺失，列序据原文题注补出。<span class="from">来源：论文图 10</span></figcaption>
+      </figure>
+
+      <h3>Wavefront：延迟、吞吐与质量（表 4）</h3>
+      <figure class="card diagram wide">
+        <svg viewBox="0 0 640 190" class="chart" role="img" aria-label="单图延迟条形图">
+          <text x="0" y="16" class="ch-t">单图延迟（秒，越低越好，横轴从 0 起）</text>
+          <text x="640" y="16" class="ch-src" text-anchor="end">表 4</text>
+          <line x1="200" y1="28" x2="200" y2="168" class="axis"/>
+          <text x="200" y="184" class="ch-ax" text-anchor="middle">0</text><text x="335.7" y="184" class="ch-ax" text-anchor="middle">250</text><text x="471.4" y="184" class="ch-ax" text-anchor="middle">500</text>
+          <text x="192" y="45" class="ch-lbl" text-anchor="end">SFT · 1 GPU</text><rect x="200" y="33" width="358.3" height="16" rx="3" class="bar-o"/><text x="564" y="45" class="ch-val">660</text>
+          <text x="192" y="67" class="ch-lbl" text-anchor="end">Serial · 1 GPU</text><rect x="200" y="55" width="282.3" height="16" rx="3" class="bar-qi"/><text x="488" y="67" class="ch-val">520</text>
+          <text x="192" y="89" class="ch-lbl" text-anchor="end">Wavefront Basic · 4 GPU</text><rect x="200" y="77" width="123.8" height="16" rx="3" class="bar-qi"/><text x="330" y="89" class="ch-val">228</text>
+          <text x="192" y="111" class="ch-lbl" text-anchor="end">SFT · 4 GPU</text><rect x="200" y="99" width="97.7" height="16" rx="3" class="bar-o"/><text x="304" y="111" class="ch-val">180</text>
+          <text x="192" y="133" class="ch-lbl" text-anchor="end">Serial · 4 GPU</text><rect x="200" y="121" width="90.1" height="16" rx="3" class="bar-qi"/><text x="296" y="133" class="ch-val">166</text>
+          <text x="192" y="155" class="ch-lbl" text-anchor="end">Wavefront Opt. · 4 GPU</text><rect x="200" y="143" width="75.5" height="16" rx="3" class="bar-q"/><text x="282" y="155" class="ch-val">139</text>
+        </svg>
+      </figure>
+      <div class="tbl-wrap wide">
+        <table>
+          <thead><tr><th>方法</th><th>训练历史</th><th>GPU/图</th><th>时间 (s) ↓</th><th>图/GPU·h ↑</th><th>Quality</th><th>Aesthetics</th><th>Alignment</th><th>RW Fid.</th><th>Creative</th><th class="q">Overall ↑</th><th>NSE ↓</th></tr></thead>
+          <tbody>
+            <tr><td>Qwen-Image 2.0 SFT</td><td>—</td><td>1 / 4</td><td>660 / 180</td><td>5.45 / 4.99</td><td>55.25</td><td>64.54</td><td>59.35</td><td>46.49</td><td>60.20</td><td class="q">58.27</td><td>0.0316</td></tr>
+            <tr class="hl"><td>Qwen-Image-HD Serial</td><td>Serial</td><td>1 / 4</td><td>520 / 166</td><td><b>6.92</b> / 5.44</td><td class="best">56.99</td><td class="best">65.79</td><td class="best">60.42</td><td class="best">47.59</td><td class="best">60.59</td><td class="q best">59.44</td><td>0.0124</td></tr>
+            <tr><td>Wavefront (Basic)</td><td>Serial</td><td>4</td><td>228</td><td>3.95</td><td>56.13</td><td>65.73</td><td>58.80</td><td>47.22</td><td>58.90</td><td class="q">58.52</td><td class="best">0.0123</td></tr>
+            <tr><td>Wavefront (Opt.)</td><td>Serial</td><td>4</td><td class="best">139</td><td>6.45</td><td>56.13</td><td>65.73</td><td>58.80</td><td>47.22</td><td>58.90</td><td class="q">58.52</td><td class="best">0.0123</td></tr>
+            <tr><td>Wavefront (Opt.)</td><td>Wavefront</td><td>4</td><td class="best">139</td><td>6.45</td><td>56.54</td><td>64.62</td><td>58.24</td><td>46.88</td><td>59.38</td><td class="q">58.26</td><td>0.0169</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">「/」分隔单卡和四卡结果。Basic 每块一张卡；Opt. 加了 CFG/SP 和 GPU 重分配；三种 4 卡配置（SFT、Serial、Opt. Wavefront）都用了 CFG 和序列并行。计时包含条件准备、采样、通信、历史更新和解码，不含加载、warmup 和存 PNG。吞吐 = 3600/(G·T)<span class="src">§4.5</span>。加粗 = 原表最佳（单卡 Serial 吞吐 6.92 为该列最佳）。</p>
+      <ul class="prose">
+        <li>Opt. 比 Basic 延迟降约 39%（228→139 s），比 Serial 4 卡降约 16%，比 SFT 4 卡降约 23%<span class="src">§4.5</span>。</li>
+        <li>直接用在 Serial 训练的权重上：Overall 59.44→58.52（相对 −1.54%），仍比 SFT 高 0.25；Alignment、Creative Generation 降得最多（−2.68% / −2.79%），NSE 几乎不变（0.0123 vs 0.0124）<span class="src">§4.5</span>。</li>
+        <li>改成 Wavefront 方式训练，Overall 58.26，NSE 0.0169，都没有更好。作者据此认为掉点主要不在训练–推理不匹配，而在同一轮内的 tile 互相看不到、跨区域协调不足<span class="src">§4.5</span>。</li>
+      </ul>
+    </section>
+
+    <!-- 07 新在哪 -->
+    <section class="sec" id="novel">
+      <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+        <p class="sec-intro">块级自回归、KV 复用早有先例（NUWA-Infinity、ACDiT、MADFormer）。本文可核对的新东西集中在「历史怎么表示、怎么对齐」，再加一个诊断指标。</p></div>
+      <div class="novel wide">
+        <div class="card nv"><h4>历史上下文有界：固定 token 的缩略图 + 有限深度的邻居边带</h4><p>ACDiT / MADFormer 保留的上下文随前序块增长；这里缩略图 token 数固定，邻居深度固定为 256 px，每次调用图像 token ≤ n+kp+m，与画布大小无关<span class="src">§2.4 · §3.2</span>。</p><p class="why">可核对：表 3 中去缩略图 −8.95；同 token 预算的两种替代方案都更差。</p></div>
+        <div class="card nv"><h4>跨尺度的画布对齐 RoPE</h4><p>底座的三轴 RoPE 保留 block-id 轴，行列换成全画布坐标，缩略图用步长 s 和 tile 共享画布位置<span class="src">§3.3</span>。不同于常见的分辨率外推 RoPE 改法，它对齐的是多个局部条件输入之间的位置。</p><p class="why">可核对：两种对齐各去掉一种，Overall 分别 −2.06 / −2.03。</p></div>
+        <div class="card nv"><h4>NSE：无参考的重复条纹诊断指标，并做了人工校验</h4><p>以窄带频谱超额来量化重复条纹，配套自建 Nature-384；人工一致率 90.79%，附 bootstrap CI<span class="src">§4.3</span>。</p><p class="why">可核对：式 10–13 给全了超参，可以直接复现。</p></div>
+        <div class="card nv"><h4>Wavefront 调度：tile 并行 + CFG 分支并行 + SP + 中途接手</h4><p>反对角线分轮本身是常见的依赖调度。工程上的增量在于按每轮的 tile 数动态分配 CFG 分支和序列并行，空闲卡在预定步数接手<span class="src">§3.5</span>。</p><p class="why">性质：偏系统工程，代价是 Overall −0.92。</p></div>
+      </div>
+    </section>
+
+    <!-- 08 启示 -->
+    <section class="sec" id="impl">
+      <div class="impl-wrap wide">
+        <div class="sec-head"><div class="sec-num">08 · FOR IMAGE-EDITING DATA / EVAL / CAPTION</div><h2>对图像编辑数据、评测、caption 的启示</h2>
+          <p class="sec-intro">这篇是 4K 文生图，不是编辑模型，也没有编辑实验。下面每条先写论文的做法（带出处），再写一条可迁移的做法；后者都是本文建议，不是论文内容。</p></div>
+
+        <div class="impl-group">Caption / 条件文本</div>
+        <div class="impl-grid">
+          <div class="impl"><h4><span class="ix">C1</span>位置元信息写进文本，训练推理同一模板</h4>
+            <p class="paper">论文：每个 tile 的文本 = 固定前缀（网格 R×C + row/column）+ 原 caption，训练和推理用同一模板<span class="src">§3.1</span>。全局 caption 不改，局部信息靠结构化前缀补充。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>做高分辨率局部编辑或分块精修时，指令保持全局语义不变，前面拼一段机器可解析的区域前缀（网格位置 / bbox / 缩放倍数）。模板要冻结版本，训练集和线上推理强制同一份，避免 caption 漂移。</p></div>
+          <div class="impl"><h4><span class="ix">C2</span>只有一份全局 caption 也能训局部生成</h4>
+            <p class="paper">论文：没有为每个 tile 单独写 caption，局部和全局的一致性交给缩略图与邻居条件<span class="src">§3.1 · §3.2</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据的区域级 caption 成本高，可以先试「全局指令 + 视觉上下文条件」能撑到什么程度，再决定哪些编辑类型（比如局部文字、小物体）才值得补区域 caption。</p></div>
+        </div>
+
+        <div class="impl-group">数据构建</div>
+        <div class="impl-grid">
+          <div class="impl"><h4><span class="ix">D1</span>一张高清图拆成多条带上下文的训练样本</h4>
+            <p class="paper">论文：样本 = (图像, 文本, 目标 tile 索引)；邻居与缩略图都从 GT 构造，只有 target 加噪、计 loss<span class="src">§3.4 · 算法 1</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>高分辨率编辑对（src/tgt）可以按同样方式切成多个局部样本：src 全图缩略图 + 已编辑邻域边带作条件，只监督目标块。这样一对 4K 编辑数据能变成多条 1K 级样本，省下全图训练的算力。需要单独留意 tile 采样别偏向「没改动」的区域。</p></div>
+          <div class="impl"><h4><span class="ix">D2</span>公开类别占比，并单独留出文字 / 版式类</h4>
+            <p class="paper">论文：给了 12 类精确占比，其中海报与版式 15.16%、图表与信息图 11.98%<span class="src">图 4</span>；消融可视化特意选文字排版案例，用来暴露跨 tile 的布局问题<span class="src">图 10</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据卡至少公开「类别 × 编辑类型 × 宽高比」的占比表。文字、版式类单列一档，因为跨区域一致性的问题在这类上最先暴露。</p></div>
+        </div>
+
+        <div class="impl-group">评测协议</div>
+        <div class="impl-grid">
+          <div class="impl"><h4><span class="ix">E1</span>针对具体失败模式，自建便宜的无参考指标</h4>
+            <p class="paper">论文：Q-Judger 这类整图打分看不出局部条纹，于是自定义 NSE（只看频谱窄带超额、无需参考、无需训练）<span class="src">§4.3</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>编辑里的典型局部伪影（保留区纹理被重画、分块接缝、过锐化、重复纹理）都可以先写一个统计或频谱检测器，算 src→tgt 在非编辑区的 NSE 差值，作为保真度的补充信号。上线前一定先做人工校验，见 E2。</p></div>
+          <div class="impl"><h4><span class="ix">E2</span>自动指标先过人工一致性这一关</h4>
+            <p class="paper">论文：相同随机位置取 1024² 配对 crop，隐藏方法与分数、随机顺序，5 级严重度；报告配对排序一致率，置信区间按原始 case 做 2,000 次 bootstrap 并保持配对<span class="src">§4.3</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测引入新指标（VLM judge 或手写检测器）时照搬这套：同位置配对、双盲、只统计人工有分歧的配对、以 case 为单位做 bootstrap。报告的是一致率和 CI，不只是相关系数。</p></div>
+          <div class="impl"><h4><span class="ix">E3</span>失败模式专用的 prompt 集</h4>
+            <p class="paper">论文：Nature-384 共 384 条自然场景描述，专门挑条纹最显眼的草地、山林植被<span class="src">§4.3</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>通用编辑 bench 之外，给每个已知短板维护一个小而专的子集（如「细密纹理上的局部替换」「文字区域旁的物体移除」），并固定成回归集。每个 checkpoint 都跑一遍，比总分更早发现退化。</p></div>
+          <div class="impl"><h4><span class="ix">E4</span>原分辨率 crop + 维度拆开的人评</h4>
+            <p class="paper">论文：人评把「视觉质量」和「细节清晰度」分开打（53.3% vs 26.4%；68.3% vs 7.2%）<span class="src">图 9</span>，定性对比用原分辨率 crop<span class="src">图 6 · 图 8</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>高分辨率编辑人评不要只看缩小后的整图。至少拆成「编辑是否正确」「非编辑区保真」「局部细节清晰」三问，都在原分辨率同位置 crop 上判。</p></div>
+          <div class="impl"><h4><span class="ix">E5</span>按算力对齐比较，消融控制变量写清楚</h4>
+            <p class="paper">论文：以累计 EFLOPs 为横轴画质量曲线，比较「同算力下谁更好」<span class="src">图 7</span>；消融统一训练数据、学习率、种子和全局 target-tile batch<span class="src">§4.4</span>。</p>
+            <p class="do"><b>迁移建议，不是论文内容：</b>做数据配比或 caption 版本消融时，用「相同训练 FLOPs / GPU·h 下的分数」做主比较，并在报告里列出固定了哪些变量。只报最终 checkpoint，容易把「训得更久」误读成「数据更好」。</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 局限 -->
+    <section class="sec" id="limits">
+      <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+      <ul class="limits wide">
+        <li class="key"><b>性质：研究型论文，不是完整模型技术报告。</b>没有参数量、开源与许可证信息，也没有代码 / 权重链接；底座 Qwen-Image 2.0 的细节都在另一篇报告里。</li>
+        <li class="key"><b>数据几乎没披露。</b>训练图像的数量、来源、过滤、去重、caption 方式都没写，只有图 4 的类别占比和宽高比分布。</li>
+        <li><b>正文与图 4 对不上。</b>§4.1 列举的类别是人像、自然风景、动物、建筑、城市场景；图 4 里海报与版式（15.16%）、图表与信息图（11.98%）合计 27.14%<span class="src calc">推算</span>，正文没提。</li>
+        <li><b>SFT 基线的预算口径不统一。</b>SFT 训 6k 步、HD 训 20k 步，结论都限定在「所评估的预算与配置下」。GPU·h 之比 4,426/966≈4.6×，EFLOPs 之比 2,350/750≈3.1×<span class="src calc">推算</span>，原文没说 750 / 2,350 EFLOPs 各对应第几步，两套口径无法直接互相核对。</li>
+        <li><b>外部对比不是同底座。</b>外部方法沿用各自的底座和采样配置，Qwen-Image-HD 的优势里有多少来自更强的 Qwen-Image 2.0，表 1/2 无法拆开。能做到严格控制变量的只有和 SFT 的那组对比。</li>
+        <li><b>评测高度依赖模型打分。</b>主要指标是 Q-Judger；Qwen-Image-Bench 和 Q-Judger 都出自 Li et al., 2026。人评只比了 HD vs SFT，没有对外部方法做人评。</li>
+        <li><b>NSE 与 Nature-384 都是自建的。</b>人工校验只覆盖 HD vs SFT 的 400 个样本；原文明确说 NSE 不衡量细节清晰度。</li>
+        <li><b>定量评测只覆盖方形 4096²、4×4 网格。</b>16K（18,920×14,190）只有图 1 的定性展示；原文说参数化「支持」矩形 tile 和其他网格，但没有对应的数字。</li>
+        <li><b>暴露偏差没有单独量化。</b>训练历史用 GT，推理用模型自己的输出（§3.2）。原文没有分析误差是否随 tile 序号累积。</li>
+        <li><b>消融为单次训练。</b>表 3 各变体同一随机种子、各训一次，没给方差。−0.37（Full-size 邻居）这种量级的差别，稳定性无从判断。</li>
+        <li><b>Wavefront 不是免费的。</b>Overall −0.92，改用 Wavefront 方式训练也补不回来；4 卡仍要 139 s 一张。</li>
+        <li><b>正文和表格的小出入（取整级别）。</b>去缩略图后 Aesthetics 降幅正文写 13.53，表中相减为 13.52；NSE 降幅正文 60.85%，用表中取整值算是 60.76%；Opt. 吞吐表中 6.45，用 139 s 反推是 6.47<span class="src calc">推算</span>。应是原始值未取整所致，不影响结论。</li>
+      </ul>
+    </section>
+
+    <!-- 10 索引 -->
+    <section class="sec" id="index">
+      <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+      <div class="tbl-wrap wide">
+        <table class="idx-table">
+          <thead><tr><th>编号</th><th>内容</th><th>本页处理</th></tr></thead>
+          <tbody>
+            <tr><td>图 1</td><td>4K 样例 + 18,920×14,190 单图逐级放大</td><td>Hero 引用 fig1.jpg（显示时裁掉页边水印）</td></tr>
+            <tr><td>图 2</td><td>架构与画布对齐 RoPE</td><td>裁图不完整，未引用；§03 两张示意据其标注重绘</td></tr>
+            <tr><td>图 3</td><td>Serial / Wavefront 顺序与 GPU 调度</td><td>无裁图；§03 生成顺序示意</td></tr>
+            <tr><td>图 4</td><td>训练数据类别占比与宽高比</td><td>裁图上下截断，未引用；§04 按数值重绘类别条形图</td></tr>
+            <tr><td>图 5</td><td>Aesthetic-4K 六方法定性对比</td><td>§06 引用 fig5.jpg（显示时裁掉半截标签）</td></tr>
+            <tr><td>图 6</td><td>纹理细节原分辨率 crop 对比</td><td>无裁图</td></tr>
+            <tr><td>图 7</td><td>训练算力 vs Q-Judger / NSE 曲线</td><td>无裁图；端点数值见 §06「同底座」表</td></tr>
+            <tr><td>图 8</td><td>重复条纹与 NSE 热力图</td><td>§06 引用（文件名为 fig7.jpg，manifest 标成图 7，内容核对后是图 8）</td></tr>
+            <tr><td>图 9</td><td>HD vs SFT 人工偏好</td><td>无裁图；§06 用比例条重绘</td></tr>
+            <tr><td>图 10</td><td>历史条件与对齐的消融可视化</td><td>§06 引用 fig10.jpg</td></tr>
+            <tr><td>图 11</td><td>Serial vs Wavefront 定性对比</td><td>无裁图</td></tr>
+            <tr><td>表 1</td><td>Qwen-Image-Bench 4K 结果</td><td>§06 全表</td></tr>
+            <tr><td>表 2</td><td>Aesthetic-4K / DrawBench</td><td>§06 精选 + 折叠全表</td></tr>
+            <tr><td>表 3</td><td>消融</td><td>§06 全表 + 降幅图</td></tr>
+            <tr><td>表 4</td><td>推理效率与质量</td><td>§06 全表 + 延迟图</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 Zihao Liu, Zekai Zhang, …, Chenfei Wu 的论文 <a href="https://arxiv.org/abs/2611.32736" target="_blank" rel="noopener">Qwen-Image-HD: Autoregressive Diffusion for High Definition Image Generation</a>（arXiv:2611.32736v1，2026-11-24）。文中数字均来自原文正文、表格与图注；标「推算」的是本文据原文数字做的加减乘除。「迁移建议」是笔者观点，不是论文内容。论文图片版权归原作者所有，本页仅作学术解读引用。<br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

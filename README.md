@@ -50,6 +50,9 @@
 | LLM（短记） | [【短记】Qwen4-Max](./reports/llm/qwen4-max/) | Alibaba / Qwen | 2026-11-16 | [官方新闻稿](https://www.alibabagroup.com/en-US/document-2060139246777270272) |
 | LLM（短记） | [【短记】GPT-6.2 Astra / Sol System Card](./reports/llm/gpt-6.2-card/) | OpenAI | 2026-11-17 | [官方 PDF](https://deploymentsafety.openai.com/gpt-6-2-astra-sol/gpt-6-2-astra-sol.pdf) |
 | LLM（短记） | [【短记】Gemini 4 Neon Model Card](./reports/llm/gemini-4-neon-card/) | Google DeepMind | 2026-11-18（博客发布日；卡内仅标 2026-11） | [官方 PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-4-Neon-Model-Card.pdf) |
+| LLM（多语种翻译） | [Hy-MT3](./reports/llm/hy-mt3/) | Tencent Hunyuan Team | 2026-11-20 | [arXiv:2611.27673](https://arxiv.org/abs/2611.27673) |
+| LLM（短记） | [【短记】Claude Fable 5.2 / Mythos 5.2 System Card](./reports/llm/claude-fable-5.2-card/) | Anthropic | 2026-11-09 | [官方 PDF](https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf) |
+| LLM（短记） | [【短记】GLM-5.4](./reports/llm/glm-5.4-blog/) | Zhipu AI | 2026-11-23 | [官方博客](https://z.ai/blog/glm-5.4) |
 | 图像生成 | [Z-Image](./reports/image/z-image/) | Alibaba Group / Z-Image Team | 2025-11-27 | [arXiv:2511.22699](https://arxiv.org/abs/2511.22699) |
 | 图像生成（短记） | [【短记】FLUX.2](./reports/image/flux-2/) | Black Forest Labs | 2025-11-25 | [官方博客](https://bfl.ai/blog/flux-2) · [VAE 博文](https://bfl.ai/techblog/representation-comparison) |
 | 图像生成 / 编辑 | [FireRed-Image-Edit](./reports/image/firered-image-edit/) | 小红书 Super Intelligence Team | 2026-02-12 | [arXiv:2602.13344](https://arxiv.org/abs/2602.13344) |
@@ -60,6 +63,8 @@
 | 图像生成 / 编辑 | [Qwen-Image-2.0-RL](./reports/image/qwen-image-2.0-rl/) | Qwen Team | 2026-06-25 | [arXiv:2606.27608](https://arxiv.org/abs/2606.27608) |
 | 统一多模态 | [InternVL-U](./reports/image/internvl-u/) | Shanghai AI Laboratory 等 | 2026-03-10 | [arXiv:2603.09877](https://arxiv.org/abs/2603.09877) |
 | 图像评测基准 | [Qwen-Image-Bench](./reports/image/qwen-image-bench/) | Qwen Team | 2026-05-27 | [arXiv:2605.28091](https://arxiv.org/abs/2605.28091) |
+| 图像生成（高分辨率；研究型论文） | [Qwen-Image-HD](./reports/image/qwen-image-hd/) | Qwen Team, Alibaba | 2026-11-24 | [arXiv:2611.32736](https://arxiv.org/abs/2611.32736) |
+| 图像生成（Agentic 创作；系统论文） | [Nemotron-Labs-VisualCreation](./reports/image/nemotron-labs-visualcreation/) | NVIDIA | 2026-11-23 | [arXiv:2611.31358](https://arxiv.org/abs/2611.31358) |
 | 视频生成 | [HunyuanVideo 1.5](./reports/video/hunyuanvideo-1.5/) | Tencent Hunyuan Foundation Model Team | 2025-11-24 | [arXiv:2511.18870](https://arxiv.org/abs/2511.18870) |
 | 视频生成 | [Kling-Omni](./reports/video/kling-omni/) | Kling Team, Kuaishou Technology | 2025-12-18 | [arXiv:2512.16776](https://arxiv.org/abs/2512.16776) |
 | 视频生成 | [Seedance 2.0](./reports/video/seedance-2.0/) | ByteDance Seed | 2026-04-15 | [arXiv:2604.14148](https://arxiv.org/abs/2604.14148) |

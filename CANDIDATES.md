@@ -54,7 +54,19 @@
 | LLM | 2026-11 | Alibaba / Qwen | Qwen4-Max（新闻稿） | [新闻稿](https://www.alibabagroup.com/en-US/document-2060139246777270272) | 已发布（短记） |
 | LLM | 2026-11 | OpenAI | GPT-6.2 Astra / Sol System Card | [PDF](https://deploymentsafety.openai.com/gpt-6-2-astra-sol/gpt-6-2-astra-sol.pdf) | 已发布（短记） |
 | LLM | 2026-11 | Google DeepMind | Gemini 4 Neon Model Card | [PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-4-Neon-Model-Card.pdf) | 已发布（短记） |
+| Image | 2026-11 | Qwen | Qwen-Image-HD（研究型论文） | [arXiv:2611.32736](https://arxiv.org/abs/2611.32736) | 已发布 |
+| Image | 2026-11 | NVIDIA | Nemotron-Labs-VisualCreation（系统论文） | [arXiv:2611.31358](https://arxiv.org/abs/2611.31358) | 已发布 |
+| LLM | 2026-11 | Tencent Hunyuan | Hy-MT3（v1 2026-11-20） | [arXiv:2611.27673](https://arxiv.org/abs/2611.27673) | 已发布 |
+| LLM | 2026-11 | Z.ai | GLM-5.4（官方博客 2026-11-23） | [博客](https://z.ai/blog/glm-5.4) | 已发布（短记） |
 | LLM | 2026-11 | Google DeepMind | Gemini 4 Hydrogen（官方博客 2026-11-12，窗口外；未核对是否有 model card） | [博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/) | 待写（短记） |
-| LLM | 2026-11 | Anthropic | Claude Fable 5.2 and Mythos 5.2 System Card（Anthropic 系统卡页标 November 2026；具体日期未核对） | [系统卡列表](https://www.anthropic.com/system-cards) | 待写（短记） |
+| LLM | 2026-11 | Anthropic | Claude Fable 5.2 & Mythos 5.2 System Card（封面 2026-11-09） | [PDF](https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf) | 已发布（短记） |
 | LLM | 2026-11 | 未核对 | Sage S2.1 Flash Technical Report（arXiv 检索显示 v2 为 17 Nov 2026；厂商与 v1 日期待核） | [arXiv:2611.21072](https://arxiv.org/abs/2611.21072) | 待核对 |
 | — | 2026-11 | OpenAI | OpenAI–Hugging Face Incident Technical Report（事件报告，非模型技术报告，暂不收录） | [PDF](https://cdn.openai.com/pdf/67869394-cb91-4c12-888c-5cbd85c7814c/OpenAI-Hugging-Face%20Incident-Technical-Report.pdf) | 跳过 |
+| LLM | 2026-11 | Google DeepMind | Gemini 4 Carbon Model Card（DeepMind 模型卡页标 Updated 10 November 2026；Neon 卡指向它） | [模型卡页](https://deepmind.google/models/model-cards/) | 待写（短记） |
+| 生成 | 2026-11 | Google DeepMind | Genie 4 Model Card（模型卡页标 Updated 18 November 2026；未核对内容） | [模型卡页](https://deepmind.google/models/model-cards/) | 待核对 |
+| LLM | 2026-11 | OpenAI | GPT-6.2 in ChatGPT System Card（2026-11-23；与 Astra / Sol 系统卡的增量未核对，可能只是补充卡） | [安全中心](https://deploymentsafety.openai.com/) | 待核对（短记） |
+| LLM | 2026-11 | 非名单厂商 | K2-Horizon（IFM，6 个全开源模型，0.9B 到 375B-A23B；arXiv v1 2026-11-16，窗口外） | [arXiv:2611.21003](https://arxiv.org/abs/2611.21003) | 待核对是否收录 |
+| LLM | 2026-11 | 非名单厂商 | AliceAI-Foundation-80B-A3B-Base（Yandex 技术报告，80B-A3B） | [arXiv:2611.34529](https://arxiv.org/abs/2611.34529) | 待核对是否收录 |
+| LLM | 2026-11 | 非名单厂商 | GigaChat 4 708B（Sber，据第三方周报 11-23 至 11-27 开源 MIT；技术报告链接未核对） | 待补 | 待核对是否收录 |
+| LLM | 2026-11 | ByteDance Seed + HUST | Mixture-of-Loops Transformer / U-MoLT（研究论文，非模型技术报告，暂不收录；与 GLM-5.4 的循环结构可对照） | [arXiv:2611.34923](https://arxiv.org/abs/2611.34923) | 跳过 |
+| LLM | 2026-11 | Meituan / Tencent / MiniMax 等 | LongCat-2.5（11-01/04）、Hy4（11-04）、MiniMax-H3 家族、Kimi K3.1 Pro（11-02）：上周之前发布；未核对各自是否有 arXiv 技术报告 | 待补 | 待核对 |

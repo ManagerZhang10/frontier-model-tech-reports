@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】GLM-5.4 · 前沿模型技术报告</title>
+<meta name="description" content="Z.ai 官方博客《GLM-5.4: Toward Generalized Coding with Our First Loop Transformer》中文短记：2026-11-23 发布；在 750B 的 GLM-5 基座上把 28 层循环 2 次，靠门控渐进更新、混合 KV Cache、稀疏注意力索引复用控制部署成本；博客未给 GLM-5.4 自身基准分数。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（官方博客）</div>
+    <h1>【短记】GLM-5.4<span class="sub">GLM-5.4: Toward Generalized Coding with Our First Loop Transformer</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Z.ai（智谱）</b></span>
+      <span>博客日期 <b>2026-11-23</b></span>
+      <span>类别 <b>LLM · Loop Transformer</b></span>
+      <span>类型 <b>官方博客（非论文）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Z.ai 在 2026 年 11 月 23 日的博客中发布 <b>GLM-5.4</b>，称其为自家首个基于 <b>Loop Transformer</b> 的旗舰模型，智能水平「相当于 2T–3T 参数模型」<span class="src">博客 · 开篇</span>。做法不是从头预训练循环模型，而是把已预训练的 GLM-5 基座经继续训练改造成循环结构：在 <b>750B</b> 规模上把 <b>28 层循环 2 次</b>，并用门控渐进更新、混合 KV Cache、稀疏注意力索引复用三处改动压住激活尺度和部署成本<span class="src">博客 · Architectural Modifications at 750B Scale</span>。博客<b>没有给出 GLM-5.4 自身的基准分数</b>，只描述了一组 30B 同参数对照实验的定性结论。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">官方博客 · 短记</span>
+      <span class="badge">750B · 28 层 × 2 次循环</span>
+      <span class="badge">GLM-5.4 基准分数：原文未披露</span>
+      <span class="badge">开放权重：计划安全加固后开源，目前未开放 · 许可证：原文未披露</span>
+      <span class="badge">已知问题：marathon thinking</span>
+    </div>
+    <div class="links">
+      <a href="https://z.ai/blog/glm-5.4" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方博客</a>
+      <a href="https://docs.z.ai/guides/llm/glm-5.4" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>官方文档</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#arch">Loop 架构与三处改动</a></li>
+    <li><a href="#eval">验证、效率与 Generalized Coding</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自 Z.ai 官方博客正文；<span class="src">出处</span> 标来源小节，标「第三方」的为非官方读图信息。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">官方博客 / 短记</div><div class="stat-sub">Research 标签博文，讲架构思路与定性结论，不是论文或系统卡</div><span class="src">博客页</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-11-23</div><div class="stat-sub">博客称过去三个月同时扩大循环深度与模型规模</div><span class="src">博客 · 开篇</span></div>
+    <div class="card stat"><div class="stat-k">规模 / 循环</div><div class="stat-num sm">750B · 28 层 × 2</div><div class="stat-sub">循环 GLM-5 基座的 28 层，迭代两次；总层数布局正文未写</div><span class="src">博客 · Architectural Modifications at 750B Scale</span></div>
+    <div class="card stat"><div class="stat-k">厂商定位</div><div class="stat-num sm">≈ 2T–3T 参数模型</div><div class="stat-sub">厂商自述，博客未附 GLM-5.4 自身评测分数</div><span class="src">博客 · 开篇</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 推理速度</div><div class="stat-num sm">1M · 70–200 tok/s</div><div class="stat-sub">闲时最高 200 tokens/s，高峰 70–80 tokens/s</div><span class="src">博客 · Hybrid KV Cache · Inference Efficiency</span></div>
+    <div class="card stat"><div class="stat-k">开放权重 / 许可证</div><div class="stat-num sm nd">未开放 · 原文未披露</div><div class="stat-sub">计划完成安全加固后开源；API 标为 Coming Soon</div><span class="src">博客 · Generalized Coding</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>不从头训循环模型，而是改造已有基座</h3><p>博客承认：权重共享虽提高参数效率，但同等预训练算力下从头训的循环模型仍落后于不共享的模型。所以 GLM-5.4 把已预训练好的基座经继续训练改成 Loop Transformer，用相对小的算力开销抬高能力上限。<span class="src">博客 · From Pre-Trained Base to Loop Transformer</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>门控写回解决「激活范数爆炸」</h3><p>把中间层直接改成多轮循环、覆盖隐状态，会让激活范数随迭代膨胀。GLM-5.4 为每轮迭代加独立的逐 token 门控，按比例把候选更新写回残差流；训练后第一轮小门值保守写入、建全局上下文，第二轮打开门写入完整更新，难 token 上第一轮也写得更激进。<span class="src">博客 · Gated Progressive Updates</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>多一轮循环只多一个滑窗的 KV</h3><p>第二轮复用第一轮选出的稀疏 KV，同时在滑动窗口内保留自己新生成的 KV；稀疏注意力索引也直接复用第一轮 indexer 的结果，零额外索引开销。博客称在 1M 上下文下，相对 GLM-5.3 的部署成本增量「控制得很好」（未给具体数字）。<span class="src">博客 · Hybrid KV Cache · Sparse Attention Index Reuse</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>对照实验在 30B 上做，增益数字未抓取</h3><p>在与 750B 基座同构的 30B 模型上做同参数对照，循环版只多用约 10% 总训练算力，「显示出明显增益」，最大增益在数学、科学推理、长上下文；GPQA-Diamond、MMLU-Pro 等多数基准平均输出长度下降 10–14%。增益表是页面图片，本页不引用具体数字。<span class="src">博客 · Scaling Correctness &amp; Controlled Iso-Parameter Ablations</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>自述局限：marathon thinking</h3><p>博客开篇即承认模型容易陷入过长的「marathon thinking」循环，同时称这种长时间反思与自我纠错能持续提升准确率、超出其参数量应有的水平。<span class="src">博客 · 开篇</span></p></div>
+  </div>
+</section>
+
+<!-- 03 架构 -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · LOOP ARCHITECTURE</div><h2>Loop 架构与三处改动</h2></div>
+
+  <p><b>动机。</b>博客沿用 GLM-5.3 技术博客的判断：记忆密集任务受益于更多参数，推理密集任务受益于更多有效算力。大规模软件工程、网络安全、3D 建模、物理控制都被归为超长链推理任务，「堆参数、记数据」解决不了。<span class="src">博客 · The Loop Architecture</span></p>
+  <p><b>Loop Transformer 是什么。</b>标准 Transformer 每层每次前向只跑一次；Loop Transformer 让一组权重共享的层跑多轮，每轮在上一轮隐状态上继续细化，得到更深的网络而参数量不变。博客明确说这个思路不新，2018 年的 Universal Transformer 已提出权重共享深度，近期 recurrent depth、looped LM 的工作在小规模上见过收益。<span class="src">博客 · From Pre-Trained Base to Loop Transformer</span></p>
+  <p>GLM-5.4 循环 GLM-5 基座的 28 层、迭代两次。为在 750B 规模上兼顾效果与部署成本，博客称经大量实验后做了三处改动：<span class="src">博客 · Architectural Modifications at 750B Scale</span></p>
+  <ul>
+    <li><b>门控渐进更新（Gated Progressive Updates）。</b>问题：把现成模型的中间层改成多轮循环时直接覆盖隐状态，激活范数会随迭代爆炸，下游层收到尺度和分布都不对的表示。做法：每轮迭代一组独立的逐 token 门控，按比例把候选更新写进残差流。训练后门控自发分工——第一轮门值小、保守写入，第二轮门值大、写入完整更新；门控还按 token 难度动态调步长。<span class="src">博客 · Gated Progressive Updates</span></li>
+    <li><b>混合 KV Cache（全局共享 + 独立滑窗）。</b>朴素实现每轮循环都存完整 KV，显存随循环次数成倍增长。GLM-5.4 在跨循环 KV 共享的基础上，给新一轮补一个局部滑窗：第二轮复用第一轮选出的稀疏 KV，并保留自己滑窗内新生成的 KV；两路 KV 可在同一位置重叠，模型能同时看到第一轮的上下文表示和第二轮更新后的局部表示。结果是多一轮循环只多一个滑窗的 KV，而非一整份上下文 KV。<span class="src">博客 · Hybrid KV Cache</span></li>
+    <li><b>稀疏注意力索引复用。</b>基座用稀疏注意力；第二轮直接复用第一轮 indexer 产出的注意力索引，不额外计算。博客称实验中与每轮重算索引「几乎相同」，未给数字。<span class="src">博客 · Sparse Attention Index Reuse</span></li>
+  </ul>
+</section>
+
+<!-- 04 验证与效率 -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">04 · VALIDATION &amp; EFFICIENCY</div><h2>验证、效率与 Generalized Coding</h2></div>
+
+  <ul>
+    <li><b>逐级放大验证。</b>上旗舰前，Loop 架构在 1B、4B、30B、750B 基座上逐级验证，博客称之为对 Scaling Correctness 的检验。<span class="src">博客 · Scaling Correctness &amp; Controlled Iso-Parameter Ablations</span></li>
+    <li><b>30B 同参数对照。</b>与 750B 基座同构的 30B 模型，参数量相同、总训练算力多约 10%，循环版显示明显增益；评测设置为 200K 长上下文 SFT 之后、开启 thinking 模式。两点结论：推理链越长收益越大（数学、科学推理、长上下文增益最大）；思考 token 更少，GPQA-Diamond、MMLU-Pro 等多数基准平均输出长度降 10–14%，主要来自更短的 CoT——博客的解读是部分推理从显式 token 转进了循环的隐式深度。<span class="src">博客 · Scaling Correctness &amp; Controlled Iso-Parameter Ablations</span></li>
+    <li><b>推理吞吐。</b>闲时最高 200 tokens/s，高峰维持 70–80 tokens/s。除 KV Cache 与稀疏索引的节省外，还在系统层融合核心 kernel，减少中间显存读写，消掉被循环放大的碎片化开销。<span class="src">博客 · Inference Efficiency</span></li>
+    <li><b>Generalized Coding。</b>Z.ai 称自 2025 年初全押编码后，先后解锁 Agentic Engineering、Long-Horizon Tasks、Cybersecurity，GLM-5.4 是 Generalized Coding 的起点：借编码与视觉能力的提升，用写代码去生成和剪辑视频、做完整游戏、做 3D 建模和机械设计。博客展示的案例包括自配音乐视频、在 FreeCAD 中 CAD 建模六轴机械臂、纯数学几何与自定义 GLSL shader 的交互式 3D 观鸟体验；均为演示，无量化评测。<span class="src">博客 · Generalized Coding</span></li>
+    <li><b>可用渠道与后续。</b>GLM Coding Plan、ZCode、Z.ai Chat 可用，API 标为 Coming Soon；权重计划在完成必要安全加固后开源。博客列出的开放问题：自适应计算（难 token 动态多跑几轮），以及循环次数和模型规模同时增长时收益如何变化；并称下一款「显著更大」的模型即将推出。<span class="src">博客 · Generalized Coding</span></li>
+  </ul>
+</section>
+
+<!-- 05 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">05 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有一篇官方博客。</b>没有技术报告、论文或系统卡；本页只整理博客正文，页面上的表格、图和视频未被抓取，也未在本页复述其中内容。</li>
+    <li class="key"><b>博客没有给出 GLM-5.4 自身的基准分数。</b>正文里唯一的定量对比是 30B 对照实验，且增益表是图片、未抓取，本页不引用任何具体增益数字；唯一给出的数是输出长度下降 10–14%。评测基准（GPQA-Diamond、MMLU-Pro 等）的分数、对比对象、评测设置细节都需要回原页图表核对，且均为厂商自报。<span class="src">博客 · Scaling Correctness &amp; Controlled Iso-Parameter Ablations</span></li>
+    <li class="key"><b>「相当于 2T–3T 参数模型」是厂商自述。</b>没有公开评测支撑，也没说明拿哪些 2T–3T 模型、在哪些任务上比。<span class="src">博客 · 开篇</span></li>
+    <li class="key"><b>对照实验的外推性有限。</b>同参数对照在 30B 而非 750B 上做，且循环版多用了约 10% 总训练算力——增益里有多少来自额外算力、有多少来自循环结构本身，博客没有拆开；750B 上是否同样成立，正文未给证据。<span class="src">博客 · Scaling Correctness &amp; Controlled Iso-Parameter Ablations</span></li>
+    <li class="key"><b>模型自述存在 marathon thinking 长循环。</b>博客承认模型容易陷入过长的思考循环；「输出长度降 10–14%」来自 30B 对照，而非 750B 的 GLM-5.4，两者放在一起看要小心。实际时延、token 成本受多大影响原文未披露。<span class="src">博客 · 开篇</span></li>
+    <li class="key"><b>层数布局与精确参数量来自第三方读图。</b>博客正文只写「750B」和「循环 GLM-5 基座的 28 层、迭代两次」。有第三方文章（asivanadi0.github.io）据博客架构图读出 26 层 prelude + 28 层循环块 ×2 + 24 层 coda（共 78 层存储层）、视觉侧 24 层 ViT，并引用 Hugging Face 上 GLM-5.3 checkpoint 的 753.3B 参数量——这些都不是博客正文给出的，本页未核实。<span class="src">第三方 · 非官方</span></li>
+    <li><b>多处只有定性描述。</b>相对 GLM-5.3 的部署成本增量、滑窗大小、门控的具体形式、索引复用与重算的差距、继续训练的数据与算力、训练配方均原文未披露。另外正文说循环的是「GLM-5 基座」，部署成本却对比 GLM-5.3，两者关系博客未交代。</li>
+    <li><b>Generalized Coding 只有演示。</b>视频、游戏、CAD、3D 案例没有配套的量化评测或失败率，无法判断代表性。</li>
+    <li><b>开放与许可未定。</b>权重目前未开放，只说「安全加固后」开源，无时间表；许可证原文未披露。</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Z.ai 官方博客《GLM-5.4: Toward Generalized Coding with Our First Loop Transformer》（2026-11-23）的中文短记，不是完整深读。所有数字均来自该博客正文；标注「第三方」的层数布局与参数量信息不出自博客，未经本页核实。页面中的图表与视频未抓取，版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>
