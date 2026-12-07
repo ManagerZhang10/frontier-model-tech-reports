@@ -70,3 +70,19 @@
 | LLM | 2026-11 | 非名单厂商 | GigaChat 4 708B（Sber，据第三方周报 11-23 至 11-27 开源 MIT；技术报告链接未核对） | 待补 | 待核对是否收录 |
 | LLM | 2026-11 | ByteDance Seed + HUST | Mixture-of-Loops Transformer / U-MoLT（研究论文，非模型技术报告，暂不收录；与 GLM-5.4 的循环结构可对照） | [arXiv:2611.34923](https://arxiv.org/abs/2611.34923) | 跳过 |
 | LLM | 2026-11 | Meituan / Tencent / MiniMax 等 | LongCat-2.5（11-01/04）、Hy4（11-04）、MiniMax-H3 家族、Kimi K3.1 Pro（11-02）：上周之前发布；未核对各自是否有 arXiv 技术报告 | 待补 | 待核对 |
+| LLM | 2026-12 | MiniMax | MiniMax-M4（技术报告 PDF，GitHub 首次提交 2026-12-03；无 arXiv 版本） | [PDF](https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf) · [博客](https://www.minimax.io/blog/m4) | 已发布 |
+| VLM | 2026-11 | Mistral | Clipstral（v1 2026-11-30） | [arXiv:2611.40240](https://arxiv.org/abs/2611.40240) | 已发布 |
+| LLM | 2026-12 | Alibaba / Qwen | Qwen4-35B-A3B（HF 模型卡 + HF 博客，2026-12-04；无专门技术报告，模型卡仅引用 2026-08 的 Qwen3.8-Next 架构文章） | [HF 模型卡](https://huggingface.co/Qwen/Qwen4-35B-A3B) | 已发布（短记） |
+| VLM | 2026-12 | Google DeepMind | Gemini 4 Audio（Live, Live Translate）Model Card（2026-12-02） | [模型卡](https://deepmind.google/models/model-cards/gemini-4-audio/) | 已发布（短记） |
+| Image | 2026-12 | Black Forest Labs | FLUX 3.1 Image（官方博客 2026-12-03） | [博客](https://bfl.ai/blog/flux-3-1) | 已发布（短记） |
+| LLM | 2026-12 | Amazon | Amazon Ergo-1.0（1.1T MoE 开放权重，2026-12-01；仅 HF / AWS 模型卡，Frontier Model Safety Report 待发布） | [HF](https://huggingface.co/Amazon-FMR/Ergo) · [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) | 已发布（短记） |
+| LLM | 2026-12 | OpenAI | GPT-6.2 Cyber（2026-12-02 随 AWS re:Invent 公布；截至 12-07 检索未见系统卡 / 模型 ID / 基准，仅「coming soon」） | [安全中心](https://deploymentsafety.openai.com/) | 待核对（有系统卡再写短记） |
+| LLM | 2026-12 | OpenAI | "Expanding Dots to ChatGPT Plus" System Card（2026-12-02；产品级安全卡，基于 GPT-6.2 Sol） | [安全中心](https://deploymentsafety.openai.com/) | 倾向跳过 |
+| LLM | 2026-12 | NVIDIA | Nemotron 4（2026-12-01 仅预告，Super 预计 2027 初发布；无报告） | 待补 | 跳过（无报告） |
+| Image | 2026-12 | Kuaishou Kling | Kling Image 4.0（无技术报告） | 待补 | 跳过（无技术报告） |
+| 物理 / 碰撞 | 2026-12 | Mistral | Crashtral（车辆碰撞物理基座；v1 2026-12-02；不在 LLM / VLM / 图像 / 视频四类范围） | [arXiv:2612.04257](https://arxiv.org/abs/2612.04257) | 跳过 / 范围外 |
+| LLM | 2026-12 | 非名单厂商 | LFM3（Liquid AI） | [arXiv:2612.00514](https://arxiv.org/abs/2612.00514) | 待核对是否收录 |
+| Video | 2026-12 | 非名单厂商 | Vidu S3: Real-Time Interaction, Editing, and Code-Driven Gaming（生数；摘要称权重与代码计划 12-07 发布） | [arXiv:2612.05429](https://arxiv.org/abs/2612.05429) | 待核对是否收录 |
+| VLM | 2026-12 | 非名单厂商 | Salesforce SOV-Omni-1-Mini | 待补 | 待核对是否收录 |
+| VLM | 2026-12 | 非名单厂商 | Ai2 Molmo 3 / MolmoWeb 2 | 待补 | 待核对是否收录 |
+| VLM | 2026-12 | 非名单厂商 | IBM Granite Docling V2 | 待补 | 待核对是否收录 |

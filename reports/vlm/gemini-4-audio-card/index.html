@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Gemini 4 Audio（Live / Live Translate） · 前沿模型技术报告</title>
+<meta name="description" content="Google DeepMind 模型卡《Gemini 4 Audio (Live, Live Translate)》中文短记：2026-12-02 发布；实时语音对话 Live 与 70+ 语言同传 Live Translate，128K 输入上下文、64K 输出；主要基于 Gemini 3 Pro 并扩展自 Gemini 4 Hydrogen，技术细节与基准数字均未在本卡给出。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 多模态 / 实时语音（模型卡）</div>
+    <h1>【短记】Gemini 4 Audio（Live / Live Translate）<span class="sub">Gemini 4 Audio (Live, Live Translate) — Model Card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Google DeepMind</b></span>
+      <span>模型卡日期 <b>2026-12-02</b></span>
+      <span>类别 <b>VLM · 实时语音 / 多模态</b></span>
+      <span>类型 <b>模型卡（非论文）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Google DeepMind 在 2026 年 12 月 2 日发布 <b>Gemini 4 Audio</b> 的模型卡，覆盖两款实时语音模型：面向规模与成本效率、带视觉 grounding 的对话模型 <b>Gemini 4 Live</b>，以及支持 <b>70 多种语言</b>实时语音到语音翻译的 <b>Gemini 4 Live Translate</b><span class="src">模型卡 · Model Information · Description</span>。两者输入上下文最多 <b>128K</b> token、输出 <b>64K</b> token<span class="src">模型卡 · Inputs / Outputs</span>。模型卡说它们「primarily based on Gemini 3 Pro, with extended capabilities from Gemini 4 Hydrogen」<span class="src">模型卡 · Model dependencies</span>，架构、数据、硬件、安全政策等几乎所有技术小节都只写一句「见 Gemini 3 Pro 与 Gemini 4 Hydrogen 模型卡」；评测一节<b>没有任何基准数字</b>，只给了两个外链。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">模型卡 · 短记</span>
+      <span class="badge">输入 128K · 输出 64K</span>
+      <span class="badge">Live Translate：70+ 语言（厂商自述）</span>
+      <span class="badge">基准分数：模型卡未列出</span>
+      <span class="badge">参数规模：原文未披露</span>
+      <span class="badge">开放权重：否（API / 产品分发）· 许可证：不适用</span>
+    </div>
+    <div class="links">
+      <a href="https://deepmind.google/models/model-cards/gemini-4-audio/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>模型卡</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#spec">两款模型与依赖关系</a></li>
+    <li><a href="#eval">分发、评测与安全</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自 Google DeepMind 模型卡网页正文；<span class="src">出处</span> 标模型卡小节名。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 / 短记</div><div class="stat-sub">标准化模型卡，技术小节大多转指其他模型卡，不是论文或技术报告</div><span class="src">模型卡页</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-02</div><div class="stat-sub">页面标注 Published 2 December 2026；卡片可能随评测更新</div><span class="src">模型卡 · 页首</span></div>
+    <div class="card stat"><div class="stat-k">基础模型</div><div class="stat-num sm">Gemini 3 Pro + 4 Hydrogen</div><div class="stat-sub">「主要基于」前者，「扩展能力」来自后者；具体怎么组合未说</div><span class="src">模型卡 · Model dependencies</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 输出</div><div class="stat-num sm">128K · 64K</div><div class="stat-sub">两款模型均为最多 128K token 输入、64K token 输出</div><span class="src">模型卡 · Inputs / Outputs</span></div>
+    <div class="card stat"><div class="stat-k">参数规模 / 基准</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">评测一节只有两个「Evals &amp; Methodology」外链，本页未抓取</div><span class="src">模型卡 · Evaluation</span></div>
+    <div class="card stat"><div class="stat-k">开放权重 / 许可证</div><div class="stat-num sm nd">否 · 不适用</div><div class="stat-sub">经 Gemini API、AI Studio、Gemini App 等 API / 产品渠道分发</div><span class="src">模型卡 · Distribution</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>一张卡，两款实时语音模型</h3><p>Gemini 4 Live 主打规模与成本效率，把对话能力、流畅对话和视觉 grounding 结合；Gemini 4 Live Translate 做 70 多种语言的实时语音到语音翻译。模型卡把音频等原生能力视为 Gemini 的「additional outputs」，两者合称 Gemini 4 Audio。<span class="src">模型卡 · Model Information · Description</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>Live 吃四种模态，Translate 只吃音频</h3><p>Live 输入音频、图像、视频、文本；Live Translate 只输入音频。两者都输出音频和文本，输入上下文最多 128K token，输出 64K token。用途定位是处理连续的音频、视频、文本流，实时给出语音回应。<span class="src">模型卡 · Inputs / Outputs · Benefit and Intended Usage</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>技术内容全部外包给另两张卡</h3><p>Architecture、Training Dataset、Training Data Processing、Hardware、Software、Known Limitations、Acceptable Usage、Safety Policies、Risks and Mitigations 都只写「主要基于 Gemini 3 Pro，扩展能力来自 Gemini 4 Hydrogen，详见二者模型卡」。音频编解码、流式方式、时延等算法工程师关心的点一概没有。<span class="src">模型卡 · Model Information / Model Data / Implementation and Sustainability</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>没有基准数字</h3><p>Evaluation 一节只说「在一系列基准上评测」，并给出 Evals &amp; Methodology for Gemini 4 Live / Live Translate 两个外链。外链内容未抓取，本页不给任何分数。<span class="src">模型卡 · Evaluation · Approach</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>前沿安全结论是借来的</h3><p>前沿安全评估依据 Gemini 3.7 Flash 与 Gemini 4 Hydrogen 的评测：二者未达到任何 Tracked 或 Critical Capability Level（T/CCL），且 Gemini 4 Audio 相对二者「没有有意义的新能力或性能实质提升」，因此推断它「不太可能」达到任何 T/CCL。<span class="src">模型卡 · Frontier Safety Assessment</span></p></div>
+  </div>
+</section>
+
+<!-- 03 规格与依赖 -->
+<section class="sec" id="spec">
+  <div class="sec-head"><div class="sec-num">03 · MODELS &amp; DEPENDENCIES</div><h2>两款模型与依赖关系</h2></div>
+
+  <p><b>规格对照。</b>模型卡给出的全部规格如下，没有更多。<span class="src">模型卡 · Description / Inputs / Outputs / Distribution</span></p>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th></th><th>Gemini 4 Live</th><th>Gemini 4 Live Translate</th></tr></thead>
+    <tbody>
+      <tr><td>定位</td><td>规模与成本效率；对话能力 + 流畅对话 + 视觉 grounding</td><td>实时语音到语音翻译，70 多种语言</td></tr>
+      <tr><td>输入模态</td><td>音频、图像、视频、文本</td><td>音频</td></tr>
+      <tr><td>输入上下文</td><td>最多 128K token</td><td>最多 128K token</td></tr>
+      <tr><td>输出</td><td>音频 + 文本，64K token</td><td>音频 + 文本，64K token</td></tr>
+      <tr><td>分发渠道</td><td>Google Antigravity、Gemini API、Gemini App、Google AI Studio、Google Search Live</td><td>Google AI Studio、Gemini API、Gemini for business、Google Translate、Google Meet</td></tr>
+      <tr><td>参数规模 / 架构细节</td><td class="nd">原文未披露</td><td class="nd">原文未披露</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><b>依赖关系。</b>模型卡唯一的「技术」信息就是这一句：Gemini 4 Audio「is primarily based on Gemini 3 Pro, with extended capabilities from Gemini 4 Hydrogen」。是在 Gemini 3 Pro 上做音频后训练、蒸馏，还是与 Hydrogen 合并或路由，模型卡都没说。前沿安全评估则又引入了第三个模型 Gemini 3.7 Flash。下图只重绘模型卡里的文字关系。<span class="src">模型卡 · Model dependencies · Architecture · Frontier Safety Assessment</span></p>
+  <figure>
+    <svg viewBox="0 0 640 220" role="img" aria-label="Gemini 4 Audio 依赖关系示意" style="width:100%;max-width:640px;height:auto;font-family:inherit">
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="20" y="20" width="170" height="44" rx="8"/>
+        <rect x="20" y="88" width="170" height="44" rx="8"/>
+        <rect x="20" y="156" width="170" height="44" rx="8" stroke-dasharray="5 4"/>
+        <rect x="300" y="66" width="170" height="64" rx="8" stroke-width="2.2"/>
+        <rect x="510" y="40" width="115" height="44" rx="8"/>
+        <rect x="510" y="112" width="115" height="44" rx="8"/>
+        <path d="M190 42 L300 88"/>
+        <path d="M190 110 L300 106" stroke-dasharray="6 4"/>
+        <path d="M190 178 L300 124" stroke-dasharray="2 4"/>
+        <path d="M470 88 L510 62"/>
+        <path d="M470 108 L510 134"/>
+      </g>
+      <g fill="currentColor" font-size="13" text-anchor="middle">
+        <text x="105" y="47">Gemini 3 Pro</text>
+        <text x="105" y="115">Gemini 4 Hydrogen</text>
+        <text x="105" y="183">Gemini 3.7 Flash</text>
+        <text x="385" y="95" font-weight="700">Gemini 4 Audio</text>
+        <text x="385" y="115" font-size="11">参数 / 结构：原文未披露</text>
+        <text x="567" y="67">Live</text>
+        <text x="567" y="139">Live Translate</text>
+      </g>
+      <g fill="currentColor" font-size="10.5" opacity="0.75">
+        <text x="200" y="52">primarily based on</text>
+        <text x="200" y="100">extended capabilities</text>
+        <text x="200" y="168">仅用于前沿安全推断</text>
+      </g>
+    </svg>
+    <figcaption>据模型卡文字重绘；连线只表示模型卡所写的依赖关系，不代表任何架构或训练流程。</figcaption>
+  </figure>
+
+  <ul>
+    <li><b>知识截止日期。</b>模型卡写「The knowledge cutoff date is January 2025」——原文如此，存疑（见局限）。<span class="src">模型卡 · Known Limitations</span></li>
+    <li><b>自述局限。</b>可能出现幻觉等基础模型通病；越狱抵抗仍在改进，称最近加强了 Frontier Safety 方面的缓解；偶有变慢或超时；带扩展能力时可能多用 token 以追求效果。都没有量化。<span class="src">模型卡 · Known Limitations</span></li>
+  </ul>
+</section>
+
+<!-- 04 分发、评测与安全 -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">04 · DISTRIBUTION, EVALS &amp; SAFETY</div><h2>分发、评测与安全</h2></div>
+
+  <ul>
+    <li><b>分发。</b>通过 API 提供给下游，受相应使用条款约束；使用不需要特定软硬件。AI Studio 与 Gemini API 适用 Gemini API Additional Terms of Service，Gemini for business 适用 Google Cloud Platform Terms of Service。权重不开放，许可证不适用。<span class="src">模型卡 · Distribution</span></li>
+    <li><b>能力评测。</b>只有一句「evaluated across a range of benchmarks」加两个外链（Evals &amp; Methodology for Gemini 4 Live / Live Translate）。基准名称、分数、对比对象、语种覆盖、时延指标本卡都没有。<span class="src">模型卡 · Evaluation · Approach</span></li>
+    <li><b>内容安全评测。</b>与内部安全与责任团队合作开发，做了评测和红队；评测类型包括训练 / 开发期的自动与人工评测、专家团队按政策做的人工评测、儿童安全评测，并称与 Google AI Principles、Generative AI Prohibited Use Policy 等对齐。没有任何结果数字，更多信息仍指向 Gemini 3 Pro 与 Gemini 4 Hydrogen 模型卡。<span class="src">模型卡 · Ethics and Content Safety · Evaluation Approach</span></li>
+    <li><b>前沿安全。</b>依据 Frontier Safety Framework，因「扩展能力」的缘故，用 Gemini 3.7 Flash 与 Gemini 4 Hydrogen 的评测来评估 Gemini 4 Audio：二者均未达到任何 T/CCL；评估显示 Gemini 4 Audio 相对二者没有有意义的新能力或性能实质提升，所以「有信心」它不太可能达到任何 T/CCL。<span class="src">模型卡 · Frontier Safety Assessment</span></li>
+  </ul>
+</section>
+
+<!-- 05 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">05 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有一张模型卡网页。</b>没有论文、技术报告或博客正文；本页只整理模型卡网页文本，PDF 版、外链评测页和被引用的其他模型卡都未抓取，所有说法均为厂商自述。</li>
+    <li class="key"><b>模型卡本身几乎不含技术内容。</b>架构、训练数据、训练数据处理、硬件、软件、已知局限补充、可接受使用、安全政策、风险与缓解等小节全部写「见 Gemini 3 Pro 与 Gemini 4 Hydrogen 模型卡」。本页能转述的只有这层依赖关系——「primarily based on Gemini 3 Pro, with extended capabilities from Gemini 4 Hydrogen」——至于两者如何组合、音频是怎么接进来的，原文未披露。<span class="src">模型卡 · Model dependencies · Architecture 等小节</span></li>
+    <li class="key"><b>没有任何基准数字。</b>评测一节只给了「Evals &amp; Methodology for Gemini 4 Live」「Evals &amp; Methodology for Gemini 4 Live Translate」两个外链，本页未抓取，不引用任何分数；即便外链里有数字，也多半是厂商自报或内部评测集。<span class="src">模型卡 · Evaluation · Approach</span></li>
+    <li class="key"><b>前沿安全结论是借用评估。</b>「不太可能达到任何 T/CCL」的依据是 Gemini 3.7 Flash 与 Gemini 4 Hydrogen 的评测，加上「Gemini 4 Audio 没有有意义的新能力」这一判断，而不是对 Gemini 4 Audio 本体的直接评测；支撑这一判断的评估内容也没有公开。另外，前沿安全借的是 3.7 Flash，而模型依赖写的是 3 Pro，两者为何不同，模型卡未解释。<span class="src">模型卡 · Frontier Safety Assessment</span></li>
+    <li class="key"><b>知识截止日期偏早：January 2025（原文如此，存疑）。</b>模型卡 Known Limitations 写「The knowledge cutoff date is January 2025」；和「基于 Gemini 3 Pro、扩展自 Gemini 4 Hydrogen」放在一起看显得偏早，可能是沿用旧卡的文字，也可能确实如此，原文没有解释。<span class="src">模型卡 · Known Limitations</span></li>
+    <li class="key"><b>「70+ 语言」是厂商自述。</b>Live Translate「over 70 languages」没有配套评测，语种清单、各语种质量、时延都未给出。上下文 128K、输出 64K 是模型卡所写的规格，实际可用长度和计费口径以 API 文档为准。<span class="src">模型卡 · Description · Inputs / Outputs</span></li>
+    <li><b>算法工程师关心的都缺。</b>参数规模、音频 tokenizer / 编解码器、流式与打断机制、端到端时延、语音合成方式、视觉 grounding 怎么做、训练数据（尤其语音与多语数据）全部原文未披露。</li>
+    <li><b>自述局限只有定性描述。</b>幻觉、越狱抵抗、偶发变慢或超时、扩展能力下多用 token，均无频率或幅度数字。</li>
+    <li><b>开放与许可。</b>不开放权重，仅经 API 与 Google 产品分发；许可证不适用，使用受各渠道服务条款约束。</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Google DeepMind 模型卡《Gemini 4 Audio (Live, Live Translate)》（Published 2 December 2026）的中文短记，不是完整深读。所有数字均来自该模型卡网页正文；依赖关系图据模型卡文字重绘。模型卡引用的其他模型卡与评测外链未抓取，版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

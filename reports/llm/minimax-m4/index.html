@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniMax-M4 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="MiniMax-M4（2.74T 总参 / 66B 激活 / 1M 上下文，open-weight 原生多模态 MoE）技术报告中文深读：MSA2 稀疏注意力、MFlashKV、28 个 RL 专家 + MOPD、评测与数据启示。">
+<script>try{var t=localStorage.getItem("ftr-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+/* 本页专用：架构示意 SVG */
+.m4-arch .lane { fill: var(--bg-accent); stroke: var(--line); stroke-dasharray: 4 4; }
+.m4-arch .idx { fill: color-mix(in srgb, var(--accent) 12%, var(--card)); stroke: var(--accent); stroke-dasharray: 5 3; stroke-width: 1.3; }
+.m4-arch .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#m4ah); }
+.m4-arch .arrow-acc { stroke: var(--accent); stroke-width: 1.6; fill: none; stroke-dasharray: 5 3; marker-end: url(#m4ah2); }
+.m4-arch .ah { fill: var(--muted); }
+.m4-arch .ah2 { fill: var(--accent); }
+.m4-arch .lbl-acc { fill: var(--accent-ink); font: 600 11px var(--f-mono); }
+.m4-arch .lbl-warm { fill: var(--warm); font: 600 11px var(--f-mono); }
+.m4-cmp th, .m4-cmp td { text-align: left; white-space: normal; }
+.m4-flowcap { font-size: .86rem; color: var(--muted); margin: 4px 2px 0; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · LLM（原生多模态 · 模型系统协同）</div>
+    <h1>MiniMax-M4<span class="sub">Scaling Model Intelligence Under Compute Constraints · 技术报告精读</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>MiniMax</b></span>
+      <span>日期 <b>2026-12-03</b>（GitHub 首次提交 PDF）· 博客 2026-12-04</span>
+      <span>篇幅 <b>78 页</b></span>
+      <span><b>无 arXiv 版本</b>（截至 2026-12-07 检索）</span>
+    </div>
+    <p class="lede">一个 <b>2.74T 总参 / 66B 激活 / 1M 上下文</b>的 open-weight 原生多模态 MoE。全文的主线不是多模态，而是<b>算力受限下的模型—系统协同</b>：用全层稀疏注意力 MSA2 + MFlashKV 把 KV cache 放到 SSD 上来绕开 HBM 容量瓶颈；后训练先在多个集群上并行训练 28 个领域 RL 专家，再用多教师 on-policy 蒸馏（MOPD）合成一个模型。<span class="src">摘要 · §1</span></p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>Open-weight（原文自述）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>许可证：原文未披露</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>2.74T 总参 / 66B 激活</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>1M 上下文</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 3-2 6 4"/></svg>LLM · 原生多模态 MoE</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg>类别：llm</span>
+    </div>
+    <div class="links">
+      <a href="https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>技术报告 PDF</a>
+      <a href="https://github.com/MiniMax-AI/MiniMax-M4" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>GitHub 仓库</a>
+      <a href="https://www.minimax.io/blog/m4" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>官方博客</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对图像编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">来源胶囊 = 原文位置；<span class="src calc" style="margin:0">推算</span> = 本页自算。</div>
+  </nav>
+
+<main>
+
+<!-- ============ 1 速览 ============ -->
+<section class="sec" id="glance">
+  <div class="sec-head">
+    <div class="sec-num">01 · AT A GLANCE</div>
+    <h2>速览</h2>
+  </div>
+  <div class="glance wide">
+    <div class="card stat"><span class="stat-k">总参 / 激活</span><span class="stat-num">2.74T / 66B</span><span class="stat-sub">MoE，每 token 激活 66B</span><span class="src">摘要</span></div>
+    <div class="card stat"><span class="stat-k">上下文</span><span class="stat-num">1M</span><span class="stat-sub">预训练 24K → 192K → 1M（YaRN）</span><span class="src">§5.2</span></div>
+    <div class="card stat"><span class="stat-k">骨干</span><span class="stat-num sm">68 层 · 隐藏 7,168</span><span class="stat-sub">前 4 层 dense；每层 384 路由专家 top-4 + 1 共享专家</span><span class="src">§4.2</span></div>
+    <div class="card stat"><span class="stat-k">注意力</span><span class="stat-num sm">MSA2（全部层）</span><span class="stat-sub">128 Q 头共享 1 个 KV 头；每个 query 取 128 块 × 16 token = 2,048 token</span><span class="src">§2.1</span></div>
+    <div class="card stat"><span class="stat-k">视觉编码器</span><span class="stat-num sm">MiniMax ViT ≈631M</span><span class="stat-sub">ViT-H 尺寸，3D RoPE，图像 4× / 视频 8× token 压缩</span><span class="src">§2.2</span></div>
+    <div class="card stat"><span class="stat-k">后训练</span><span class="stat-num sm">28 个 RL 专家 → MOPD</span><span class="stat-sub">覆盖 7+ 个领域，再蒸馏成一个模型</span><span class="src">表 1</span></div>
+    <div class="card stat"><span class="stat-k">算力分配</span><span class="stat-num sm">中训练 20% · RL 21%</span><span class="stat-sub">均为占预训练算力的比例</span><span class="src">§1</span></div>
+    <div class="card stat"><span class="stat-k">昇腾 950DT 推理</span><span class="stat-num sm">1,589 tps/卡</span><span class="stat-sub">单用户 100 tps 时；厂商自报</span><span class="src">图 1</span></div>
+    <div class="card stat"><span class="stat-k">开源 / 许可证</span><span class="stat-num sm">Open-weight</span><span class="stat-sub">许可证 <span class="nd">原文未披露</span></span><span class="src">摘要</span></div>
+    <div class="card stat"><span class="stat-k">预训练数据量 / 配比</span><span class="stat-num sm"><span class="nd">原文未披露</span></span><span class="stat-sub">只列了来源类别</span><span class="src">§4.1</span></div>
+    <div class="card stat"><span class="stat-k">日期</span><span class="stat-num sm">2026-12-03</span><span class="stat-sub">GitHub 首次提交 PDF（UTC 14:37），PDF 元数据创建时间同日；官方博客标注 2026-12-04；无 arXiv 版本</span><span class="src">仓库 · 博客</span></div>
+  </div>
+</section>
+
+<!-- ============ 2 TL;DR ============ -->
+<section class="sec" id="tldr">
+  <div class="sec-head">
+    <div class="sec-num">02 · TL;DR</div>
+    <h2>一分钟读完</h2>
+  </div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>为装下 HBM 而设计的注意力</h3><p>MSA2 采用 128:1 共享 KV 的 MQA、16 token 细粒度块和 4× 压缩的索引器，并提前 2 层算出下一层要选哪些块，借这段时间窗口从 SSD 预取 KV。只算 attention kernel 的吞吐（不含 indexer 和 TopK），相对上一代 MSA 为：BF16 前向 <b>3.98×</b>、反向 <b>1.54×</b>，FP8 prefill <b>4.48×</b>、decode <b>8.00×</b>。<span class="src">§3.1 · 图 6</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>先扩出去再收回来</h3><p>28 个领域 RL 专家从同一个 SFT 检查点出发，分在多个集群上并行训练，再用 MOPD 合成一个模型。MOPD 先只训轨迹前缀，用全长训练 <b>10–15%</b> 的 GPU 时就能补上约 <b>80%+</b> 与专家的差距。中训练和 RL 分别只占预训练算力的 <b>20%</b> 和 <b>21%</b>。<span class="src">§1 · §6.3.4</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>开源里领先，离闭源头部仍有距离</h3><p>在 30 个基准里，有 <b>27</b> 个是对比的开源模型中最高分。但长程软件工程上差距明显：SWE-Marathon v1.2 为 <b>44.0</b>，Claude Fable 5.2 为 73.3；Terminal Bench 4.1 为 56.6，输给 Kimi K3.1 Pro 的 68.2。<span class="src">表 2 · §6.5.2</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>国产卡上跑 2.7T</h3><p>在昇腾 950DT 上达到 <b>1,589 tps/卡</b>（单用户 100 tps）。论文称 950DT 的 HBM 容量和带宽只有 GB300 的 <b>0.50×</b>，FP4 峰值只有 <b>0.13×</b>，吞吐仍追平 GB300 上的同类模型。GB200/GB300 的数据来自 SemiAnalysis InferenceX，属于厂商自报的跨模型对比。<span class="src">图 1</span></p></div>
+    <div class="card tl caveat"><span class="idx">!</span><h3>说是原生多模态，却几乎没有多模态评测</h3><p>预训练 token 数、数据配比和视觉数据规模都<span class="nd">原文未披露</span>；表 2 也没有任何图像或视频理解基准。对图像方向的读者，可借鉴的主要是数据流程和评测协议，而不是能力数字。<span class="src">§4.1 · 表 2</span></p></div>
+  </div>
+</section>
+
+<!-- ============ 3 架构 ============ -->
+<section class="sec" id="arch">
+  <div class="sec-head">
+    <div class="sec-num">03 · ARCHITECTURE</div>
+    <h2>架构：MSA2 + 细粒度 MoE + 原生视觉通路</h2>
+    <p class="sec-intro">设计目标很直接：在 HBM 小、FP4 算力低的加速器上，也能把 2.74T 的模型训练和推理都推到功耗墙。</p>
+  </div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig3.jpg" alt="M4 架构总览：左侧为 MSA v2 与 MoE 交替堆叠并带 lookahead 虚线，右上为 Router 与 token choice / expert choice 两种路由，下方为 MSA2 主分支与索引器（compress、top-k）" loading="lazy"></div>
+    <figcaption><b>M4 架构总览（自动裁剪版，上下边缘有截断）。</b>左：MSA v2 与 MoE 交替堆叠，第 n 层的索引分支从第 n−2 层取输入（紫色 lookahead 虚线）。右上：文本 token 走 token choice，图像 token 走块内 expert choice。下：主分支共享 KV 做稀疏注意力；索引器把 key 压缩 4× 后选 top-k 块。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+  <div class="prose">
+    <h3>相对前代 MSA，MSA2 改了 4 处</h3>
+  </div>
+  <div class="tbl-wrap wide">
+    <table class="m4-cmp">
+      <thead><tr><th>维度</th><th>MSA（前代）</th><th class="q">MSA2（M4）</th><th>作用 / 原文理由</th></tr></thead>
+      <tbody>
+        <tr><td>KV 结构</td><td>—</td><td class="q">MQA：H<sub>q</sub>=128，H<sub>kv</sub>=1，d<sub>h</sub>=256，K/V 共用一个向量</td><td style="text-align:left;white-space:normal">每 token 的 KV 占用比 MSA 减少 4×，kernel 算术强度提升一个数量级以上 <span class="src">§2.1</span></td></tr>
+        <tr><td>Value 是否带 RoPE</td><td>—</td><td class="q">RoPE 只加在 64 维；V 只取 192 个非旋转维</td><td style="text-align:left;white-space:normal">避免 VO-RoPE 在 BF16/FP8 下逆旋转带来的舍入误差 <span class="src">§2.1</span></td></tr>
+        <tr><td>选块粒度</td><td>B<sub>k</sub>=128，k=16</td><td class="q">B<sub>k</sub>=16，k=128</td><td style="text-align:left;white-space:normal">注意力预算仍是 2,048 token，但选择粒度细 8×；8-bit KV 下一块正好是一页 4 KiB SSD <span class="src">§2.1 · §3.1</span></td></tr>
+        <tr><td>索引器</td><td>—</td><td class="q">16 个索引 Q 头，d<sub>I</sub>=128；每 4 个 key 压成 1 个</td><td style="text-align:left;white-space:normal">索引计算和 key cache 都减 4×；用 KL 损失对齐每组 8 个 Q 头的平均注意力分布 <span class="src">§2.1</span></td></tr>
+        <tr><td>Lookahead</td><td>—</td><td class="q">m=2：第 n 层的选块在第 n−2 层（attention 之后、MoE 之前）就算好</td><td style="text-align:left;white-space:normal">有两个 MoE 块加一个 attention 块的时间来做 EP 通信重叠和 KV 预取；前 2 层不做 lookahead <span class="src">§2.1 · §4.2</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">「—」表示论文没有给出前代在该维度上的具体配置，这里不做推断。</p>
+
+  <div class="diagram card wide m4-arch">
+    <svg viewBox="0 0 900 300" role="img" aria-label="M4 数据流示意：文本与视觉 token 进入 68 层骨干，索引分支提前两层选块">
+      <defs>
+        <marker id="m4ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="m4ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah2" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+      <!-- inputs -->
+      <rect class="dg-box dg-vit" x="10" y="30" width="170" height="56" rx="10"/>
+      <text class="dg-t" x="22" y="54">图像 / 视频帧</text>
+      <text class="dg-s" x="22" y="72">动态分辨率，对齐到 28 的倍数</text>
+      <rect class="dg-box dg-vit" x="10" y="104" width="170" height="56" rx="10"/>
+      <text class="dg-t" x="22" y="128">MiniMax ViT ≈631M</text>
+      <text class="dg-s" x="22" y="146">32 层 · 3D RoPE · 跨帧注意力</text>
+      <rect class="dg-box dg-merger" x="10" y="178" width="170" height="56" rx="10"/>
+      <text class="dg-t" x="22" y="202">两段式投影器</text>
+      <text class="dg-s" x="22" y="220">逐 patch MLP → 2×2 合并 MLP</text>
+      <path class="arrow" d="M95 86 V102"/><path class="arrow" d="M95 160 V176"/>
+      <rect class="dg-box" x="10" y="252" width="170" height="40" rx="10"/>
+      <text class="dg-t" x="22" y="277">文本 embedding</text>
+      <!-- interleave -->
+      <path class="arrow" d="M180 206 H222"/><path class="arrow" d="M180 272 H210 V222 H222"/>
+      <rect class="dg-box" x="224" y="186" width="120" height="44" rx="10"/>
+      <text class="dg-t" x="236" y="206">交错成单序列</text>
+      <text class="dg-s" x="236" y="222">统一 1D RoPE</text>
+      <path class="arrow" d="M344 208 H380"/>
+      <!-- backbone -->
+      <rect class="lane" x="382" y="20" width="370" height="270" rx="14"/>
+      <text class="dg-s" x="396" y="40">骨干 × 68 层（前 4 层 dense），隐藏维 7,168</text>
+      <rect class="dg-box dg-llm" x="400" y="60" width="160" height="58" rx="10"/>
+      <text class="dg-t" x="412" y="84">MSA2 主分支</text>
+      <text class="dg-s" x="412" y="102">128Q / 1KV · 2,048 token</text>
+      <rect class="dg-box idx" x="580" y="60" width="158" height="58" rx="10"/>
+      <text class="dg-t" x="592" y="84">索引分支</text>
+      <text class="dg-s" x="592" y="102">16 头 · key 压缩 4× · top-128</text>
+      <path class="arrow-acc" d="M658 118 V140 H480 V122"/>
+      <text class="lbl-acc" x="520" y="136">选块结果（提前 2 层算好）</text>
+      <rect class="dg-box dg-llm-hot" x="400" y="160" width="338" height="58" rx="10"/>
+      <text class="dg-t" x="412" y="184">MoE：384 路由专家 top-4 + 1 共享专家</text>
+      <text class="dg-s" x="412" y="202">文本 token 走 token choice · 视觉块走 expert choice</text>
+      <rect class="dg-box" x="400" y="232" width="338" height="44" rx="10"/>
+      <text class="dg-s" x="412" y="259">FP4 路由专家 · FP8 attention/共享专家（QAT 从 1M 阶段起）</text>
+      <!-- outputs -->
+      <path class="arrow" d="M752 120 H790"/>
+      <rect class="dg-box" x="792" y="90" width="100" height="58" rx="10"/>
+      <text class="dg-t" x="804" y="114">LM head</text>
+      <text class="dg-s" x="804" y="132">+ DSpark 草稿</text>
+      <path class="arrow" d="M752 240 H790"/>
+      <rect class="dg-box" x="792" y="206" width="100" height="70" rx="10"/>
+      <text class="dg-t" x="804" y="230">KV 存储</text>
+      <text class="dg-s" x="804" y="248">HBM / DRAM</text>
+      <text class="lbl-warm" x="804" y="266">SSD（MFlashKV）</text>
+    </svg>
+    <div class="cap">示意，依据 §2.1–§2.4、§3.3.2、§4.2 的文字绘制，不是论文原图。箭头只表示数据流向；MSA2 与 MoE 的交替关系、量化范围和 SSD 卸载都来自原文，各模块的具体并行切分不在图中。DSpark 是一个五层 dense 草稿模型，它的梯度不回传到主干。<span class="src">§2.4.3</span></div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod">
+      <h4>视觉通路 <span class="tag">§2.2</span></h4>
+      <ul>
+        <li>14×14 patch，每 2 帧合并一次（2×14×14 的 3D 卷积等价），静态图复制成两帧；输出端再做 2×2 合并。每个 LM token 对应 28×28 区域：图像压缩 <b>4×</b>，视频帧对压缩 <b>8×</b>。</li>
+        <li>视频按段切分，每段最多 4 个压缩帧（即 8 帧采样）；每段内部做双向注意力，段与段之间不互相注意。</li>
+        <li>ViT 的 80 维注意力头里，t/h/w 三个轴各分 26 维做 3D RoPE；预训练时不加文本形式的视频时间戳。</li>
+      </ul>
+    </div>
+    <div class="card mod">
+      <h4>MoE 与优化器 <span class="tag">§2.3–2.4</span></h4>
+      <ul>
+        <li><b>按模态分开做负载均衡</b>：文本用带偏置的路由加一个有界的「不平衡计数器」；视觉在每个连续视觉块里做 expert choice，避免热点专家。只有文本 token 计入负载统计。</li>
+        <li><b>Muon</b>：更新量缩放到 0.2·√max(m,n)；QKV 按头、fc1 按 gate/up 拆开后各自正交化；自研的 10 步 Newton–Schulz 能把小到 10<sup>−5</sup> 的奇异值也拉到接近 1（表 3）。embedding、LM head 和 ViT 仍用 AdamW，论文说 ViT 换成 Muon 会让下游变差。</li>
+      </ul>
+    </div>
+  </div>
+
+  <details class="more wide">
+    <summary>推理系统细节（MFlashKV / AFD / 功耗感知 / Fast MegaEngine）<span class="hint">§3.3，偏工程</span></summary>
+    <div class="body">
+      <ul>
+        <li><b>投机式 online softmax</b>：TopK 按分数从高到低输出块，第一块里几乎总有真正的最大值，于是跳过逐块求 max 和 rescale，猜错时再回退。kernel 加速约 10%。<span class="src">§3.3.1</span></li>
+        <li><b>把索引器单独放到一组设备上</b>（国产超节点）：端到端延迟降约 10%，吞吐损失小于 2%。TP GEMM 把计算和通信融合后，延迟再降约 8%。<span class="src">§3.3.1</span></li>
+        <li><b>MFlashKV</b>：完整的历史 KV 放在本地或远端 SSD；HBM 只放压缩索引、sink 块、local 块和热缓存。读请求按 lookahead 给出的真实选块提前规划，由 GPU 直接发起异步 I/O。完整评测在配套论文里，<b>本报告没有给端到端数字</b>。<span class="src">§3.3.2</span></li>
+        <li><b>Attention–FFN 分离</b>（非超节点设备）：FFN 按 EP16 分组，combine 用 INT8 把通信量减半；论文分析了为什么 EP32 不划算（图 12 是解析模型，不是实测）。<span class="src">§3.3.3</span></li>
+        <li><b>功耗感知</b>：用功耗较低的占位算子替换投影层后，下游算子反而快约 10%。降低 attention 输出投影的能耗后，多层 prefill 延迟降近 6%；限制资源或串行化反而让受限 kernel 慢 60–150%。<span class="src">§3.3.4</span></li>
+        <li><b>Fast MegaEngine</b>：8 路 TP 加持久化 megakernel，一个 68 层的 step 由 136 个 kernel 链式执行，其中一张卡专门跑索引器。<span class="src">§3.3.5</span></li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 4 数据 ============ -->
+<section class="sec" id="data">
+  <div class="sec-head">
+    <div class="sec-num">04 · DATA</div>
+    <h2>数据：流程讲得多，数字给得少</h2>
+    <p class="sec-intro">三类数据：预训练语料（多模态）、中训练 agent 轨迹，以及 RL 任务（MSynth）。论文没有给任何 token 数和配比，下面只整理原文写明的做法和规模。</p>
+  </div>
+
+  <div class="pipe wide">
+    <div class="pipe-head"><span></span><span>来源</span><span>处理 / 过滤</span><span>产出</span></div>
+    <div class="pipe-row">
+      <div class="lbl">预训练<br>§4.1</div>
+      <div class="chip">网页、书籍、学术文献、PDF、代码、视频、领域视觉数据</div>
+      <div class="chip m">所有文本管线都加入图像处理：启发式图像过滤 · 图像去重 · 图文相关性评估 · 模型打分的图文质量</div>
+      <div class="chip o">文本、代码、图文交错序列，从预训练第一步开始联合训练</div>
+    </div>
+    <div class="pipe-row">
+      <div class="lbl">专项视觉<br>§4.1</div>
+      <div class="chip">按任务 / 领域构建的大规模视觉数据集</div>
+      <div class="chip m">alt-text 生成 · 图像 caption · 视觉 grounding · OCR · 视频理解 · GUI 交互 · 视觉编程</div>
+      <div class="chip o">加强视觉理解，规模<span class="nd">原文未披露</span></div>
+    </div>
+    <div class="pipe-row">
+      <div class="lbl">中训练轨迹<br>§5.1</div>
+      <div class="chip">可执行环境（按任务、文件系统、OS 三个轴参数化）+ 领域专家共建的高保真环境</div>
+      <div class="chip m">过滤有害 / 低质 → 精确与模糊去重 → 对评测集去污染 → 按轨迹和轮次修补（重写或屏蔽 loss）→ 按领域、harness、query 分布重新配平</div>
+      <div class="chip o">6 个垂类：Coding、Cowork、CUA、Design、RSI、Cyber；覆盖几十种外部 harness 和 5 档推理强度</div>
+    </div>
+    <div class="pipe-row">
+      <div class="lbl">RL 任务<br>§6.1</div>
+      <div class="chip">真实 repo / PR、匿名化的线上失败轨迹、用户同意提供的内部工作区快照</div>
+      <div class="chip m">Mill：Author → Solver → Reviewer 三个 agent 上下文互相隔离；机械闸门检查 reference、no-op、trap、alternative</div>
+      <div class="chip o">Harbor 格式的 (Query, World, Verifier) 三元组进入 RL 任务池</div>
+    </div>
+  </div>
+  <div class="legend-dots"><span>来源</span><span class="m">处理 / 过滤</span><span class="o">产出</span></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig14.jpg" alt="MSynth 任务合成系统：左侧四个领域的 Query/World/Verifier，中间标准管线与三条定向管线，右侧 Mill 的 Author、Solver、Reviewer 循环和 RL 训练池" loading="lazy"></div>
+    <figcaption><b>MSynth 总览（底部略有截断）。</b>左：Coding、Cowork、Computer Use、Cybersecurity 四个领域都统一成 (Query, World, Verifier)。中：一条大规模标准管线加三条定向管线（弱类别合成、线上失败模式挖掘、工作区快照回放）。右：所有候选任务都要经过 Mill，同时压低 FN 和 FP 后才能进入 RL 池。<span class="from">来源：论文图 14</span></figcaption>
+  </figure>
+
+  <div class="prose">
+    <h3>Mill 闸门：用「陷阱」和「替代解」检验 verifier</h3>
+    <p>Mill 只改 verifier 和证明材料，<b>问题描述和基础镜像保持不动</b>。每一版 verifier 必须同时满足四条：<span class="src">§6.1.3 · 图 15</span></p>
+  </div>
+  <div class="grid2 wide">
+    <div class="card mod"><h4><span class="tag ok-tag">必须通过</span> reference 多次复现都能通过</h4><p>排除结果不稳定（flaky）的 verifier。</p></div>
+    <div class="card mod"><h4><span class="tag nd-tag">必须失败</span> no-op：什么都不做</h4><p>排除空交付也能拿分的任务。</p></div>
+    <div class="card mod"><h4><span class="tag nd-tag">必须失败</span> 每个单需求 trap</h4><p>trap 是只违反一条需求的错误交付，用来压低 FP（捷径解被判对）。</p></div>
+    <div class="card mod"><h4><span class="tag ok-tag">必须通过</span> 每个 alternative</h4><p>Author 先在<b>看不到参考答案</b>的情况下独立写一个替代解，用来压低 FN（合法解被误判错）。</p></div>
+  </div>
+  <div class="prose">
+    <p>通过闸门后，再让多个看不到 verifier 的 Solver 去跑，由 Reviewer 按缺陷 / 捷径分类表逐条判为 correct、FN 或 FP。Reviewer 看不到 trap、替代解和作者报告。最后由规则 Controller 把每次尝试归为 clean、usable、disputed 或 unsolvable；始终没人解出的任务直接过滤掉。<span class="src">§6.1.3</span></p>
+    <p>定向管线里有一个细节值得注意：从线上失败模式生成任务后，要先做<b>触发校准</b>。如果当前策略反复跑都复现不了那个错误，任务就<b>直接丢弃</b>，不靠人为加难度来保留。论文还提到，只用定向任务训练会损害通用编码能力，所以定向任务和标准池要<b>一起训练</b>。<span class="src">§6.1.3</span></p>
+  </div>
+
+  <h3 class="prose">已披露规模</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>项目</th><th>原文数字</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>预训练 token 总量</td><td><span class="nd">原文未披露</span></td><td>§4</td></tr>
+        <tr><td>文本 / 代码 / 视觉配比</td><td><span class="nd">原文未披露</span></td><td>§4.1</td></tr>
+        <tr><td>ViT 预训练图文数据</td><td>「in-house image–text data」，规模<span class="nd">原文未披露</span></td><td>§4.2</td></tr>
+        <tr><td>中训练自然数据 : 轨迹数据</td><td>只说 Stage 1 和 2「自然数据占比很高」且比例相同，<span class="nd">无具体数值</span></td><td>§5.2</td></tr>
+        <tr><td>中训练数据规模</td><td>作者在局限里承认「仍有限」，<span class="nd">无数字</span></td><td>§7</td></tr>
+        <tr><td>外部 agent harness 数</td><td>「几十种」（列出 Claude Code、Codex、OpenCode、Pi、WorkBuddy）</td><td>§5.1</td></tr>
+        <tr><td>推理强度档位</td><td>5 档：low / medium / high / xhigh / max</td><td>§5.1</td></tr>
+        <tr><td>RL 任务数量</td><td><span class="nd">原文未披露</span></td><td>§6.1</td></tr>
+        <tr><td>RL 专家数</td><td>28（Coding 9 · Terminal &amp; Agent 6 · Computer Use 4 · Design 2 · Science 2 · Cyber 1 · Finance 2 · 其他 2）</td><td>表 1</td></tr>
+        <tr><td>内部 Code++ 评测</td><td>50 个任务，每个跑 8 次取平均</td><td>附录 B</td></tr>
+        <tr><td>仓库审计基准真值</td><td>198 个历史 CVE + 人工确认的 358 个新漏洞 = 556 个</td><td>§6.6.3</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">因为没有任何配比数字，本页不画数据配比条形图。</p>
+
+  <details class="more wide">
+    <summary>中训练轨迹的四个构建目标<span class="hint">§5.1</span></summary>
+    <div class="body">
+      <ul>
+        <li><b>长上下文理解</b>：先拆成检索、聚合、长输入推理这几种原子能力，再用迭代式 agent 循环组合成多文档、多步推理任务。</li>
+        <li><b>能力与环境覆盖</b>：基础能力包括指令遵循、多模态感知、通用推理、安全对齐；下游任务在按任务、文件系统、OS 三个轴参数化的可执行环境里采集轨迹。</li>
+        <li><b>前沿深度</b>：与领域专家共建高保真环境，专门针对需要「数百轮交互」持续规划的复杂任务。</li>
+        <li><b>跨 harness 与推理强度泛化</b>：用几十种外部 harness 训练，同时为自家的 MiniMax Code 做专门优化。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 5 训练 ============ -->
+<section class="sec" id="train">
+  <div class="sec-head">
+    <div class="sec-num">05 · TRAINING RECIPE</div>
+    <h2>训练配方</h2>
+    <p class="sec-intro">原文只给了少量超参：峰值学习率 2×10<sup>−5</sup>、weight decay 0.1、WSD 调度、ViT 学习率是 LLM 的 1/10。batch size、token 数和各阶段步数都<span class="nd">原文未披露</span>。<span class="src">§4.2</span></p>
+  </div>
+
+  <div class="flow wide">
+    <div class="card stage"><span class="sid">PT</span><h4>预训练</h4><dl><dt>长度</dt><dd>24K</dd><dt>注意力</dt><dd>MSA2 从头训练</dd><dt>LR</dt><dd>WSD，峰值 2e-5</dd><dt>ViT</dt><dd>先用 CoCa 预训练，学习率为 LLM 的 1/10</dd></dl><span class="src">§4.2</span></div>
+    <div class="card stage"><span class="sid">MT-1</span><h4>长上下文 + agent 打底</h4><dl><dt>长度</dt><dd>192K</dd><dt>数据</dt><dd>开始大规模加入轨迹；自然数据占比仍高</dd><dt>LR</dt><dd>warmup 后线性衰减</dd></dl><span class="src">§5.2</span></div>
+    <div class="card stage"><span class="sid">MT-2</span><h4>扩到百万 token</h4><dl><dt>长度</dt><dd>1M</dd><dt>LR</dt><dd>保持 MT-1 末尾的值不变</dd><dt>新增</dt><dd>开始 QAT（FP4/FP8）和 DSpark 联训</dd></dl><span class="src">§5.2 · §2.4</span></div>
+    <div class="card stage"><span class="sid">MT-3</span><h4>SFT 冷启动</h4><dl><dt>数据</dt><dd>以轨迹为主的 ChatML 数据</dd><dt>LR</dt><dd>短 warmup 后 cosine 衰减</dd><dt>YaRN</dt><dd>沿用 MT-2 的配置</dd></dl><span class="src">§5.2</span></div>
+  </div>
+  <p class="m4-flowcap wide">每个阶段都重新初始化优化器状态；YaRN 的缩放因子统一相对 24K 设定，不在上一阶段基础上叠加；因为 MSA2 选中的 token 数不随长度增长，省掉了 YaRN 的温度缩放。<span class="src">§5.2 · §2.4.4</span></p>
+
+  <div class="post-flow wide">
+    <div class="card stage">
+      <span class="sid">SCALE OUT</span><h4>28 个领域 RL 专家（并行）</h4>
+      <ul>
+        <li>算法 CISPO，直接用 <b>FP4</b> 做 RL，和线上推理精度保持一致 <span class="src">§6.2.2</span></li>
+        <li>FP32 master 权重太小的更新会在 FP4 量化里丢掉，所以用 SFT 的高精度 master 初始化，或者同步时用随机舍入；各领域按实验结果分别决定 <span class="src">§6.2.2</span></li>
+        <li>把 AdamW 的 ε 设在「残差梯度」和「有效梯度」两个量级之间，压住 LM head 的漂移 <span class="src">§6.2.2</span></li>
+        <li>只有正确性通过后才奖励 kernel 加速；同时惩罚无效工具调用和重复动作 <span class="src">§6.2.4</span></li>
+      </ul>
+    </div>
+    <div class="card stage">
+      <span class="sid">EFFICIENCY</span><h4>推理长度 + 轮数联合惩罚</h4>
+      <ul>
+        <li>只惩罚长度时，模型会把一轮拆成更多次工具调用；再加上轮数惩罚后，总 token 约 <b>−20%</b>，训练 reward 反而更高 <span class="src">图 16</span></li>
+        <li>惩罚相对组内低分位数计算，避免长尾轨迹全都撞到上限、失去区分 <span class="src">§6.2.3</span></li>
+        <li>C<sub>max</sub>&lt;1，保证再短的失败轨迹也排不到成功轨迹前面 <span class="src">式 31</span></li>
+      </ul>
+    </div>
+    <div class="card stage">
+      <span class="sid">SCALE IN</span><h4>MOPD 合成单一模型</h4>
+      <ul>
+        <li>学生自己 rollout，对应领域的专家只对<b>学生采样到的 token</b> 打分；把对数概率差裁剪后作为 advantage，代入 CISPO <span class="src">§6.3.1</span></li>
+        <li>Muon 动量 β 从 0.95 降到 <b>0.80</b>：平均对数概率差的稳定值从 −0.060 改善到 −0.048；再降到 0.50 没有额外收益 <span class="src">图 18</span></li>
+        <li>分阶段扩展 horizon：先训前缀，用全长训练 10–15% 的 GPU 时补上约 80%+ 的差距；最终在全长预算的 40% 以内接近或略超专家。全长训练花了 2.5× 以上算力，在两个基准上仍低于专家 <span class="src">§6.3.4</span></li>
+        <li>领域采样权重参考 4 个信号：专家在本领域的提升、OOD 表现、token 效率、学生需要多少梯度预算才能学会 <span class="src">§6.3.2</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig2.jpg" alt="后训练示意：SFT 冷启动、Domain RL 分出多个领域专家，经 MOPD 合并为 MiniMax M4；右侧为 Composite Benchmark Index 随 RL 算力上升的曲线，虚线为外推" loading="lazy"></div>
+    <figcaption><b>后训练与 RL 扩展总览（自动裁剪版，上下边缘被截断，右图横轴缺失）。</b>左：SFT 冷启动 → 各领域 RL 专家 → MOPD 合成 M4。右：Composite Benchmark Index 随 RL 算力上升；虚线和阴影是作者对「尚未探索的算力区间」的<b>外推</b>，不是实测。正文没有给出这个指数的定义。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <details class="more wide">
+    <summary>Forge：RL 基础设施里能核对的收益数字<span class="hint">§6.4</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>机制</th><th>对比基线</th><th>收益</th><th>来源</th></tr></thead>
+          <tbody>
+            <tr><td>预测式 rollout 调度 + P/D 原地切换（5–10 s）</td><td>固定 P/D / 事后才切换</td><td>有效 rollout 吞吐 +51% / +13%</td><td>§6.4.1</td></tr>
+            <tr><td>Fast MegaEngine 快车道（半异步）</td><td>—</td><td>P90 / P99 off-policy 陈旧度 −37% / −68%</td><td>§6.4.1</td></tr>
+            <tr><td>专家权重热切换（3T 模型）</td><td>从文件系统加载要 &gt;100 s</td><td>&lt;10 s；压缩后的权重 delta 只有完整 checkpoint 的 1%–10%</td><td>§6.4.1</td></tr>
+            <tr><td>由 rollout 统计驱动的 EPLB</td><td>不做 EPLB</td><td>训练效率约 +15%，Decode +18%，Prefill +6%（小 EP 下）</td><td>§6.4.2</td></tr>
+            <tr><td>DSpark 联训 + RAR</td><td>冻结草稿模型</td><td>冻结时 EAL 从 4.42 降到 4.23；加 RAR 后保持在 4.4–4.6</td><td>§6.4.2 · 图 27</td></tr>
+            <tr><td>共享 Vision Encoder</td><td>rollout 和训练各编码一次</td><td>多模态 RL 端到端吞吐 +4.6%</td><td>§6.4.2</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">Tree-MSA（沿 MSA2 KV 块边界把共享前缀合并成树来训练）原文说损失和梯度与逐条训练精确等价，但没有给出提速数字。</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 6 评测 ============ -->
+<section class="sec" id="eval">
+  <div class="sec-head">
+    <div class="sec-num">06 · EVALUATION</div>
+    <h2>评测：30 个 agent / 专业基准，没有视觉基准</h2>
+    <p class="sec-intro">对比对象：开源模型 Kimi K3.1 Pro、DeepSeek-V4.1-Flash-1017、GLM-5.3；闭源模型 Claude Fable 5.2、Claude Opus 5.5、GPT-6.2 Sol、Gemini 4 Neon。M4 用 Max 推理强度，temperature 1.0、top-p 0.95。<span class="src">表 2 · §6.5.1</span></p>
+  </div>
+
+  <div class="chart-grid wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 340 246" role="img" aria-label="FrontierCode-AA 2.0 柱状图">
+<text class="ch-t" x="0" y="16">FrontierCode-AA 2.0</text><text class="ch-src" x="340" y="16" text-anchor="end">表 2 · 0 起</text>
+<line x1="96.0" y1="34" x2="96.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="96.0" y="230" text-anchor="middle">0</text>
+<line x1="162.7" y1="34" x2="162.7" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="162.7" y="230" text-anchor="middle">20</text>
+<line x1="229.3" y1="34" x2="229.3" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="229.3" y="230" text-anchor="middle">40</text>
+<line x1="296.0" y1="34" x2="296.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="296.0" y="230" text-anchor="middle">60</text>
+<text class="ch-lbl" x="90" y="54" text-anchor="end">MiniMax-M4</text>
+<rect class="bar-q" x="96" y="43" width="110.0" height="15" rx="3"/>
+<text class="ch-val" x="210.0" y="54">33.0</text>
+<text class="ch-lbl" x="90" y="76" text-anchor="end">Kimi K3.1 Pro</text>
+<rect class="bar-o" x="96" y="65" width="85.0" height="15" rx="3"/>
+<text class="ch-val" x="185.0" y="76">25.5</text>
+<text class="ch-lbl" x="90" y="98" text-anchor="end">DS-V4.1-Flash</text>
+<rect class="bar-o" x="96" y="87" width="94.0" height="15" rx="3"/>
+<text class="ch-val" x="194.0" y="98">28.2</text>
+<text class="ch-lbl" x="90" y="120" text-anchor="end">GLM-5.3</text>
+<rect class="bar-o" x="96" y="109" width="72.0" height="15" rx="3"/>
+<text class="ch-val" x="172.0" y="120">21.6</text>
+<text class="ch-lbl" x="90" y="142" text-anchor="end">Fable 5.2</text>
+<rect class="bar-o2" x="96" y="131" width="162.7" height="15" rx="3"/>
+<text class="ch-val" x="262.7" y="142">48.8</text>
+<text class="ch-lbl" x="90" y="164" text-anchor="end">Opus 5.5</text>
+<rect class="bar-o2" x="96" y="153" width="156.3" height="15" rx="3"/>
+<text class="ch-val" x="256.3" y="164">46.9</text>
+<text class="ch-lbl" x="90" y="186" text-anchor="end">GPT-6.2 Sol</text>
+<rect class="bar-o2" x="96" y="175" width="148.0" height="15" rx="3"/>
+<text class="ch-val" x="248.0" y="186">44.4</text>
+<text class="ch-lbl" x="90" y="208" text-anchor="end">Gemini 4 Neon</text>
+<rect class="bar-o2" x="96" y="197" width="148.0" height="15" rx="3"/>
+<text class="ch-val" x="248.0" y="208">44.4</text>
+<line class="axis" x1="96" y1="34" x2="96" y2="216"/>
+</svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 340 246" role="img" aria-label="Terminal Bench 4.1 柱状图">
+<text class="ch-t" x="0" y="16">Terminal Bench 4.1</text><text class="ch-src" x="340" y="16" text-anchor="end">表 2 · 0 起</text>
+<line x1="96.0" y1="34" x2="96.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="96.0" y="230" text-anchor="middle">0</text>
+<line x1="146.0" y1="34" x2="146.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="146.0" y="230" text-anchor="middle">20</text>
+<line x1="196.0" y1="34" x2="196.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="196.0" y="230" text-anchor="middle">40</text>
+<line x1="246.0" y1="34" x2="246.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="246.0" y="230" text-anchor="middle">60</text>
+<line x1="296.0" y1="34" x2="296.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="296.0" y="230" text-anchor="middle">80</text>
+<text class="ch-lbl" x="90" y="54" text-anchor="end">MiniMax-M4</text>
+<rect class="bar-q" x="96" y="43" width="141.5" height="15" rx="3"/>
+<text class="ch-val" x="241.5" y="54">56.6</text>
+<text class="ch-lbl" x="90" y="76" text-anchor="end">Kimi K3.1 Pro</text>
+<rect class="bar-o" x="96" y="65" width="170.5" height="15" rx="3"/>
+<text class="ch-val" x="270.5" y="76">68.2</text>
+<text class="ch-lbl" x="90" y="98" text-anchor="end">DS-V4.1-Flash</text>
+<rect class="bar-o" x="96" y="87" width="80.7" height="15" rx="3"/>
+<text class="ch-val" x="180.8" y="98">32.3</text>
+<text class="ch-lbl" x="90" y="120" text-anchor="end">GLM-5.3</text>
+<rect class="bar-o" x="96" y="109" width="102.2" height="15" rx="3"/>
+<text class="ch-val" x="202.2" y="120">40.9</text>
+<text class="ch-lbl" x="90" y="142" text-anchor="end">Fable 5.2</text>
+<rect class="bar-o2" x="96" y="131" width="154.0" height="15" rx="3"/>
+<text class="ch-val" x="254.0" y="142">61.6</text>
+<text class="ch-lbl" x="90" y="164" text-anchor="end">Opus 5.5</text>
+<rect class="bar-o2" x="96" y="153" width="147.8" height="15" rx="3"/>
+<text class="ch-val" x="247.8" y="164">59.1</text>
+<text class="ch-lbl" x="90" y="186" text-anchor="end">GPT-6.2 Sol</text>
+<rect class="bar-o2" x="96" y="175" width="150.2" height="15" rx="3"/>
+<text class="ch-val" x="250.2" y="186">60.1</text>
+<text class="ch-lbl" x="90" y="208" text-anchor="end">Gemini 4 Neon</text>
+<rect class="bar-o2" x="96" y="197" width="163.0" height="15" rx="3"/>
+<text class="ch-val" x="263.0" y="208">65.2</text>
+<line class="axis" x1="96" y1="34" x2="96" y2="216"/>
+</svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 340 246" role="img" aria-label="OSWorld v2.1 柱状图">
+<text class="ch-t" x="0" y="16">OSWorld v2.1</text><text class="ch-src" x="340" y="16" text-anchor="end">表 2 · 0 起</text>
+<line x1="96.0" y1="34" x2="96.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="96.0" y="230" text-anchor="middle">0</text>
+<line x1="146.0" y1="34" x2="146.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="146.0" y="230" text-anchor="middle">25</text>
+<line x1="196.0" y1="34" x2="196.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="196.0" y="230" text-anchor="middle">50</text>
+<line x1="246.0" y1="34" x2="246.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="246.0" y="230" text-anchor="middle">75</text>
+<line x1="296.0" y1="34" x2="296.0" y2="216" stroke="var(--line)" stroke-width="1"/>
+<text class="ch-ax" x="296.0" y="230" text-anchor="middle">100</text>
+<text class="ch-lbl" x="90" y="54" text-anchor="end">MiniMax-M4</text>
+<rect class="bar-q" x="96" y="43" width="160.0" height="15" rx="3"/>
+<text class="ch-val" x="260.0" y="54">80.0</text>
+<text class="ch-lbl" x="90" y="76" text-anchor="end">Kimi K3.1 Pro</text>
+<rect class="bar-o" x="96" y="65" width="159.2" height="15" rx="3"/>
+<text class="ch-val" x="259.2" y="76">79.6</text>
+<text class="ch-lbl" x="90" y="98" text-anchor="end">DS-V4.1-Flash</text>
+<rect class="bar-o" x="96" y="87" width="138.6" height="15" rx="3"/>
+<text class="ch-val" x="238.6" y="98">69.3</text>
+<text class="ch-lbl" x="90" y="120" text-anchor="end">GLM-5.3</text>
+<text class="ch-ax" x="100" y="120">—（未报告）</text>
+<text class="ch-lbl" x="90" y="142" text-anchor="end">Fable 5.2</text>
+<rect class="bar-o2" x="96" y="131" width="178.6" height="15" rx="3"/>
+<text class="ch-val" x="278.6" y="142">89.3</text>
+<text class="ch-lbl" x="90" y="164" text-anchor="end">Opus 5.5</text>
+<rect class="bar-o2" x="96" y="153" width="163.6" height="15" rx="3"/>
+<text class="ch-val" x="263.6" y="164">81.8</text>
+<text class="ch-lbl" x="90" y="186" text-anchor="end">GPT-6.2 Sol</text>
+<text class="ch-ax" x="100" y="186">—（未报告）</text>
+<text class="ch-lbl" x="90" y="208" text-anchor="end">Gemini 4 Neon</text>
+<text class="ch-ax" x="100" y="208">—（未报告）</text>
+<line class="axis" x1="96" y1="34" x2="96" y2="216"/>
+</svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">MiniMax-M4</span><span class="l3">开源对手</span><span class="l4">闭源对手</span></div>
+  <p class="tbl-note wide">横轴都从 0 开始，数值取自表 2。故意放了一张 M4 没赢的图（Terminal Bench 4.1）。OSWorld 里 Fable 5.2 用的是 Offline Set，和其他模型的 Full Set <b>不可直接比较</b>。<span class="src">附录 B</span></p>
+
+  <h3 class="prose">精选表（表 2 节选）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>基准</th><th class="q">M4</th><th>Kimi K3.1 Pro</th><th>DS-V4.1-Flash</th><th>GLM-5.3</th><th>Fable 5.2</th><th>Opus 5.5</th><th>GPT-6.2 Sol</th><th>Gemini 4 Neon</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="9">Agentic Coding</td></tr>
+        <tr><td>FrontierCode-AA 2.0</td><td class="q best">33.0</td><td>25.5</td><td>28.2</td><td>21.6</td><td>48.8</td><td>46.9</td><td>44.4</td><td>44.4</td></tr>
+        <tr class="hl"><td>Terminal Bench 4.1</td><td class="q">56.6</td><td class="best">68.2</td><td>32.3</td><td>40.9</td><td>61.6</td><td>59.1</td><td>60.1</td><td>65.2</td></tr>
+        <tr><td>SWE-Marathon v1.2</td><td class="q best">44.0</td><td>39.2</td><td>29.2</td><td>32.9</td><td>73.3</td><td>72.5</td><td>69.2</td><td>58.3</td></tr>
+        <tr><td>ProgramBench<sup>†</sup></td><td class="q best">40.0</td><td>31.5</td><td>29.1</td><td>19.0</td><td>63.5</td><td>65.0</td><td>—</td><td>—</td></tr>
+        <tr><td>Code++（内部）<sup>†</sup></td><td class="q best">50.3</td><td>46.5</td><td>38.3</td><td>26.8</td><td>—</td><td>86.5</td><td>79.8</td><td>82.3</td></tr>
+        <tr><td>Code Arena (WebDev)<sup>§</sup></td><td class="q best">1725</td><td>1682</td><td>1661</td><td>1623</td><td>1819</td><td>1818</td><td>1752</td><td>1759</td></tr>
+        <tr><td>DesignArena (HTML)</td><td class="q best">1440</td><td>1402</td><td>1361</td><td>1335</td><td>1460</td><td>1445</td><td>1466</td><td>1437</td></tr>
+        <tr class="grp"><td colspan="9">Research &amp; Systems</td></tr>
+        <tr><td>FrontierCS 2 (FCI)</td><td class="q best">46.6</td><td>32.0</td><td>26.1</td><td>34.0</td><td>—</td><td>53.0</td><td>52.5</td><td>56.3</td></tr>
+        <tr><td>Posttrain Bench v1.2<sup>†</sup></td><td class="q best">38.2</td><td>36.5</td><td>30.5</td><td>34.5</td><td>44.6</td><td>43.8</td><td>—</td><td>40.6</td></tr>
+        <tr><td>RSI-Infra Bench</td><td class="q best">22.5</td><td>10.0</td><td>14.2</td><td>13.8</td><td>—</td><td>40.0</td><td>22.2</td><td>43.2</td></tr>
+        <tr class="grp"><td colspan="9">General Agent</td></tr>
+        <tr><td>Agent Arena</td><td class="q best">1194</td><td>1146</td><td>1104</td><td>1098</td><td>1433</td><td>1350</td><td>1217</td><td>1313</td></tr>
+        <tr><td>OSWorld v2.1<sup>†¶</sup></td><td class="q best">80.0</td><td>79.6</td><td>69.3</td><td>—</td><td>89.3<sup>¶</sup></td><td>81.8</td><td>—</td><td>—</td></tr>
+        <tr class="hl"><td>GDPx v1.0</td><td class="q">5.3</td><td class="best">6.3</td><td>5.4</td><td>2.8</td><td>16.4</td><td>11.9</td><td>11.5</td><td>10.1</td></tr>
+        <tr class="grp"><td colspan="9">Chip / Finance</td></tr>
+        <tr><td>Razavi-Bench<sup>†</sup></td><td class="q best">94.3</td><td>84.8</td><td>77.3</td><td>—</td><td>95.8</td><td>97.7</td><td>92.7</td><td>97.5</td></tr>
+        <tr><td>Finance Agent v2</td><td class="q best">66.7</td><td>61.5</td><td>62.9</td><td>65.0</td><td>69.5</td><td>67.9</td><td>58.9</td><td>68.6</td></tr>
+        <tr><td>Frontier Finance<sup>†‡</sup></td><td class="q best">64.1</td><td>56.8</td><td>57.4</td><td>—</td><td>—</td><td>57.2</td><td>47.0</td><td>66.6</td></tr>
+        <tr><td>YC-Bench（净值，USD）<sup>†</sup></td><td class="q best">2.9M</td><td>2.4M</td><td>1.7M</td><td>1.6M</td><td>3.5M</td><td>2.9M</td><td>1.4M</td><td>3.4M</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">开源模型（含 M4）中的最高分</span><span class="k-q">M4 列</span><span>橙底行 = M4 在开源里没拿第一</span></div>
+  <div class="card mod wide">
+    <h4>记号说明 <span class="tag">本页所加，依据附录 B</span></h4>
+    <p>原表只用加粗和下划线区分整体 SOTA 和开源 SOTA，没有 * 或 † 记号。下面的上标是本页根据附录 B 的评测来源补上的：</p>
+    <ul>
+      <li><b>†</b> M4 的分数是 MiniMax 内部评测，对手分数多来自厂商博客、官方榜单或第三方，<b>harness 不一定相同</b>。例如 ProgramBench 中 M4 用的是 OpenCode v2.2.7。</li>
+      <li><b>‡</b> 评分模型是 MiniMax 自家的 M3.1-Flash（Frontier Finance 跑 3 次判分后多数投票；Banker Tool Bench 也用 M3.1-Flash 判分）。</li>
+      <li><b>§</b> Code Arena：<b>M4 用的是 AutoEval，对手是真人投票</b>。这和正文「Ratings are based on human votes」的说法不一致。</li>
+      <li><b>¶</b> OSWorld：Fable 5.2 是 Anthropic 的 Offline Set 结果，不能和 Full Set 直接比较；其他对手的分数引自 K3.1 Pro 的技术报告。</li>
+      <li>「—」= 原文未报告。榜单类分数截至 2026-12-03。</li>
+    </ul>
+  </div>
+
+  <details class="more wide">
+    <summary>论文自己统计的胜负与差距<span class="hint">§6.5.2，已用表 2 复核</span></summary>
+    <div class="body">
+      <ul>
+        <li>30 个基准里有 27 个是开源最高分。没拿第一的 3 个：Terminal Bench 4.1（Kimi 68.2）、PMPP-Hard（Kimi 86.9 对 85.5）、GDPx v1.0（Kimi 6.3 对 5.3）。<span class="src calc">推算</span></li>
+        <li>领先第二名开源模型的分差：FrontierCode-AA 2.0 +4.8、SWE-Marathon +4.8、ProgramBench +8.5、FrontierCS 2 +12.6、RSI-Infra +8.3。<span class="src">§6.5.2</span></li>
+        <li>与闭源头部的差距：SWE-Marathon 44.0 对 73.3（Fable 5.2），Code++ 50.3 对 86.5（Opus 5.5），Terminal Bench Science 42.9 对 74.6（Fable 5.2）。<span class="src">表 2</span></li>
+        <li>推理强度从 low 调到 max：Code++ +18.3 分（token 1.5×），OSWorld +10.6（1.9×），Frontier Finance +7.4（5.7×）。<span class="src">图 28</span></li>
+        <li>真实任务案例：仓库审计 Pass@1 定位并修复 48.2%，F2=52.4%，Pass@3 达 70.9%。这部分和密码分析案例用的都是<b>内部网安检查点</b>，不是公开发布的版本。<span class="src">§6.6.3 · 脚注 3</span></li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 7 新在哪 ============ -->
+<section class="sec" id="novel">
+  <div class="sec-head">
+    <div class="sec-num">07 · WHAT'S NEW</div>
+    <h2>新在哪</h2>
+  </div>
+  <div class="novel wide">
+    <div class="card nv"><h4>按硬件约束倒推出来的稀疏注意力</h4><p>MSA2 的 G=128 共享 KV、head 256、16 token 块，都由 roofline 公式推出（式 11–17）。块大小还和 4 KiB SSD 页对齐，TopK 的分数和块 ID 打包成一个 32-bit key。</p><p class="why">可核对：图 6 的 kernel 吞吐对比（只算 attention kernel，不含 indexer 和 TopK）。</p></div>
+    <div class="card nv"><h4>用 lookahead 索引把 KV 卸载到 SSD 而不拖慢延迟</h4><p>第 n 层的选块在第 n−2 层就算好，留出时间窗口给 SSD 读取、EP 通信，或者把索引器放到单独的一张卡上（Fast MegaEngine 中 rank0 专跑索引）。</p><p class="why">可核对：§3.3.1 中延迟约 −10%、吞吐损失 &lt;2%；MFlashKV 的端到端数字要看配套论文。</p></div>
+    <div class="card nv"><h4>按模态分开做 MoE 负载均衡</h4><p>视觉 token 在每个连续视觉块里做 expert choice，用来限制热点专家；只有文本 token 进负载统计，视觉分布不会干扰文本路由。</p><p class="why">只有机制描述，<b>没有消融</b>。</p></div>
+    <div class="card nv"><h4>28 个专家规模的 MOPD 配方</h4><p>只对学生采样到的 token 打分（专家不需要自己 rollout，也不传整个词表的分布）；用 Muon β=0.80 抑制漂移，并用 β 的理论值（0.466×）对照 64 层 router 的实测值（0.464×）；分阶段扩展 horizon。</p><p class="why">可核对：图 18、图 19。</p></div>
+    <div class="card nv"><h4>推理长度和轮数的联合惩罚</h4><p>指出只罚长度会让模型把一轮拆成多轮；改成长度 + 轮数联合惩罚，相对组内分位数计算，并给出排序不被打乱的条件（C<sub>max</sub>&lt;1）。</p><p class="why">可核对：图 16，DeepSWE v1.1 上两种 harness 的 Pareto 前沿。</p></div>
+  </div>
+  <p class="tbl-note wide">FP4 QAT、MTP/草稿模型、YaRN、WSD 和 1F1B 流水线属于常规工程选择，不算新点。CISPO 与 MOPD 的框架沿用 MiniMax 和其他团队的已有工作。</p>
+</section>
+
+<!-- ============ 8 启示 ============ -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDITING DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">M4 不是图像编辑模型，但它在图文数据过滤、verifier 构造和评测口径上的做法可以直接拿来用。每条先写论文怎么做，再写<b>迁移建议（不是论文内容）</b>。</p>
+
+    <div class="impl-group">Caption 与图文数据</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">A1</span>四步图文过滤直接嵌进文本管线</h4>
+        <p class="paper">论文：所有文本数据管线都加了图像处理，依次是启发式图像过滤、图像去重、图文相关性评估、模型打分的图文质量。<span class="src">§4.1</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑对数据也按「源图 / 目标图各自去重 → 指令与 (src, tgt) 差异的相关性打分 → 质量打分」三层过滤。相关性要看<b>差异</b>是否对得上指令，而不是单张图是否对得上。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">A2</span>多种粒度的视觉文本任务</h4>
+        <p class="paper">论文：专项视觉数据覆盖 alt-text、caption、grounding、OCR、GUI 等；ViT 先用 CoCa 同时训练对比目标和生成式 caption 目标。<span class="src">§4.1 · §4.2</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给编辑数据同时准备短的 alt-text 式描述（用于检索和对比打分）和长的 dense caption（用于生成条件）。涉及文字的编辑再单独配 OCR 真值，便于事后核对文字是否改对。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">A3</span>按数据源设定像素上限</h4>
+        <p class="paper">论文：训练时每张图基本保持原长宽比缩放，像素上限<b>按数据源分别设定</b>，宽高对齐到 28 的倍数。<span class="src">§2.2</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>在数据 manifest 里给每个来源记录像素预算和对齐规则，保证训练、推理和评测时的预处理完全一致（参见 C3）。</p>
+      </div>
+    </div>
+
+    <div class="impl-group">数据构建与过滤</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">B1</span>先修补，修不好再丢</h4>
+        <p class="paper">论文：中训练轨迹不是一有瑕疵就整条丢弃，而是在轨迹和轮次两个层级修补：重写低质片段，或把有问题的轮次从 loss 中屏蔽；同时对评测集去污染。<span class="src">§5.1</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多轮编辑会话里如果有一轮效果差，只屏蔽这一轮的 loss，保留前后上下文。训练集和评测集之间用感知哈希做一遍去污染。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">B2</span>用 no-op、trap 和替代解检验判分器</h4>
+        <p class="paper">论文：Mill 机械闸门要求 reference 多次复现都通过、no-op 失败、每个单需求 trap 都失败、每个独立替代解都通过，以此同时压低 FP 和 FN。<span class="src">§6.1.3 · 图 15</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给每条编辑评测题配几类对照：<b>原图直接返回</b>（no-op，必须判失败）、<b>改错区域</b>或<b>多改了无关区域</b>（trap，必须判失败），以及 2–3 个合法但风格不同的编辑结果（alternative，必须判通过）。上线 VLM judge 或 reward model 前，先用这些对照测出它的 FP 和 FN。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">B3</span>线上失败先做触发校准，再入库</h4>
+        <p class="paper">论文：把匿名化的线上失败归纳成模式种子来造任务，当前策略复现不出这个错误就直接丢弃；定向任务要和通用池一起训练，避免通用能力回退。<span class="src">§6.1.3</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>把用户差评的编辑归纳成失败模式（比如「换背景时把发丝也换掉了」），按模式造样本后先用当前模型跑一遍，<b>复现不了的样本不进训练集</b>。定向数据和通用编辑数据按比例混合训练。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">B4</span>用 (Query, World, Verifier) 统一表示任务</h4>
+        <p class="paper">论文：所有领域的任务都统一成 Harbor 三元组，query 写成不暗示解法的自然语言，verifier 在 rollout 时对策略完全不可见。<span class="src">§6.1.1</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑样本统一存成「指令、源图与 mask 环境、判分规则（rubric 或可执行检查）」三件套，指令里不要写出实现方式，比如不写「用 inpainting」。</p>
+      </div>
+    </div>
+
+    <div class="impl-group">评测协议</div>
+    <div class="impl-grid">
+      <div class="impl">
+        <h4><span class="ix">C1</span>每个格子都写明来源和评分模型</h4>
+        <p class="paper">论文：附录 B 逐个基准写明是内部评测、第三方还是厂商自报，用的什么 harness、跑了几次；有两项用自家的 M3.1-Flash 当评分模型，Code Arena 中 M4 用 AutoEval 而对手是真人投票。<span class="src">附录 B</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测表里每个单元格都标注来源、judge 模型、运行次数。<b>不要用自家模型给自家打分</b>；实在避免不了，就再用一个第三方 judge 做交叉验证，并在表里标出来。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C2</span>画出「效果—成本」曲线</h4>
+        <p class="paper">论文：5 档推理强度下，分数和 token 数都单调上升，并写明每一档的边际代价（例如 +7.4 分要花 5.7× token）。<span class="src">图 28</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型按采样步数、分辨率档位和 CFG 分别报告「质量—时延 / 成本」曲线，别只报一个最佳点。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C3</span>预处理逐位对齐后才能复用特征</h4>
+        <p class="paper">论文：ViT 和投影器在 RL 中冻结、且推理和训练的图像预处理<b>逐位对齐</b>时，rollout 阶段算好的视觉特征可以直接给训练用，多模态 RL 吞吐 +4.6%。<span class="src">§6.4.2</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>如果要缓存 VLM judge 的视觉特征，或者在 reward 计算里复用 embedding，先把 resize 和颜色空间的实现统一到逐位一致，再开缓存。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C4</span>多模型合并找出漏标，再人工核实</h4>
+        <p class="paper">论文：审计基准最初用 198 个 CVE 当真值，发现模型常找出未记录的真实漏洞，于是用 3 个模型各跑 8 遍，把结果汇总后逐条人工核实，真值扩到 556 个；主指标用 F2，召回的权重是精确率的两倍。<span class="src">§6.6.3</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>做编辑瑕疵检测或 artifact 检测评测时，先用多个检测器汇总候选，再人工逐条确认，扩充真值。召回和精确的权重按业务代价明确定下来并写进文档。</p>
+      </div>
+      <div class="impl">
+        <h4><span class="ix">C5</span>辅助惩罚不能打乱成败排序</h4>
+        <p class="paper">论文：效率惩罚的上限 C<sub>max</sub> 小于正负样本的 reward 差距（二值 reward 时 &lt;1），保证再短的失败也排不到成功前面。<span class="src">式 30–31</span></p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 RL 里加的时延、步数或「改动面积」惩罚，都应该限制在主 reward 的成功 / 失败差距以内，别让「什么都不改」因为惩罚最少而拿到高分。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9 局限 ============ -->
+<section class="sec" id="limits">
+  <div class="sec-head">
+    <div class="sec-num">09 · LIMITATIONS</div>
+    <h2>局限与存疑</h2>
+  </div>
+  <ul class="limits wide">
+    <li class="key"><b>数据基本不透明。</b>预训练 token 量、各模态配比、视觉数据规模、RL 任务数都没有给出。作者自己也承认中训练数据「规模有限」，数据管线里各个环节的评估也不完整。<span class="src">§4.1 · §7</span></li>
+    <li class="key"><b>标称原生多模态，却没有视觉评测。</b>表 2 的 30 项里没有任何图像或视频理解基准，只有 OSWorld 这类 computer-use 任务间接用到视觉。视觉通路的设计（3D RoPE、块内 expert choice）都没有效果数字。<span class="src">表 2 · §2.2</span></li>
+    <li><b>缺少架构消融。</b>MSA2 和全注意力或 MSA 的质量对比本文没给（指向 Lai et al. 2026b）；图 6 只统计 attention kernel，不含 indexer 和 TopK。模态分离负载均衡、Muon 的 NS 调度也只有机制描述或数值示意，没有下游消融。<span class="src">§3.1 · §2.3–2.4</span></li>
+    <li class="key"><b>评测口径混杂，大多是厂商自测。</b>内部评测、第三方结果和厂商自报混在一张表里；Terminal Bench Science 明说「各模型配置不同」；OSWorld 中 Fable 5.2 是 Offline Set；Frontier Finance 和 Banker Tool Bench 用自家 M3.1-Flash 当评分模型；Code++ 是内部 50 题集，外部无法复现。<span class="src">附录 B</span></li>
+    <li><b>正文和附录说法不一致。</b>§6.5.1 说三个 arena 都「基于人类投票」，附录 B 却写明 Code Arena 中 M4 用的是 AutoEval。此外，图 1 把基准标为「Finance Agent v2.1」，表 2 写的是「Finance Agent v2」，数值都是 66.7。<span class="src">§6.5.1 · 附录 B · 图 1</span></li>
+    <li class="key"><b>950DT 对 GB300 是跨模型的厂商对比。</b>M4（2.7T，950DT）对比的是其他模型在 GB300/GB200 上的数据，比如 DS-V4-Pro（1.6T）、GLM-5.3（0.75T）、Kimi K3.1（2.8T）。GB 系列数据来自 SemiAnalysis InferenceX，结论限定在「所评估的服务配置」下，对手的部署配置和口径以原文为准。<span class="src">图 1 · §7</span></li>
+    <li><b>部分案例用的不是公开版本。</b>密码分析和仓库审计用的是内部网安检查点；审计基准的真值由 DeepSeek-V4.1-Flash、GLM-5.3 和 MiniMax 自家 M3.1 Flash 的扫描结果汇总而来。金融、芯片等真实任务都是单次运行的案例，没有对照模型。<span class="src">脚注 3 · §6.6</span></li>
+    <li><b>RL「未饱和」主要靠外推。</b>图 2 的 Composite Benchmark Index 正文没给定义，虚线部分是外推。作者也承认合并后的模型「并不总能达到对应专家的最佳性能和 token 效率」。<span class="src">图 2 · §7</span></li>
+    <li><b>许可证没写。</b>正文只说 open-weight，许可证<span class="nd">原文未披露</span>。实际以 GitHub 仓库为准，本页没有替原文补充。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 图表索引 ============ -->
+<section class="sec" id="figs">
+  <div class="sec-head">
+    <div class="sec-num">10 · INDEX</div>
+    <h2>图表索引</h2>
+  </div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>编号</th><th>内容</th><th>本页使用</th></tr></thead>
+      <tbody>
+        <tr><td>图 1</td><td>6 个核心 agent 基准的柱状图；950DT 与 GB300/GB200 的吞吐—单用户速度曲线及硬件规格比</td><td>只引用题注里的数字（裁剪图不完整，未放）</td></tr>
+        <tr><td>图 2</td><td>Scale-out → MOPD → Scale-in 示意；RL 算力扩展曲线</td><td>§05 训练（裁剪版）</td></tr>
+        <tr><td>图 3</td><td>M4 架构：MSA2 + MoE、索引器 lookahead、文本 / 视觉两种路由</td><td>§03 架构</td></tr>
+        <tr><td>图 4</td><td>视觉通路：动态分辨率、2 帧合并、3D RoPE、两段式投影器</td><td>文字引用</td></tr>
+        <tr><td>图 5</td><td>三种 10 步 Newton–Schulz 调度的奇异值映射</td><td>文字引用</td></tr>
+        <tr><td>图 6</td><td>QSA / GLM DSA / V4-Pro CSA / MSA / MSA2 的 kernel 吞吐</td><td>TL;DR、新在哪</td></tr>
+        <tr><td>图 7–10</td><td>训练调度、ViT 三级负载均衡、MSA2 的 CP 重叠、KL 反向预取</td><td>未展开（figures/fig7.jpg 裁到了正文，未用）</td></tr>
+        <tr><td>图 11–13</td><td>MFlashKV 时间线、EP 宽度解析模型、持久化 kernel 链</td><td>§03 折叠区</td></tr>
+        <tr><td>图 14</td><td>MSynth RL 任务合成系统</td><td>§04 数据</td></tr>
+        <tr><td>图 15</td><td>Mill 精修循环四个阶段</td><td>§04、启示 B2</td></tr>
+        <tr><td>图 16</td><td>推理长度 + 轮数联合惩罚的训练曲线与 DeepSWE 前沿</td><td>§05</td></tr>
+        <tr><td>图 17</td><td>四个基准上的 RL 训练曲线</td><td>未用（figures/fig17.jpg 只裁到一条细带）</td></tr>
+        <tr><td>图 18–19</td><td>MOPD 中 Muon 动量对比；分阶段扩展 horizon 与全长训练对比</td><td>§05</td></tr>
+        <tr><td>图 20–27</td><td>Forge 架构、调度、热切换、Tree-MSA、EPLB、DSpark 的 EAL</td><td>§05 折叠表</td></tr>
+        <tr><td>图 28</td><td>5 档推理强度下的分数与 token</td><td>§06、启示 C2</td></tr>
+        <tr><td>图 29–31</td><td>3D、游戏、Code2Video 案例</td><td>未展开</td></tr>
+        <tr><td>表 1</td><td>28 个领域专家的构成</td><td>§04 规模表</td></tr>
+        <tr><td>表 2</td><td>30 项基准结果</td><td>§06</td></tr>
+        <tr><td>表 3</td><td>10 步 Newton–Schulz 系数</td><td>文字引用</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">figures/fig0-teaser.jpg 和 fig1.jpg 是图 1 的上下两半，各自都不完整，所以没有使用。</p>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    <p>本页基于 MiniMax 发布的技术报告《MiniMax-M4: Scaling Model Intelligence Under Compute Constraints》（78 页 PDF，GitHub 仓库 MiniMax-AI/MiniMax-M4 首次提交于 2026-12-03；官方博客标注 2026-12-04；截至 2026-12-07 未找到 arXiv 版本）。文中所有数字均来自原文，标为「推算」的是本页根据原文数字自行计算的结果；「迁移建议」是笔者的观点，不是论文内容。论文图片版权归原作者所有，本页仅用于学习交流。</p>
+    <p><a href="../../../index.html" class="site-nav-back">← 返回「前沿模型技术报告」首页</a> · <a href="https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf" target="_blank" rel="noopener">原文 PDF</a> · <a href="https://github.com/MiniMax-AI/MiniMax-M4" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.minimax.io/blog/m4" target="_blank" rel="noopener">官方博客</a></p>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

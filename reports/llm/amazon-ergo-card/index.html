@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Amazon Ergo · 前沿模型技术报告</title>
+<meta name="description" content="Amazon Ergo-1.0 模型卡中文短记：2026-12-01 发布的开放权重 MoE（1.1T 总参 / 55B 激活 / 1M 上下文），面向软件工程与 agent；DeepSWE 74.2、Terminal-Bench 4.0 46.2，多项公开基准落后 Kimi K3.1 Pro；无技术报告。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（模型卡）</div>
+    <h1>【短记】Amazon Ergo<span class="sub">Amazon Ergo-1.0 — model card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Amazon（Frontier Model Research, FMR）</b></span>
+      <span>发布日期 <b>2026-12-01</b></span>
+      <span>类别 <b>LLM · 开放权重 MoE · 软件工程 / agent</b></span>
+      <span>类型 <b>模型卡（非论文）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Amazon 的 FMR 团队在 2026 年 12 月 1 日发布 <b>Ergo</b>（Bedrock 上叫 Ergo-1.0），定位是面向软件工程与 agent 工作流的前沿<b>开放权重</b>模型：<b>1.1T 总参 / 55B 激活</b>的 MoE，<b>1M</b> 上下文<span class="src">HF 模型卡 · 开篇 / Model details</span>。模型卡给了一张对比开放权重模型的评测表：自家内部集 FMR-Bench 三项和 FrontierSWE v2 上 Ergo 最高，但 DeepSWE、Terminal-Bench 4.0、Terminal-Bench Science 等多数公开基准上 <b>Kimi K3.1 Pro 更高</b><span class="src">HF 模型卡 · Evaluations</span>。官方<b>没有技术报告</b>，安全报告标为 forthcoming。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">模型卡 · 短记</span>
+      <span class="badge">MoE · 1.1T 总参 / 55B 激活</span>
+      <span class="badge">1M 上下文 · 最长输出 128K</span>
+      <span class="badge">开放权重：是 · Amazon Ergo Open-Weights License（自定义）</span>
+      <span class="badge">纯文本 · 始终推理</span>
+      <span class="badge">技术报告：无</span>
+    </div>
+    <div class="links">
+      <a href="https://huggingface.co/Amazon-FMR/Ergo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>Hugging Face 模型卡</a>
+      <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>AWS Bedrock 模型卡</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#model">规格、部署与许可</a></li>
+    <li><a href="#eval">评测表</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自 Hugging Face 模型卡与 AWS Bedrock 模型卡；<span class="src">出处</span> 标来源与小节。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 / 短记</div><div class="stat-sub">HF README + Bedrock 模型卡；无技术报告，Frontier Model Safety Report 为 forthcoming</div><span class="src">HF 模型卡 · Highlights</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-01</div><div class="stat-sub">HF 卡 Release date 与 Bedrock 卡 Model launch date 一致</div><span class="src">HF · Model details；Bedrock · Model Details</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 规模</div><div class="stat-num sm">MoE · 1.1T / 55B</div><div class="stat-sub">每层 256 个路由专家（每 token 激活 8 个）+ 1 个共享专家</div><span class="src">HF 模型卡 · Model details</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 输出</div><div class="stat-num sm">1M · 128K</div><div class="stat-sub">1,048,576 tokens 上下文；max_tokens 最多 131,072</div><span class="src">HF 模型卡 · Recommended sampling parameters</span></div>
+    <div class="card stat"><div class="stat-k">速度 / 价格（Bedrock）</div><div class="stat-num sm">400+ tok/s · $1 / $3</div><div class="stat-sub">每百万 token 输入 / 输出（Global CRIS）；Turbo 模式 2,200 tok/s 仅有限预览</div><span class="src">HF · Highlights；Bedrock · Pricing</span></div>
+    <div class="card stat"><div class="stat-k">开放权重 / 许可证</div><div class="stat-num sm">是 · 自定义许可</div><div class="stat-sub">Amazon Ergo Open-Weights License，免费，可商用 / 微调 / 再分发，须遵守可接受使用政策</div><span class="src">HF 模型卡 · License</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>大号开放权重 MoE，专做编码与 agent</h3><p>1.1T 总参、55B 激活、每层 256 路由专家选 8 + 1 共享，1M 上下文、128K 输出。模型卡明说这一版聚焦编码与 agent 工作，通用知识和科学推理基准的相对分数会偏低。<span class="src">HF 模型卡 · Model details / Bias, Risks and Limitations</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>厂商挑出的亮点数字</h3><p>DeepSWE 74.2%、FrontierSWE v2 31.5%、Terminal-Bench 4.0 46.2%、内部基准 FMR-Bench AI SWE 65.4%。<span class="src">HF 模型卡 · Highlights</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>默认仓库是 MXFP4，三档精度分仓发布</h3><p>主仓库 <code>Amazon-FMR/Ergo</code> 是 MXFP4（626 GB），另有 MXFP8（1.17 TB）与 BF16（2.22 TB）仓库；SGLang、vLLM 首日支持，用 Transformers 推理或微调要用 BF16 版。<span class="src">HF 模型卡 · Get started</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>公开基准上多数不是最强</h3><p>表里 12 行中 Ergo 只在 FMR-Bench 三项（自家内部集）和 FrontierSWE v2 上最高；DeepSWE 74.2 vs Kimi K3.1 Pro 77.9，Terminal-Bench 4.0 46.2 vs 63.3，Terminal-Bench Science 0.1 21.3 vs 35.7。模型卡也承认首次尝试正确率落后最强闭源模型。<span class="src">HF 模型卡 · Evaluations / Bias, Risks and Limitations</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>纯文本、推理强度不可调</h3><p>本版不能读图片、截图、图表；始终推理，难题有帮助，简单任务则多花输出 token。<span class="src">HF 模型卡 · Bias, Risks and Limitations</span></p></div>
+  </div>
+</section>
+
+<!-- 03 规格与部署 -->
+<section class="sec" id="model">
+  <div class="sec-head"><div class="sec-num">03 · SPECS &amp; ACCESS</div><h2>规格、部署与许可</h2></div>
+
+  <ul>
+    <li><b>架构。</b>Mixture-of-experts transformer；每层 256 个路由专家，每 token 激活 8 个，外加 1 个共享专家；1.1T 总参，每 token 激活 55B。层数、注意力结构、tokenizer 等原文未披露。<span class="src">HF 模型卡 · Model details</span></li>
+    <li><b>推荐采样。</b><code>temperature</code> 1.0、<code>top_p</code> 0.99、<code>max_tokens</code> 最多 131,072（128K），上下文 1,048,576 tokens。<span class="src">HF 模型卡 · Recommended sampling parameters</span></li>
+    <li><b>知识截止。</b>两张卡写法不一致：HF 卡为 <b>June 2026</b>，Bedrock 卡为 <b>May 2026</b>。<span class="src">HF · Model details；Bedrock · Model Details</span></li>
+    <li><b>Bedrock 接入。</b>输入输出均为纯文本；支持 Responses、Chat Completions、Converse、InvokeModel 四种 API，流式、隐式 / 显式 prompt caching、客户端工具调用、服务端 web search、结构化输出、Guardrails、summarized reasoning、batch 推理等；不支持 Knowledge Bases、智能 prompt 路由、Count tokens、水印。只走 US Geo 与 Global 跨区推理（<code>us.amazon.ergo-1.0</code> / <code>global.amazon.ergo-1.0</code>），不支持 In-Region。Bedrock 卡称可配合 Claude Code（需 LiteLLM 代理）、Codex、Kiro、OpenCode 使用。<span class="src">Bedrock · Capabilities and Features / Programmatic Access</span></li>
+    <li><b>隐私。</b>Bedrock 上零数据留存（ZDR），基于 AWS Nitro System、零运维访问（ZOA），数据不用于训练；自托管 / 微调的部署由客户自行负责安全评估与运行时防护。<span class="src">HF 模型卡 · Safety and Privacy</span></li>
+    <li><b>安全评测（定性）。</b>发布前在有害内容、agent 行为、隐私三方面做了正反两向测试（该拒的拒、该帮的帮）；称沙箱 agent 场景中会在危险操作前停下询问，并经训练抵抗读入内容里的恶意指令（prompt injection）；按 Amazon Frontier Model Safety Framework 请第三方机构评估。均无数字。<span class="src">HF 模型卡 · Safety and Privacy</span></li>
+  </ul>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>值</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="3">权重仓库（Hugging Face）</td></tr>
+        <tr><td>MXFP4（默认主仓库 <code>Amazon-FMR/Ergo</code>）</td><td>626 GB</td><td><span class="src">HF · Get started</span></td></tr>
+        <tr><td>MXFP8（<code>Amazon-FMR/Ergo-mxfp8</code>）</td><td>1.17 TB</td><td><span class="src">HF · Get started</span></td></tr>
+        <tr><td>BF16（<code>Amazon-FMR/Ergo-bf16</code>）</td><td>2.22 TB</td><td><span class="src">HF · Get started</span></td></tr>
+        <tr class="grp"><td colspan="3">Bedrock 按需价格（每百万 token）</td></tr>
+        <tr><td>Global CRIS：输入 / 输出</td><td>$1.00 / $3.00</td><td><span class="src">Bedrock · Pricing</span></td></tr>
+        <tr><td>Global CRIS：缓存读 / 缓存写（TTL 30 min）</td><td>$0.03 / $1.25</td><td><span class="src">Bedrock · Pricing</span></td></tr>
+        <tr><td>US CRIS：输入 / 输出</td><td>$1.10 / $3.30</td><td><span class="src">Bedrock · Pricing</span></td></tr>
+        <tr><td>US CRIS：缓存读 / 缓存写</td><td>$0.033 / $1.375</td><td><span class="src">Bedrock · Pricing</span></td></tr>
+        <tr><td>速度</td><td>400+ tok/s；Turbo 2,200 tok/s（有限预览，价格待定）</td><td><span class="src">HF · Highlights</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">Standard、Flex、Batch 三档服务同价。<span class="src">Bedrock · Pricing</span></p>
+
+  <p><b>许可。</b>Amazon Ergo Open-Weights License，免费；可运行、微调、修改、再分发并集成到商业产品，前提是遵守可接受使用政策。HF 元数据里 <code>license: other</code>。许可证全文本页未读。<span class="src">HF 模型卡 · License / 元数据</span></p>
+</section>
+
+<!-- 04 评测 -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">04 · EVALUATIONS</div><h2>评测表</h2></div>
+
+  <p>模型卡只和开放权重模型比，没放闭源模型。† 为独立运行的公开榜结果；<b>未标记的格子是 Amazon 自测</b>。原表的加粗在文本版里丢了，下表的圆点是本页按数字重新标的每行最高值。<span class="src">HF 模型卡 · Evaluations</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>基准 · 指标</th><th class="q">Ergo</th><th>Kimi K3.1 Pro</th><th>GLM 5.3</th><th>Mistral Large 4</th><th>Muse Spark Open</th><th>Beam</th><th>Inkling 2 Small</th><th>Nemotron 3 Ultra</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="9">FMR-Bench（内部，自家基准）</td></tr>
+        <tr><td>AI SWE · pass@1</td><td class="q best">65.4</td><td>58.6</td><td>44.3</td><td>39.4</td><td>28.1</td><td>26.4</td><td>51.3</td><td>4.1</td></tr>
+        <tr><td>Ultra Long Horizon · pass@1</td><td class="q best">20.5</td><td>13.1</td><td>9.7</td><td>7.5</td><td>1.2</td><td>0.8</td><td>6.0</td><td>0.0</td></tr>
+        <tr><td>Code Quality · Rubric score</td><td class="q best">32.1</td><td>28.1</td><td>19.7</td><td>20.4</td><td>8.3</td><td>5.4</td><td>26.6</td><td>1.4</td></tr>
+        <tr class="grp"><td colspan="9">Agentic coding（公开）</td></tr>
+        <tr class="hl"><td>DeepSWE · pass@1</td><td class="q">74.2</td><td class="best">77.9</td><td>69.5</td><td>59.1</td><td>56.6</td><td>42.0</td><td>67.3</td><td>3.7</td></tr>
+        <tr><td>FrontierSWE v2 · Score</td><td class="q best">31.5</td><td>29.3</td><td>30.2<sup>†</sup></td><td>15.8</td><td>11.1</td><td>9.0</td><td>25.9<sup>†</sup></td><td>3.6</td></tr>
+        <tr class="hl"><td>Terminal-Bench 4.0 · pass@1</td><td class="q">46.2</td><td class="best">63.3</td><td>36.9</td><td>30.1</td><td>5.1</td><td>4.5</td><td>12.9</td><td>0.0</td></tr>
+        <tr><td>ProgramBench · Almost resolved</td><td class="q">23.5</td><td class="best">24.1</td><td>14.8</td><td>12.7</td><td>2.0</td><td>2.5</td><td>12.2</td><td>0.0</td></tr>
+        <tr class="grp"><td colspan="9">Science and ML（公开）</td></tr>
+        <tr class="hl"><td>Terminal-Bench Science 0.1 · pass@1</td><td class="q">21.3</td><td class="best">35.7</td><td>5.7<sup>†</sup></td><td>3.1</td><td>1.0</td><td>1.0</td><td>2.9</td><td>0.2</td></tr>
+        <tr><td>FrontierML · Score</td><td class="q">24.5</td><td class="best">29.6<sup>†</sup></td><td>19.6<sup>†</sup></td><td>12.7</td><td>2.3</td><td>4.1</td><td>8.8</td><td>0.0</td></tr>
+        <tr class="grp"><td colspan="9">Professional work（公开）</td></tr>
+        <tr><td>AutomationBench-AA · AA score</td><td class="q">70.0<sup>†</sup></td><td class="best">73.3<sup>†</sup></td><td>62.2<sup>†</sup></td><td>57.8<sup>†</sup></td><td>49.7<sup>†</sup></td><td>48.5<sup>†</sup></td><td>45.6<sup>†</sup></td><td>3.0<sup>†</sup></td></tr>
+        <tr><td>GDPval-AA 1.0 · Weighted score</td><td class="q">86.2</td><td class="best">89.0</td><td>87.4</td><td>86.7</td><td>86.3</td><td>81.9</td><td>88.4</td><td>78.7</td></tr>
+        <tr><td>Briefcase-AA 1.1 · Elo</td><td class="q">1615<sup>†</sup></td><td class="best">1672<sup>†</sup></td><td>1498<sup>†</sup></td><td>1347<sup>†</sup></td><td>1281<sup>†</sup></td><td>976<sup>†</sup></td><td>1527<sup>†</sup></td><td>879<sup>†</sup></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Ergo 列</span><span class="k-best">本页标的每行最高</span><span>† 独立公开榜；无标记 = Amazon 自测</span><span>高亮行：Ergo 与最高值差距最大的三项公开基准</span></div>
+
+  <p><b>怎么读。</b>12 行里 Ergo 最高的 4 行，3 行是自家 FMR-Bench，另 1 行是 FrontierSWE v2（31.5 vs GLM 5.3 的 30.2<sup>†</sup>）；其余 8 行都是 Kimi K3.1 Pro 最高。GDPval-AA 上 Ergo 86.2 还低于 GLM 5.3（87.4）、Inkling 2 Small（88.4）、Mistral Large 4（86.7）和 Muse Spark Open（86.3）。完整结果与方法见发布博客，本页未读。<span class="src">HF 模型卡 · Evaluations</span></p>
+
+  <figure>
+    <svg viewBox="0 0 620 300" role="img" aria-label="Ergo 与 Kimi K3.1 Pro 在六项公开编码与科学基准上的分数对比" style="width:100%;height:auto;font-family:var(--f-body);font-size:12px">
+      <g fill="currentColor">
+        <text x="0" y="16" font-weight="600">Ergo vs Kimi K3.1 Pro · 公开基准（0–80 刻度）</text>
+      </g>
+      <g stroke="var(--line)" stroke-width="1">
+        <line x1="180" y1="30" x2="180" y2="270"/><line x1="280" y1="30" x2="280" y2="270"/><line x1="380" y1="30" x2="380" y2="270"/><line x1="480" y1="30" x2="480" y2="270"/><line x1="580" y1="30" x2="580" y2="270"/>
+      </g>
+      <g fill="var(--muted)" font-size="10" text-anchor="middle">
+        <text x="180" y="285">0</text><text x="280" y="285">20</text><text x="380" y="285">40</text><text x="480" y="285">60</text><text x="580" y="285">80</text>
+      </g>
+      <g fill="currentColor" text-anchor="end">
+        <text x="170" y="54">DeepSWE</text>
+        <text x="170" y="94">FrontierSWE v2</text>
+        <text x="170" y="134">Terminal-Bench 4.0</text>
+        <text x="170" y="174">ProgramBench</text>
+        <text x="170" y="214">TB Science 0.1</text>
+        <text x="170" y="254">FrontierML</text>
+      </g>
+      <g fill="var(--accent)">
+        <rect x="180" y="40" width="371" height="11" rx="2"/>
+        <rect x="180" y="80" width="157.5" height="11" rx="2"/>
+        <rect x="180" y="120" width="231" height="11" rx="2"/>
+        <rect x="180" y="160" width="117.5" height="11" rx="2"/>
+        <rect x="180" y="200" width="106.5" height="11" rx="2"/>
+        <rect x="180" y="240" width="122.5" height="11" rx="2"/>
+      </g>
+      <g fill="var(--warm)">
+        <rect x="180" y="53" width="389.5" height="11" rx="2"/>
+        <rect x="180" y="93" width="146.5" height="11" rx="2"/>
+        <rect x="180" y="133" width="316.5" height="11" rx="2"/>
+        <rect x="180" y="173" width="120.5" height="11" rx="2"/>
+        <rect x="180" y="213" width="178.5" height="11" rx="2"/>
+        <rect x="180" y="253" width="148" height="11" rx="2"/>
+      </g>
+      <g fill="currentColor" font-size="10">
+        <text x="555" y="50">74.2</text><text x="573" y="63">77.9</text>
+        <text x="341" y="90">31.5</text><text x="330" y="103">29.3</text>
+        <text x="415" y="130">46.2</text><text x="500" y="143">63.3</text>
+        <text x="301" y="170">23.5</text><text x="304" y="183">24.1</text>
+        <text x="290" y="210">21.3</text><text x="362" y="223">35.7</text>
+        <text x="306" y="250">24.5</text><text x="332" y="263">29.6†</text>
+      </g>
+      <g font-size="11">
+        <rect x="430" y="4" width="10" height="10" rx="2" fill="var(--accent)"/><text x="444" y="13" fill="currentColor">Ergo</text>
+        <rect x="490" y="4" width="10" height="10" rx="2" fill="var(--warm)"/><text x="504" y="13" fill="currentColor">Kimi K3.1 Pro</text>
+      </g>
+    </svg>
+    <figcaption class="tbl-note">据模型卡数字重绘（HF 模型卡 · Evaluations）。上条 Ergo，下条 Kimi K3.1 Pro；† 为独立公开榜结果，其余为 Amazon 自测。</figcaption>
+  </figure>
+</section>
+
+<!-- 05 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">05 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有模型卡。</b>本页只读了 Hugging Face 模型卡（README，表格转文本）和 AWS Bedrock 模型卡节选；发布博客（模型卡称完整结果与方法在那里）、AI Service Card、许可证全文都没有读，HF 卡顶部的评测图也未引用。</li>
+    <li class="key"><b>没有技术报告，训练细节全部未披露。</b>训练数据、训练配方、RL / 后训练细节均原文未披露，模型卡只有一句「pretraining 的数据筛选与处理 + safety post-training」。模型卡引用的「Public Summary of Training Content」PDF（EU AI Act 要求）和尚未发布的 Frontier Model Safety Report，本页都没有读到。<span class="src">HF 模型卡 · Safety and Privacy / Regulatory Information</span></li>
+    <li class="key"><b>评测多为厂商自报，部分是自家内部集。</b>FMR-Bench（AI SWE、Ultra Long Horizon、Code Quality）是 Amazon 的内部基准，Ergo 在这三项全是第一，但外部无法复现；表中多数「unmarked」格是 Amazon 自己跑的，只有带 † 的才来自独立运行的公开榜。对比只含开放权重模型，没有闭源模型。<span class="src">HF 模型卡 · Evaluations</span></li>
+    <li class="key"><b>多项公开基准上 Ergo 并非最强。</b>DeepSWE 74.2 vs Kimi K3.1 Pro 77.9；Terminal-Bench 4.0 46.2 vs 63.3；Terminal-Bench Science 0.1 21.3 vs 35.7；ProgramBench、FrontierML、AutomationBench-AA、GDPval-AA、Briefcase-AA 也都是 Kimi K3.1 Pro 更高。模型卡自己也承认首次尝试正确率落后最强闭源模型，建议长程 agent 任务让模型自测自验。<span class="src">HF 模型卡 · Evaluations / Bias, Risks and Limitations</span></li>
+    <li class="key"><b>知识截止日期两处不一致。</b>HF 模型卡写 June 2026，AWS Bedrock 模型卡写 May 2026，哪个准原文未说明。<span class="src">HF · Model details；Bedrock · Model Details</span></li>
+    <li class="key"><b>默认仓库是量化版。</b>HF 主仓库 <code>Amazon-FMR/Ergo</code> 是 MXFP4（626 GB），元数据标为 BF16 的 quantized 派生；MXFP8（1.17 TB）、BF16（2.22 TB）另有仓库。MXFP4 相对 BF16 的精度损失原文未披露，评测表用哪个精度跑的也未说明。<span class="src">HF 模型卡 · Get started / 元数据</span></li>
+    <li class="key"><b>纯文本、始终推理、Turbo 仅预览。</b>本版不能读图；推理强度固定、不可调，简单任务也多花输出 token；Turbo 模式 2,200 tok/s 只在有限预览中，价格待公布。<span class="src">HF 模型卡 · Highlights / Bias, Risks and Limitations</span></li>
+    <li><b>架构只给到专家配置。</b>层数、隐藏维度、注意力机制、长上下文做法、tokenizer、训练算力均原文未披露。</li>
+    <li><b>安全评测只有定性描述。</b>拒答率、prompt injection 抵抗、危险操作前询问等都没有数字；第三方评估机构未具名。</li>
+    <li><b>其他自述局限。</b>通用知识与科学推理基准相对分数偏低；可能给出「看着对但跑不通」的代码；可能带有人口、文化、语言偏差，在训练中较少覆盖的编程语言 / 框架 / 领域上表现不均。<span class="src">HF 模型卡 · Bias, Risks and Limitations</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Amazon Ergo（Ergo-1.0，2026-12-01）Hugging Face 模型卡与 AWS Bedrock 模型卡的中文短记，不是完整深读。所有数字均来自这两张模型卡；柱状图据模型卡数字重绘。官方无技术报告，发布博客、训练内容摘要 PDF 与安全报告未读。版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

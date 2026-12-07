@@ -1,5 +1,16 @@
 # 更新日志
 
+## 2026-12-07
+
+- 本周（2026-11-30 至 12-07）新增 6 篇：2 篇深读 + 4 篇【短记】（短记仅依据官方博客 / 模型卡，不是完整深读）：
+  - [MiniMax-M4](./reports/llm/minimax-m4/)（LLM · 原生多模态；78 页技术报告 PDF，暂无 arXiv 版本，日期取 GitHub 首次提交 PDF 的 2026-12-03，官方博客标注 2026-12-04）
+  - [Clipstral](./reports/vlm/clipstral/)（VLM · 图像 / 视频 / 多语种文本嵌入；arXiv v1 2026-11-30）
+  - [【短记】Qwen4-35B-A3B](./reports/llm/qwen4-35b-a3b/)（LLM · 短记，仅 HF 模型卡与 HF 博客，无专门技术报告）
+  - [【短记】Gemini 4 Audio（Live / Live Translate）](./reports/vlm/gemini-4-audio-card/)（VLM · 短记，仅模型卡）
+  - [【短记】FLUX 3.1 Image](./reports/image/flux-3.1-blog/)（图像生成 · 短记，仅官方博客）
+  - [【短记】Amazon Ergo](./reports/llm/amazon-ergo-card/)（LLM · 短记，仅 HF / AWS 模型卡，无技术报告）
+- 其余候选与跳过项（GPT-6.2 Cyber、Crashtral、NVIDIA Nemotron 4、Kling Image 4.0、非名单厂商新报告等）记入 CANDIDATES.md。
+
 ## 2026-11-30
 
 - 本周（2026-11-23 至 11-30）新增 5 篇：3 篇深读 + 2 篇【短记】（短记仅依据官方博客 / 系统卡，不是完整深读）：

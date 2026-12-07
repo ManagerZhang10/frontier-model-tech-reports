@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】FLUX 3.1 Image · 前沿模型技术报告</title>
+<meta name="description" content="Black Forest Labs 官方博客《Introducing FLUX 3.1 Image》中文短记：2026-12-03 发布；1 MP 约 3 秒、16 MP 15 秒内，fast / quality 两档每张 1 MP 分别 $0.015 / $0.030；新增 mask 编辑、hex 色值与 bbox 放置、多参考图一致性、4K 生成与文字编辑。架构、参数量、训练数据均未披露。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 图像生成（官方博客）</div>
+    <h1>【短记】FLUX 3.1 Image<span class="sub">Introducing FLUX 3.1 Image</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Black Forest Labs</b></span>
+      <span>博客日期 <b>2026-12-03</b></span>
+      <span>类别 <b>图像生成 · 图像编辑</b></span>
+      <span>类型 <b>官方博客（非论文，无技术报告）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Black Forest Labs 在 2026 年 12 月 3 日的博客中发布 <b>FLUX 3.1 Image</b>，自称「世界上最快的前沿图像模型」，生成与编辑约 <b>3 秒</b>出图，质量「领先 Nano Banana 2.1」<span class="src">博客 · 开篇</span>。分辨率从 <b>1 MP 约 3 秒</b>到 <b>16 MP 15 秒内</b>；API 分 <b>fast</b> / <b>quality</b> 两档，每张 1 MP 分别 <b>$0.015</b> / <b>$0.030</b><span class="src">博客 · Frontier quality / Modes</span>。新功能集中在编辑侧：mask 局部编辑、hex 色值与 bbox 放置、多参考图一致性、风格迁移、4K 细节与图中文字编辑。博客<b>没有披露架构、参数量、训练数据与训练配方</b>，也没有量化评测表。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">官方博客 · 短记</span>
+      <span class="badge">1 MP ≈ 3 s · 16 MP &lt; 15 s</span>
+      <span class="badge">fast $0.015 / quality $0.030（每张 1 MP）</span>
+      <span class="badge">架构 / 参数量：原文未披露</span>
+      <span class="badge">开放权重：未发布公开权重，企业可授权微调 · 许可证：原文未披露</span>
+    </div>
+    <div class="links">
+      <a href="https://bfl.ai/blog/flux-3-1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方博客</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#speed">速度、价格与两档模式</a></li>
+    <li><a href="#edit">编辑能力与用例</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自 Black Forest Labs 官方博客正文；<span class="src">出处</span> 标来源小节。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">官方博客 / 短记</div><div class="stat-sub">产品发布博文，讲功能、速度、价格与示例，不是论文、模型卡或技术报告</div><span class="src">博客页</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-03</div><div class="stat-sub">页面标注 December 3, 2026</div><span class="src">博客页</span></div>
+    <div class="card stat"><div class="stat-k">速度</div><div class="stat-num sm">1 MP ≈ 3 s · 16 MP &lt; 15 s</div><div class="stat-sub">厂商自述「世界最快的前沿图像模型」；硬件与批量设置未说明</div><span class="src">博客 · Frontier quality at a speed…</span></div>
+    <div class="card stat"><div class="stat-k">价格（每张 1 MP）</div><div class="stat-num sm">$0.015 / $0.030</div><div class="stat-sub">fast / quality 两档，功能相同；输入图费用已含在内</div><span class="src">博客 · Modes</span></div>
+    <div class="card stat"><div class="stat-k">最高分辨率</div><div class="stat-num sm">4K（16 MP）</div><div class="stat-sub">示例渲染尺寸 4736 × 3552，100% 裁切非放大</div><span class="src">博客 · Fine detail at 4K</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数 / 权重</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">未发布公开权重；企业可授权 FLUX 权重并在自有数据上微调</div><span class="src">博客 · Use cases · Deep customization</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>主打速度：接近实时的生成与编辑</h3><p>1 MP 约 3 秒、16 MP 不到 15 秒，定位「速度像实时编辑」的前沿质量模型，面向电商目录、虚拟试穿、概念图与分镜等高吞吐场景。<span class="src">博客 · 开篇 / Use cases / Frontier quality</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>两档同功能、按质量分价</h3><p>fast 每张 1 MP $0.015，用于大批量；quality $0.030，用于字体排印、细节或多参考一致性更重要的场合。两档功能一致，输入图费用已含。<span class="src">博客 · Modes</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>编辑可控性是这次的重点</h3><p>新增 mask 局部编辑（mask 外像素保持不变）、hex 色值指定颜色、bbox 指定放置位置；多参考图组合（示例最多 6 张输入）并保持人物与产品一致；参考图风格迁移；图中文字改写与翻译并保持原字体。<span class="src">博客 · What’s new</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>质量对比只有一句话</h3><p>「在第三方 Elo 排名中比 FLUX 3 Image 上升 14 位、高于 Nano Banana 2.1」，以及「质量好于几乎所有其他模型」。没有榜单名、名次、分数、日期，也没有任何内部评测表。<span class="src">博客 · Frontier quality</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>模型本身什么都没讲</h3><p>架构、参数量、蒸馏/步数、训练数据与配方均原文未披露；权重仅面向企业授权微调，配合 forward-deployed engineers 支持、可在自有基础设施部署。<span class="src">博客 · Use cases · Deep customization</span></p></div>
+  </div>
+</section>
+
+<!-- 03 速度与价格 -->
+<section class="sec" id="speed">
+  <div class="sec-head"><div class="sec-num">03 · SPEED &amp; PRICING</div><h2>速度、价格与两档模式</h2></div>
+
+  <p><b>速度。</b>博客称 FLUX 3.1 Image 「结合了世界最快的速度与好于几乎所有其他模型的质量」，可在 1 MP 约 3 秒到 16 MP 15 秒内的分辨率范围生成。没有说明这是端到端 API 延迟还是纯推理时间，也没给硬件、批量、步数。<span class="src">博客 · Frontier quality at a speed that feels like real-time editing</span></p>
+  <p><b>两档模式。</b>两档功能相同，按场景选：<span class="src">博客 · Modes</span></p>
+  <div class="tbl-wrap wide">
+  <table>
+    <thead><tr><th>模式</th><th>价格（每张 1 MP）</th><th>官方建议场景</th><th>延迟</th></tr></thead>
+    <tbody>
+      <tr><td><b>fast</b></td><td>$0.015</td><td>大批量生成与编辑</td><td class="nd">原文未分档给出</td></tr>
+      <tr><td><b>quality</b></td><td>$0.030</td><td>字体排印、精细细节、多参考图一致性更重要时</td><td class="nd">原文未分档给出</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>两档价格均已包含输入图费用；1 MP 以上分辨率如何计价原文未披露。<span class="src">博客 · Modes</span></p>
+  <p><b>分辨率与细节。</b>支持最高 4K（16 MP）的生成与编辑；博客称改进了纹理渲染，皮肤、织物、毛发更自然，示例图渲染尺寸 4736 × 3552，展示的 100% 裁切直接取自该文件、未放大。<span class="src">博客 · Fine detail at 4K</span></p>
+  <p><b>可用渠道。</b>发布当天在 Image Studio 和 BFL API 上线。<span class="src">博客 · Availability</span></p>
+</section>
+
+<!-- 04 编辑能力 -->
+<section class="sec" id="edit">
+  <div class="sec-head"><div class="sec-num">04 · EDITING &amp; USE CASES</div><h2>编辑能力与用例</h2></div>
+
+  <ul>
+    <li><b>Mask 局部编辑。</b>在图上涂抹要改的区域再写指令，涂抹区形成 mask，告诉模型哪些像素可改，mask 外保持不变。示例：把椅子座面改成亮黄色；把毛线帽与灯芯绒夹克换成哑光黑硬壳冲锋衣与焦橙色渔夫帽，并匹配雾天山地光线。<span class="src">博客 · Mask-based editing</span></li>
+    <li><b>精确编辑与放置。</b>重新上色或往场景里加物体时保留标签、构图等周边细节；可用 hex 码指定颜色（示例 #0f0787、#8bc4bb、#de4528、#3464eb），也可画 bounding box 指定物体或编辑的位置。<span class="src">博客 · Precise edits and placement</span></li>
+    <li><b>多参考图一致性。</b>多张参考组合：把产品放进新场景、用分开的衣物图拼出整套穿搭，并在多次编辑间保持主体一致，用于扩展产品目录或分镜。示例输入从 2 张到 6 张不等（如「用图 2–5 的材料为图 1 的鸡建房子」）。<span class="src">博客 · Trained for keeping people and products consistent</span></li>
+    <li><b>场景与风格改写。</b>文字指令改天气、季节、光照或人物视线；风格迁移则提供第二张图作风格参考，保留原图内容与构图。<span class="src">博客 · Change the scene or the style</span></li>
+    <li><b>文字渲染与编辑。</b>改写、翻译或新增图中文字并匹配原有字体与颜色，示例包括招牌、杯身、海报标题、广告牌。<span class="src">博客 · Text rendering and editing</span></li>
+    <li><b>目标场景。</b>电商零售（高参考保真与像素级编辑，用于整套商品目录或面向数百万用户的虚拟试穿）；媒体娱乐（概念图、分镜、主视觉近实时迭代并保持角色一致，局部修改不动已定稿部分）；深度定制（企业授权 FLUX 权重并在自有数据、IP、产品或视觉风格上微调，在自有基础设施运行）。<span class="src">博客 · Use cases</span></li>
+  </ul>
+  <p>以上全部是官方挑选的演示，没有对应的量化指标。</p>
+</section>
+
+<!-- 05 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">05 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有一篇官方博客。</b>没有论文、模型卡或技术报告：架构、参数量、训练数据、训练配方全部原文未披露。本页只整理博客正文文字，示例图片未抓取、未在本页复现。</li>
+    <li class="key"><b>「世界上最快的前沿图像模型」「质量领先 Nano Banana 2.1」均为厂商自述。</b>博客没有给出对比模型的速度测量条件或任何质量评测数据；「好于几乎所有其他模型」同样无支撑。<span class="src">博客 · 开篇 / Frontier quality</span></li>
+    <li class="key"><b>Elo 排名说法无法核对。</b>「在第三方 Elo 排名中比 FLUX 3 Image 上升 14 位并高于 Nano Banana 2.1」——没有给出榜单名、绝对名次、分数与日期，也没说明是文生图还是编辑榜。<span class="src">博客 · Frontier quality</span></li>
+    <li class="key"><b>速度与价格数字缺口径。</b>1 MP 约 3 秒、16 MP 15 秒内，以及 fast $0.015 / quality $0.030 每张 1 MP，都是博客所写，未说明硬件与批量设置，也未分档给出 fast / quality 各自的延迟；1 MP 以上的计价原文未披露。<span class="src">博客 · Frontier quality / Modes</span></li>
+    <li class="key"><b>示例全为官方挑选，没有失败案例。</b>mask 编辑、hex 色值、bbox 放置、多参考图一致性、文字编辑只有演示，没有评测，也没有量化的编辑保真指标（如 mask 外像素一致性、色值误差、身份/产品一致性分数）。<span class="src">博客 · What’s new</span></li>
+    <li><b>权重与许可。</b>博客只说企业可授权 FLUX 权重并微调，未发布 FLUX 3.1 的公开权重；许可证、授权条款原文未披露。</li>
+    <li><b>与 FLUX 3 Image 的关系不清。</b>是否同一基座的蒸馏/加速版、改动在哪，博客未交代。</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Black Forest Labs 官方博客《Introducing FLUX 3.1 Image》（2026-12-03）的中文短记，不是完整深读。所有数字均来自该博客正文；页面中的示例图片未抓取，版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

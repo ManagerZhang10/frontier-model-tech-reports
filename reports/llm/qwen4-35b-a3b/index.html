@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Qwen4-35B-A3B · 前沿模型技术报告</title>
+<meta name="description" content="Qwen4-35B-A3B Hugging Face 模型卡 + HF 官方博客中文短记：2026-12-04 发布，Apache-2.0 开放权重；原生多模态 MoE，Gated DeltaNet 与 Qwen Sparse Attention 3:1 混合、256 专家激活 8+1、第 2 层 n-gram 嵌入、4 路门控残差、原生 1M 上下文；基准读自模型卡图，与 Qwen3.8-Flash-Next 互有胜负。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（模型卡 + HF 博客）</div>
+    <h1>【短记】Qwen4-35B-A3B<span class="sub">Qwen4-35B-A3B — Hugging Face model card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Qwen Team, Alibaba</b></span>
+      <span>发布日期 <b>2026-12-04</b><sup>†</sup></span>
+      <span>类别 <b>LLM · 原生多模态 MoE</b></span>
+      <span>类型 <b>模型卡 + HF 博客（无技术报告）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Qwen 团队在 Hugging Face 放出 <b>Qwen4-35B-A3B</b>，是 Qwen4 开放模型系列的一员，与旗舰 Qwen4-Max「同架构、同训练技术」<span class="src">模型卡 · 开篇</span>。语言模型是 <b>Gated DeltaNet 线性注意力 + Qwen Sparse Attention</b> 按 3:1 混合的 40 层 MoE（256 专家、激活 8 路由 + 1 共享），外加第 2 层的 <b>n-gram 嵌入</b>和 4 路门控残差，原生上下文 <b>1,048,576</b> tokens<span class="src">模型卡 · Model Overview</span>；输入支持文本、图像、视频<span class="src">HF 博客 · TL;DR</span>。官方<b>没有专门的技术报告</b>，基准只有模型卡里的一张图，且在 12 项里与上一代 Qwen3.8-Flash-Next 是 6 胜 6 负。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">模型卡 + HF 博客 · 短记</span>
+      <span class="badge">35B 主参数 · 激活 3B / ~3.8B（两处口径不一）</span>
+      <span class="badge">原生 1M 上下文</span>
+      <span class="badge">开放权重：是 · Apache-2.0</span>
+      <span class="badge">基准读自模型卡图（人工转录）</span>
+      <span class="badge">训练数据 / 配方：原文未披露</span>
+    </div>
+    <div class="links">
+      <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>HF 模型卡</a>
+      <a href="https://huggingface.co/blog/qwen4" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>HF 官方博客</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#arch">架构清单</a></li>
+    <li><a href="#eval">基准与用法</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字出自 Hugging Face 模型卡 README 与 HF 官方博客（Hugging Face 撰写的集成文章，非 Qwen 官方）；基准分数<b>读自模型卡基准图</b>，为人工转录。<span class="src">出处</span> 标来源小节。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 + HF 博客</div><div class="stat-sub">模型卡只有架构清单、基准图与用法；HF 博客补了架构的文字解释。没有技术报告</div><span class="src">模型卡 · HF 博客</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-04</div><div class="stat-sub">HF 博客发布日；HF 仓库 createdAt 2026-12-03 UTC</div><span class="src">HF 博客页 · 仓库元数据</span></div>
+    <div class="card stat"><div class="stat-k">参数</div><div class="stat-num sm">35B · 激活 3B</div><div class="stat-sub">模型卡另计 20B n-gram 嵌入 + 2B MTP；HF 博客写 ~3.8B 激活，口径不一（见局限）</div><span class="src">模型卡 · Model Overview</span></div>
+    <div class="card stat"><div class="stat-k">结构</div><div class="stat-num sm">40 层 · 3:1 混合</div><div class="stat-sub">10 × (3 × Gated DeltaNet + 1 × Qwen Sparse Attention)，每层后接 MoE</div><span class="src">模型卡 · Hidden Layout</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 模态</div><div class="stat-num sm">1M · 文本 / 图 / 视频</div><div class="stat-sub">原生 1,048,576 tokens；输入文本、图像、视频，输出文本</div><span class="src">模型卡 · Model Overview；HF 博客 · TL;DR</span></div>
+    <div class="card stat"><div class="stat-k">开放权重 / 许可证</div><div class="stat-num sm">是 · Apache-2.0</div><div class="stat-sub">Transformers 格式后训练权重；HF 博客列出 BF16、FP8、OMLX、GGUF 版本</div><span class="src">模型卡 · front matter；HF 博客 · TL;DR</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>线性注意力打底，每 4 层一次稀疏全局回看</h3><p>Gated DeltaNet 维护固定大小的记忆；第 4 层的 Qwen Sparse Attention 用一个小 indexer 把 key 按 4 个 token 一组取均值，每个 query 最多挑 512 组，读组内原始 token（上限 2,048 个，外加末尾未满组最多 3 个）。模型卡称这让长序列推理更快、cache 大幅缩小，从而支撑原生 1M 上下文。<span class="src">模型卡 · Highlights / Model Overview；HF 博客 · What is new</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>n-gram 嵌入：一张 20.5B 的查表，不加算力</h3><p>第 2 层有一张每层嵌入表（PLE，HF 博客称 20.5B 参数；模型卡写 10,000,000 个 bigram/trigram 条目）。每个 token 只读 16 行：8 行编码最近 2 个 token、8 行编码最近 3 个 token，拼合后门控写入各残差流，再过短卷积。模型卡称它「提升质量而不增加计算或加速器显存开销」，未给消融。<span class="src">模型卡 · Highlights / Model Overview；HF 博客 · What is new</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>4 路门控残差</h3><p>每个 token 的 2,048 维嵌入复制成 4 条残差流；进每个注意力 / MoE 块前用学习的门把 4 路混成一路输入，块输出再按每路独立的门控缩放后加回各自的流。模型卡标注 4 个分支、瓶颈秩 256。<span class="src">模型卡 · Gated Residual；HF 博客 · What is new</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>基准与上一代 Qwen3.8-Flash-Next 6 胜 6 负</h3><p>读自模型卡基准图：Qwen4-35B-A3B 在 HealthBench Professional（+12.6）、NL2Repo、DeepSWE v1.1 等领先；在 FrontierCode-AA 2.0（16.1 vs 27.1）、Terminal Bench 4.1、GPQA、AA-Briefcase、APEX Agents、Work360 落后。HF 博客的说法是「与大得多的 Qwen 3.8 Flash Next 相当，部分任务更好」。<span class="src">模型卡 · Benchmark Results（读自模型卡基准图）；HF 博客 · Benchmark Results</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>只有清单，没有配方</h3><p>模型卡写了训练阶段为「Pre-training &amp; Post-training」、MTP「trained with multi-steps」，但训练数据、token 数、后训练方法、视觉编码器规模都原文未披露。<span class="src">模型卡 · Model Overview</span></p></div>
+  </div>
+</section>
+
+<!-- 03 架构 -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构清单</h2></div>
+
+  <p><b>定位。</b>模型卡称 Qwen4 架构自 Qwen3.8-Flash-Next 发布起就在社区里用于本地 / 自托管部署；旗舰是超稀疏的 Qwen4-Max（面向长程 agent 应用），开放模型系列「基于同样的架构与训练技术」。卡里宣称的三项增强：高效架构（线性 + 稀疏注意力混合、n-gram 嵌入）、长程 agent 能力（知识工作流、前端 / 3D 建模 / 游戏开发等视觉创意类编码）、token 效率（交互轮数更少、各 effort 档思考更简洁且档位区分更明显）——后两项只有定性描述。<span class="src">模型卡 · 开篇 / Qwen4 Highlights</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>模块</th><th>配置</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>类型 / 训练阶段</td><td>带视觉编码器的因果语言模型；Pre-training &amp; Post-training</td><td><span class="src">模型卡 · Model Overview</span></td></tr>
+        <tr><td>参数</td><td>35B，激活 3B；另有 20B n-gram 嵌入、2B MTP</td><td><span class="src">模型卡 · Number of Parameters</span></td></tr>
+        <tr><td>隐藏维 / 词表</td><td>2048；Token Embedding 与 LM Output 均 248320（padded）</td><td><span class="src">模型卡 · Model Overview</span></td></tr>
+        <tr><td>层数 / 布局</td><td>40 层：10 × (3 × (Gated DeltaNet → MoE) → 1 × (Qwen Sparse Attention → MoE))</td><td><span class="src">模型卡 · Hidden Layout</span></td></tr>
+        <tr><td>Gated DeltaNet</td><td>线性注意力头 V 32 / QK 16，头维 128</td><td><span class="src">模型卡 · Gated DeltaNet</span></td></tr>
+        <tr><td>Qwen Sparse Attention</td><td>Q 16 头 / KV 2 头，头维 256，RoPE 维 64；indexer 为 MQA（4 query 头 + 1 共享 key 头，头维 128）；预算 512 块或 2048 tokens</td><td><span class="src">模型卡 · Qwen Sparse Attention</span></td></tr>
+        <tr><td>MoE</td><td>256 专家，激活 8 路由 + 1 共享，专家中间维 512</td><td><span class="src">模型卡 · Mixture Of Experts</span></td></tr>
+        <tr><td>N-gram 嵌入</td><td>10,000,000 条（第 2 层 bigram / trigram）；HF 博客称 PLE 表 20.5B 参数、每 token 读 16 行</td><td><span class="src">模型卡 · N-gram Embedding；HF 博客 · What is new</span></td></tr>
+        <tr><td>门控残差</td><td>4 分支，瓶颈秩 256</td><td><span class="src">模型卡 · Gated Residual</span></td></tr>
+        <tr><td>MTP</td><td>1 层，多步训练；HF 博客称 GGUF 与 OMLX 提供 MTP drafter</td><td><span class="src">模型卡 · MTP；HF 博客 · TL;DR</span></td></tr>
+        <tr><td>视觉</td><td>ViT，16 × 16 patch，2 × 2 空间 patch 合成 1 个视觉 token；视频每秒采 2 帧，相邻两帧成对，对内所有 patch 全互看。ViT 层数 / 参数量原文未披露</td><td><span class="src">HF 博客 · What is new</span></td></tr>
+        <tr><td>上下文</td><td>原生 1,048,576 tokens</td><td><span class="src">模型卡 · Context Length</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">「Budget: 512 blocks or 2048 tokens」与 HF 博客「每组 4 个 token、最多挑 512 组」相互印证（512 × 4 = 2048）。</p>
+</section>
+
+<!-- 04 基准与用法 -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">04 · BENCHMARKS &amp; USAGE</div><h2>基准与用法</h2></div>
+
+  <p>模型卡只给了一张基准图 <code>score.png</code>，没有文字表格。下表数字<b>读自模型卡基准图</b>，为人工转录；对比对象只有 Qwen3.8-Flash-Next、Qwen3.8-27B、Inkling2 Mini 三个。<span class="src">模型卡 · Benchmark Results（读自模型卡基准图）</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>基准</th><th class="q">Qwen4-35B-A3B</th><th>Qwen3.8-Flash-Next</th><th>Qwen3.8-27B</th><th>Inkling2 Mini</th><th>vs Flash-Next</th></tr></thead>
+      <tbody>
+        <tr><td>DeepSWE v1.1（软件工程）</td><td class="q best">61.8</td><td>58.7</td><td>42.2</td><td>48.2</td><td>+3.1</td></tr>
+        <tr><td>Terminal Bench 4.1（终端 agent）¹</td><td class="q">21.2</td><td class="best">24.2</td><td>5.6</td><td>5.6</td><td>−3.0</td></tr>
+        <tr><td>FrontierCode-AA 2.0（软件工程）¹</td><td class="q">16.1</td><td class="best">27.1</td><td>14.9</td><td>15.1</td><td>−11.0</td></tr>
+        <tr><td>NL2Repo（仓库开发）</td><td class="q best">51.7</td><td>48.1</td><td>42.3</td><td>41.8</td><td>+3.6</td></tr>
+        <tr><td>Work360（专业工作）³</td><td class="q">42.9</td><td class="best">43.7</td><td>37.1</td><td>30.4</td><td>−0.8</td></tr>
+        <tr><td>APEX Agents v1.1（专业 agent 任务）²</td><td class="q">59.0</td><td class="best">61.0</td><td>47.5</td><td>50.9</td><td>−2.0</td></tr>
+        <tr><td>AA-Briefcase v1.1（Elo）¹</td><td class="q">1486</td><td class="best">1567</td><td>1391</td><td>1263</td><td>−81</td></tr>
+        <tr><td>AutomationBench-AA（任务自动化）¹</td><td class="q best">57.9</td><td>55.9</td><td>48.2</td><td>41.8</td><td>+2.0</td></tr>
+        <tr><td>HealthBench Professional（医疗推理）</td><td class="q best">47.4</td><td>34.8</td><td>29.8</td><td>45.7</td><td>+12.6</td></tr>
+        <tr><td>GPQA（研究生级推理）</td><td class="q">86.9</td><td class="best">91.7</td><td>89.2</td><td>86.9</td><td>−4.8</td></tr>
+        <tr><td>Chartography（图表理解）⁴</td><td class="q best">27.8</td><td>24.6</td><td class="best">27.8</td><td>22.1</td><td>+3.2</td></tr>
+        <tr><td>VideoIndex（视频理解）</td><td class="q best">52.9</td><td>51.4</td><td>51.9</td><td>44.0</td><td>+1.5</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">● 为该行最高分。模型卡脚注：¹ Terminal Bench 4.1、FrontierCode-AA 2.0、AA-Briefcase v1.1、AutomationBench-AA 分数引自 Artificial Analysis；² APEX-Agents v1.1 引自 Mercor 榜；³ Work360 为 Qwen 内部基准（industrial and professional workflows）；⁴ ChartoGraphy 上 Qwen 自家模型以 min_pixels = 4096×32×32 测得。其余基准的评测设置（effort 档位、是否开 thinking、工具配置）原文未披露。<span class="src">模型卡 · Benchmark Results 脚注</span></p>
+
+  <figure class="fig card">
+    <svg class="chart" viewBox="0 0 720 340" role="img" aria-label="Qwen4-35B-A3B 相对 Qwen3.8-Flash-Next 的分差">
+      <line x1="430" y1="12" x2="430" y2="310" style="stroke:var(--line)" stroke-width="1.5"/>
+      <g font-size="12.5" style="fill:var(--ink)">
+        <text x="170" y="30" text-anchor="end">HealthBench Prof.</text>
+        <text x="170" y="56" text-anchor="end">NL2Repo</text>
+        <text x="170" y="82" text-anchor="end">Chartography</text>
+        <text x="170" y="108" text-anchor="end">DeepSWE v1.1</text>
+        <text x="170" y="134" text-anchor="end">AutomationBench-AA</text>
+        <text x="170" y="160" text-anchor="end">VideoIndex</text>
+        <text x="170" y="186" text-anchor="end">Work360</text>
+        <text x="170" y="212" text-anchor="end">APEX Agents v1.1</text>
+        <text x="170" y="238" text-anchor="end">Terminal Bench 4.1</text>
+        <text x="170" y="264" text-anchor="end">GPQA</text>
+        <text x="170" y="290" text-anchor="end">FrontierCode-AA 2.0</text>
+      </g>
+      <g style="fill:var(--accent)">
+        <rect x="430" y="18" width="226.8" height="16" rx="3"/>
+        <rect x="430" y="44" width="64.8" height="16" rx="3"/>
+        <rect x="430" y="70" width="57.6" height="16" rx="3"/>
+        <rect x="430" y="96" width="55.8" height="16" rx="3"/>
+        <rect x="430" y="122" width="36" height="16" rx="3"/>
+        <rect x="430" y="148" width="27" height="16" rx="3"/>
+      </g>
+      <g style="fill:var(--warn)">
+        <rect x="415.6" y="174" width="14.4" height="16" rx="3"/>
+        <rect x="394" y="200" width="36" height="16" rx="3"/>
+        <rect x="376" y="226" width="54" height="16" rx="3"/>
+        <rect x="343.6" y="252" width="86.4" height="16" rx="3"/>
+        <rect x="232" y="278" width="198" height="16" rx="3"/>
+      </g>
+      <g font-size="12" style="fill:var(--muted)">
+        <text x="662.8" y="30">+12.6</text>
+        <text x="500.8" y="56">+3.6</text>
+        <text x="493.6" y="82">+3.2</text>
+        <text x="491.8" y="108">+3.1</text>
+        <text x="472" y="134">+2.0</text>
+        <text x="463" y="160">+1.5</text>
+        <text x="409.6" y="186" text-anchor="end">−0.8</text>
+        <text x="388" y="212" text-anchor="end">−2.0</text>
+        <text x="370" y="238" text-anchor="end">−3.0</text>
+        <text x="337.6" y="264" text-anchor="end">−4.8</text>
+        <text x="226" y="290" text-anchor="end">−11.0</text>
+        <text x="430" y="330" text-anchor="middle">← Qwen3.8-Flash-Next 更高 · 分差（分）· Qwen4-35B-A3B 更高 →</text>
+      </g>
+    </svg>
+    <figcaption><b>Qwen4-35B-A3B 减 Qwen3.8-Flash-Next 的分差。</b>据模型卡基准图读数重绘（人工转录），AA-Briefcase 为 Elo 量纲（−81）未画入。Qwen4 在 GPQA 上还低于 Qwen3.8-27B（86.9 vs 89.2）。<span class="from">读自模型卡基准图</span></figcaption>
+  </figure>
+
+  <ul>
+    <li><b>部署。</b>权重兼容 Transformers、vLLM、SGLang、TokenSpeed 等；生产 / 高吞吐场景推荐 SGLang、vLLM、TokenSpeed，各自有 cookbook / recipe；本地可用 llama.cpp、ollama、unsloth、mlx-vlm、LiteRT-LM。Qwen Cloud 以 <code>qwen4-35b-a3b</code> 提供托管 API，带官方内置工具。<span class="src">模型卡 · Serving Qwen4-35B-A3B</span></li>
+    <li><b>Tokenizer 要注意。</b>随权重发布参考实现（依赖 <code>tiktoken</code>，需 <code>trust_remote_code=True</code>），官方推荐使用；<code>tokenizer-compat/</code> 里的 Jinja chat template 只为向后兼容，格式化文本相同但 token ID 可能不同，因为参考实现在 ID 层面区分控制 token 与普通 token。<span class="src">模型卡 · Qwen4 Tokenizer</span></li>
+    <li><b>思考控制。</b><code>reasoning_effort</code> 四档：<code>xhigh</code> / <code>high</code>（默认）/ <code>low</code> / <code>off</code>，默认开启 <code>preserve_thinking</code>；<code>enable_thinking=False</code> 等价于 <code>off</code>，非 off 档位下模型也可能判断任务简单而直接作答。卡里提醒：多轮 agent 任务里调低 effort 不一定缩短总耗时，可能因分析不足导致更多失败与重试。<span class="src">模型卡 · Thinking Control</span></li>
+    <li><b>推荐采样。</b>Thinking：temperature 1.0、top_p 0.95、top_k 20、min_p 0、presence_penalty 0、repetition_penalty 1.0；Non-thinking：temperature 0.7、top_p 0.80、top_k 20、min_p 0、presence_penalty 1.5、repetition_penalty 1.0。<span class="src">模型卡 · API Usage</span></li>
+    <li><b>微调。</b>HF 博客称提供 TRL day-0 支持并演示微调流程，本页节选未包含细节。<span class="src">HF 博客 · TL;DR</span></li>
+  </ul>
+</section>
+
+<!-- 05 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">05 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有模型卡和一篇 HF 博客。</b>没有专门的 Qwen4 技术报告、论文或系统卡。模型卡只给架构清单、一张基准图和用法；HF 博客是 Hugging Face 写的集成文章，不是 Qwen 官方，架构解读的细节（indexer 分组方式、PLE 查表、视频帧配对）只出自它。训练数据、token 数、训练配方、后训练细节（SFT / RL 方法、agent 数据）、视觉编码器规模全部原文未披露。模型卡没有链接架构文章，只提到 Qwen4 架构随 Qwen3.8-Flash-Next 首发、与 Qwen4-Max 共享架构和训练技术——更多细节需看前作 / Qwen4-Max 的材料。<span class="src">模型卡 · 开篇 / Model Overview</span></li>
+    <li class="key"><b>激活参数口径不一致，本页不替它统一。</b>模型卡写「35B with 3B activated, plus 20B n-gram embedding and 2B MTP」；HF 博客写「~35B 主参数、~3.8B 激活、~20.5B PLE（per-layer n-gram embeddings）、~56B 总」（「~56B 总」按任务给定的博客口径转述，本页节选未含该句）。两处的激活数（3B vs ~3.8B）和嵌入数（20B vs 20.5B）都对不上，原因未说明；模型名里的「A3B」与模型卡一致。<span class="src">模型卡 · Number of Parameters；HF 博客 · TL;DR / What is new</span></li>
+    <li class="key"><b>基准分数是从图上人工转录的。</b>来源是模型卡里的一张图 <code>score.png</code>，不是文本表格，本页数字可能有读数误差，引用前请回原图核对。部分基准来自第三方榜：Terminal Bench 4.1、FrontierCode-AA 2.0、AA-Briefcase v1.1、AutomationBench-AA 引自 Artificial Analysis，APEX-Agents v1.1 引自 Mercor 榜；<b>Work360 是 Qwen 内部基准</b>，无法外部复现；ChartoGraphy 上 Qwen 自家模型用了 min_pixels = 4096×32×32 的设置，与对比模型是否同设置未说明。其余基准为厂商自报，评测设置未披露。<span class="src">模型卡 · Benchmark Results 脚注</span></li>
+    <li class="key"><b>对上一代并非全面领先。</b>对比对象只有 Qwen3.8-Flash-Next、Qwen3.8-27B、Inkling2 Mini。Qwen3.8-Flash-Next 在 6 项上高于 Qwen4-35B-A3B：Terminal Bench 4.1（24.2 vs 21.2）、FrontierCode-AA 2.0（27.1 vs 16.1）、GPQA（91.7 vs 86.9）、AA-Briefcase（1567 vs 1486 Elo）、APEX Agents v1.1（61.0 vs 59.0）、Work360（43.7 vs 42.9）；GPQA 上 Qwen4 还低于 Qwen3.8-27B（89.2）、与 Inkling2 Mini 持平（86.9）。HF 博客的「punches way above its size」「与大得多的 Qwen 3.8 Flash Next 相当」需结合这些落后项看；Flash-Next 的参数量本页来源未给出。<span class="src">模型卡 · Benchmark Results（读自模型卡基准图）；HF 博客 · Benchmark Results</span></li>
+    <li class="key"><b>没有与其他厂商同尺寸模型的对比。</b>除 Inkling2 Mini 外全是 Qwen 自家模型，无法据此判断它在同级开放 MoE 中的位置。</li>
+    <li><b>架构收益只有定性说法。</b>「cache 大幅缩小」「n-gram 嵌入不增加计算或显存开销」「token 效率提升」「各 effort 档区分更明显」均无数字、无消融；长上下文（1M）的效果评测、吞吐 / 时延数据原文未披露。注意 20.5B 的 PLE 表本身要存储，「不增加显存开销」的具体含义（是否卸载到 CPU / 存储）卡里没说。</li>
+    <li><b>Tokenizer 兼容性风险。</b>Jinja 模板与参考实现的 token ID 可能不同，用 compat 模板做微调或推理可能与官方行为不一致。<span class="src">模型卡 · Qwen4 Tokenizer</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Hugging Face 模型卡 <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B" target="_blank" rel="noopener">Qwen/Qwen4-35B-A3B</a>（README，license: apache-2.0）与 Hugging Face 官方博客 <a href="https://huggingface.co/blog/qwen4" target="_blank" rel="noopener">huggingface.co/blog/qwen4</a> 的中文短记，不是完整深读。基准分数读自模型卡基准图 score.png，为人工转录，SVG 为据模型卡数字重绘。页面未转载原图，版权归原作者。
+    <br>
+    † 日期口径：2026-12-04 为 HF 博客发布日；HF 仓库 createdAt 2026-12-03 UTC，lastModified 2026-12-04 UTC。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipstral 深读 · 1.24B 图像 / 视频 / 多语种文本双塔嵌入 · 前沿模型技术报告</title>
+<meta name="description" content="Mistral AI Clipstral（mistral-multimodal-embed-1B）中文深读：架构、数据、训练配方、37 基准 × 4 分辨率评测、V∗-classification，以及对图像编辑数据 / 评测 / caption 的启示。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 本页特有：示意图与折线图 */
+  .dg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dg-scroll svg { min-width: 760px; }
+  .dg-arrow { fill: var(--muted); }
+  .dg-conn { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .dg-conn.dash { stroke-dasharray: 4 3; }
+  .dg-space { fill: color-mix(in srgb, var(--good-soft) 70%, var(--card)); stroke: color-mix(in srgb, var(--good) 40%, var(--line)); stroke-width: 1.2; }
+  .dg-new { fill: color-mix(in srgb, var(--accent) 22%, var(--card)); stroke: var(--accent); stroke-width: 1.4; }
+  .dg-lane { fill: var(--muted); font: 600 10.5px var(--f-mono); letter-spacing: .08em; }
+  .grid-l { stroke: var(--line); stroke-width: 1; }
+  .ln-q { stroke: var(--accent); stroke-width: 2.4; fill: none; }
+  .ln-o { stroke: var(--bar-other2); stroke-width: 2; fill: none; stroke-dasharray: 5 3; }
+  .ln-q-d { fill: var(--accent); }
+  .ln-o-d { fill: var(--bar-other2); }
+  .chance { stroke: var(--warm); stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .chart-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-legend .lq::before { background: var(--accent); }
+  .chart-legend .lo::before { background: var(--bar-other2); }
+  .chart-legend .lc::before { background: var(--warm); height: 2px; vertical-align: 3px; }
+  .grid2.tables { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); }
+  @media (max-width: 640px) { .grid2.tables { grid-template-columns: 1fr; } }
+  .flow.three { grid-template-columns: 1.1fr 1fr 1fr 1.15fr; }
+  .stage .note { font-size: .8rem; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+  .vstar-ex { font-size: .92rem; line-height: 1.65; }
+  .vstar-ex .ok { color: var(--good); font-weight: 700; }
+  .vstar-ex .no { color: var(--warn); font-weight: 700; }
+  .vstar-ex mark { background: var(--accent-soft); color: var(--accent-ink); padding: 0 .2em; border-radius: 3px; font-weight: 700; }
+  @media (max-width: 960px) { .flow.three { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 760px) { .chart-grid.four { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .flow.three { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM（图像 / 视频 / 多语种文本嵌入模型）</div>
+    <h1>Clipstral<span class="sub">Image, Video, and Multilingual Text Embedder · 权重名 <code>mistral-multimodal-embed-1B</code></span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Mistral AI</b></span>
+      <span>发布 <b>2026-11-30</b>（arXiv v1）</span>
+      <span>论文 <b>arXiv:2611.40240</b></span>
+      <span>类别 <b>视觉-语言双塔嵌入（非生成式）</b></span>
+    </div>
+    <p class="lede">一个 <b>1.24B</b> 的图像-视频-文本双塔：原生分辨率 ViT + 只加 4 层的时空编码器做视频 + 不设上下文上限的多语种因果文本塔。在作者统一的 <b>37 个基准 × 4 种分辨率</b>零样本协议下，它是 ≤4B 开放权重模型里最强的图像 / 视频检索器、分类第二；同时发布细节识别基准 <b>V∗-classification</b>——全图上所有模型都离随机不到 10 分。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>开放权重 + 推理代码 + 基准</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>许可证：<span class="nd">原文未披露</span>（只写 “open license”）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>1.24B 参数（ViT 409M + ST 50M + 文本 783M）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="2"/><rect x="14" y="5" width="7" height="14" rx="2"/></svg>双塔 · 1024-d 共享嵌入</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg>VLM / 检索 · 分类 · 去重</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2611.40240" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://mistral.ai/news/mistral-multimodal-embed" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>官方博客</a>
+      <a href="https://huggingface.co/mistralai/mistral-multimodal-embed-1B" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>权重 + 推理代码</a>
+      <a href="https://github.com/mistralai/mistral-multimodal-embed" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg>示例与 demo</a>
+      <a href="https://huggingface.co/datasets/mistralai/vstar-classification" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>V∗-classification 数据</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑数据的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#index">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均出自原文；<span class="src">表 N</span>/<span class="src">§N</span> 为出处，<span class="src calc">推算</span> 为本页计算。</div>
+  </nav>
+
+<main>
+
+<!-- ============ 01 速览 ============ -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><span class="stat-k">总参数</span><span class="stat-num">1.24B</span><span class="stat-sub">ViT 409M + ST 编码器 50M + 文本塔 783M</span><span class="src">表 1 · §3.1</span></div>
+    <div class="card stat"><span class="stat-k">嵌入维度</span><span class="stat-num">1024-d</span><span class="stat-sub">图像 / 视频 / 文本共享，全部 L2 归一化</span><span class="src">图 4 · 表 1</span></div>
+    <div class="card stat"><span class="stat-k">图文预训练池</span><span class="stat-num">~7.6B 对</span><span class="stat-sub">去重后的多来源图文对；来源构成 <span class="nd">原文未披露</span></span><span class="src">§3.2.1</span></div>
+    <div class="card stat"><span class="stat-k">Stage 1 算力</span><span class="stat-num sm">~5.2T token · 370k 步</span><span class="stat-sub">512×H100，6.1 天 ≈ 75k H100·h</span><span class="src">§3.2.1</span></div>
+    <div class="card stat"><span class="stat-k">视频数据</span><span class="stat-num sm">48M 开源 + 8.8M 策展</span><span class="stat-sub">片段 ≤1 分钟，每段均匀采 16 帧</span><span class="src">§3.2.2</span></div>
+    <div class="card stat"><span class="stat-k">Stage 2 算力</span><span class="stat-num">≈4.4k</span><span class="stat-sub">H200·h，三阶段共 23,441 步 <span class="src calc">推算</span></span><span class="src">§3.2.2</span></div>
+    <div class="card stat"><span class="stat-k">评测协议</span><span class="stat-num sm">37 基准 × 4 分辨率</span><span class="stat-sub">18 图像分类 · 6 图像检索 · 8 视频分类 · 5 视频检索；224/336/672/1036 px</span><span class="src">§1 · §4.1</span></div>
+    <div class="card stat"><span class="stat-k">对比对象</span><span class="stat-num sm">13 个 ≤4B 开放模型</span><span class="stat-sub">另加 Qwen3-VL-Emb-8B 作参考；闭源 API 不比</span><span class="src">§4.1</span></div>
+    <div class="card stat"><span class="stat-k">文本塔</span><span class="stat-num sm">无固定上下文</span><span class="stat-sub">131k 多语种词表；评测中 0% 截断</span><span class="src">§3.1 · 表 15</span></div>
+    <div class="card stat"><span class="stat-k">新基准</span><span class="stat-num sm">V∗-classification</span><span class="stat-sub">191 张图，平均 2246×1583 px；随机 36.0%</span><span class="src">§4.2 · 表 8</span></div>
+  </div>
+</section>
+
+<!-- ============ 02 TL;DR ============ -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五条要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>检索两项第一</h3><p>图像检索平均 R@1 <b>80.2</b><span class="src">表 2</span>，视频检索 <b>64.0</b>（对 Qwen3-VL-Emb-2B 61.9）<span class="src">表 4</span>，都是 ≤4B 中最高；只有 6.6× 大的 Qwen3-VL-Emb-8B 更高（82.7 / 66.2）。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>分类第二，输给更大的模型</h3><p>图像分类 <b>79.2</b>，落后 PE-Core-G（2.42B）的 81.6<span class="src">表 3</span>；视频分类 <b>57.0</b>，落后 Qwen3-VL-Emb-2B（2.13B，tuned 指令）的 57.8<span class="src">表 5</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>长文本与多语种是主要优势来源</h3><p>XM3600 非英语 35 种语言平均 R@1 <b>59.7</b>，PE-Core-G 只有 13.7<span class="src">表 7</span>；长 caption 四基准平均 <b>71.2</b>（次名 69.8）<span class="src">表 6</span>。基线 32–77 token 的上下文在 DOCCI 上截断 95–100% 的文本<span class="src">表 15</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>分辨率变了，精度基本不掉</h3><p>224→1036 px，图像检索 78.2→79.6、图像分类 77.6→77.9；同协议下 PE-Core-L 图像分类 77.2→56.6<span class="src">表 17–18</span>。作者归因于训练时 0.9/0.1 混采 224 与 1036 px<span class="src">§3.2.1</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>小细节识别：全员接近随机</h3><p>V∗-classification 全图：所有模型 36.0–45.5%（随机 36.0），Clipstral 40.3；给 oracle crop 后 Clipstral <b>67.5</b>，人类 98.6 / 99.6<span class="src">表 8</span>。“原生高分辨率”不等于“看得见小细节”。</p></div>
+  </div>
+</section>
+
+<!-- ============ 03 架构 ============ -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：经典双塔，视频只多 4 层</h2>
+    <p class="sec-intro">CLIP 式对比学习双塔。没有融合层、没有交叉注意力；三种输入各自编码后投到同一个 1024-d 空间。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig1.jpg" alt="Clipstral 总览：多语种文本与图像/视频分别经文本塔、视觉塔进入共享嵌入空间，右侧为检索、零样本分类、去重三种用例" loading="lazy"></div>
+    <figcaption><b>Clipstral 总览。</b>文本塔吃任意长度、多语种文本，视觉塔吃任意分辨率与宽高比的图像和视频，映射到同一嵌入空间；右侧是三种用例：文生图/视频检索、对类名 prompt 的零样本分类、图库去重。图中相似度为示意值。<span class="from">来源：论文图 1</span></figcaption>
+  </figure>
+
+  <div class="card diagram wide">
+    <div class="dg-scroll">
+    <svg viewBox="0 0 1000 330" role="img" aria-label="Clipstral 三条编码路径示意">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrow" d="M0 0 10 5 0 10z"/></marker></defs>
+      <text class="dg-lane" x="20" y="24">IMAGE PATH</text>
+      <text class="dg-lane" x="20" y="124">VIDEO PATH</text>
+      <text class="dg-lane" x="20" y="234">TEXT PATH</text>
+      <!-- image row -->
+      <rect class="dg-box" x="20" y="35" width="130" height="50" rx="9"/><text class="dg-t" x="85" y="57" text-anchor="middle">图像 H×W</text><text class="dg-s" x="85" y="74" text-anchor="middle">原生分辨率 / 宽高比</text>
+      <rect class="dg-box dg-vit" x="180" y="35" width="170" height="50" rx="9"/><text class="dg-t" x="265" y="57" text-anchor="middle">ViT-L/14 · 409M</text><text class="dg-s" x="265" y="74" text-anchor="middle">2D RoPE · 2×2 patch merge</text>
+      <rect class="dg-box" x="560" y="35" width="130" height="50" rx="9"/><text class="dg-t" x="625" y="57" text-anchor="middle">Max pooling</text><text class="dg-s" x="625" y="74" text-anchor="middle">N = HW/28² 个 token</text>
+      <path class="dg-conn" d="M150 60H178" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M350 60H558" marker-end="url(#ah)"/>
+      <!-- video row -->
+      <rect class="dg-box" x="20" y="135" width="130" height="50" rx="9"/><text class="dg-t" x="85" y="157" text-anchor="middle">视频 T=16 帧</text><text class="dg-s" x="85" y="174" text-anchor="middle">均匀采样</text>
+      <rect class="dg-box dg-vit" x="180" y="135" width="170" height="50" rx="9"/><text class="dg-t" x="265" y="157" text-anchor="middle">同一 ViT × T 帧</text><text class="dg-s" x="265" y="174" text-anchor="middle">逐帧独立编码 → N·T token</text>
+      <rect class="dg-box dg-new" x="380" y="135" width="150" height="50" rx="9"/><text class="dg-t" x="455" y="157" text-anchor="middle">ST 编码器 · 50M</text><text class="dg-s" x="455" y="174" text-anchor="middle">4 层 · 全注意力 · 3D RoPE</text>
+      <rect class="dg-box" x="560" y="135" width="130" height="50" rx="9"/><text class="dg-t" x="625" y="157" text-anchor="middle">Max pooling</text><text class="dg-s" x="625" y="174" text-anchor="middle">所有输出 token</text>
+      <path class="dg-conn" d="M150 160H178" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M350 160H378" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M530 160H558" marker-end="url(#ah)"/>
+      <!-- shared head -->
+      <rect class="dg-box dg-vit" x="720" y="35" width="120" height="150" rx="9"/><text class="dg-t" x="780" y="102" text-anchor="middle">线性头</text><text class="dg-s" x="780" y="120" text-anchor="middle">图像 / 视频共用</text>
+      <path class="dg-conn" d="M690 60H718" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M690 160H718" marker-end="url(#ah)"/>
+      <!-- text row -->
+      <rect class="dg-box" x="20" y="245" width="130" height="50" rx="9"/><text class="dg-t" x="85" y="267" text-anchor="middle">文本</text><text class="dg-s" x="85" y="284" text-anchor="middle">任意长度 · 多语种</text>
+      <rect class="dg-box dg-llm" x="180" y="245" width="350" height="50" rx="9"/><text class="dg-t" x="355" y="267" text-anchor="middle">文本塔 · 783M 因果 Transformer</text><text class="dg-s" x="355" y="284" text-anchor="middle">14 层 · 宽 1792 · 1D RoPE · 131k 多语种词表 · 无固定上下文</text>
+      <rect class="dg-box dg-llm" x="560" y="245" width="130" height="50" rx="9"/><text class="dg-t" x="625" y="267" text-anchor="middle">EOS token</text><text class="dg-s" x="625" y="284" text-anchor="middle">末层隐状态</text>
+      <rect class="dg-box dg-llm" x="720" y="245" width="120" height="50" rx="9"/><text class="dg-t" x="780" y="267" text-anchor="middle">线性头</text><text class="dg-s" x="780" y="284" text-anchor="middle">1792 → 1024</text>
+      <path class="dg-conn" d="M150 270H178" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M530 270H558" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M690 270H718" marker-end="url(#ah)"/>
+      <!-- space -->
+      <rect class="dg-space" x="870" y="35" width="115" height="260" rx="12"/>
+      <text class="dg-t" x="927" y="150" text-anchor="middle">共享 1024-d</text><text class="dg-s" x="927" y="168" text-anchor="middle">L2 归一化</text><text class="dg-s" x="927" y="186" text-anchor="middle">对称 InfoNCE</text><text class="dg-s" x="927" y="204" text-anchor="middle">可学习 γ</text>
+      <path class="dg-conn" d="M840 110H868" marker-end="url(#ah)"/>
+      <path class="dg-conn" d="M840 270H868" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <div class="cap">示意，按 §3.1、表 1 与图 4 题注重画（论文图 4 的裁图不完整，未引用）。紫框 = 视频阶段新增、随机初始化的 ST 编码器。视觉塔与文本塔都从 Mistral 内部、<b>未经对比训练</b>的 checkpoint 初始化<span class="src">§3.1</span>，其预训练细节原文未给。</div>
+  </div>
+
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>组件</th><th>参数</th><th>宽度</th><th>层数</th><th>头数</th><th>FFN</th><th>位置编码</th></tr></thead>
+      <tbody>
+        <tr><td>ViT-L/14（图像与视频帧共用）</td><td>409M</td><td>1024</td><td>24</td><td>8</td><td>4096</td><td>2D RoPE</td></tr>
+        <tr class="hl"><td>ST 编码器（仅视频）</td><td>50M</td><td>1024</td><td>4</td><td>8</td><td>4096</td><td>3D RoPE</td></tr>
+        <tr><td>文本塔（因果 Transformer）</td><td>783M</td><td>1792</td><td>14</td><td>14</td><td>4864</td><td>1D RoPE</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">来源：论文表 1。图像嵌入 = 合并后 token 的逐元素最大值 + 线性头；H、W 须为 28 的倍数<span class="src">§3.1</span>。</p>
+
+  <h3 class="prose">相对同类视频架构，改了什么</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>X-CLIP <span class="tag">对比</span></h4><p>每帧只送 1 个 CLS token 进 3 层时序 Transformer。Clipstral 把<b>每帧所有合并后的 patch token</b>都送进去，保留空间信息<span class="src">§3.1</span>。</p></div>
+    <div class="card mod"><h4>InternVideo2 <span class="tag">对比</span></h4><p>整个视频 ViT 全程做时空联合注意力。Clipstral 只在逐帧 ViT <b>之后</b>加 4 层，降低每段视频的计算量<span class="src">§3.1</span>。</p></div>
+    <div class="card mod"><h4>VideoPrism / Frozen in Time <span class="tag">对比</span></h4><p>分解式时空注意力；VideoPrism 的时序注意力只连接各帧<b>同一位置</b>的 patch。Clipstral 让任一帧任一位置与另一帧任一位置直接交互<span class="src">§3.1</span>。</p></div>
+    <div class="card mod"><h4>在 ViT 内部加时间注意力 <span class="tag nd-tag">没成功</span></h4><p>把预训练 ViT 自身的注意力改成跨帧联合，只要学习率大到能改变视频精度，就会伤图像精度；单独的 ST 模块既避开这个问题也更省算力<span class="src">App. C.3</span>。</p></div>
+  </div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig3.jpg" alt="需求 (i)–(v) 对比矩阵：Clipstral 五项全勾，其余模型族各缺若干项" loading="lazy"></div>
+    <figcaption><b>作者自己的定位矩阵。</b>五列依次为：(i) 低到高分辨率图像，(ii) 低到高分辨率视频，(iii) 任意长度文本，(iv) 原生多语种，(v) 小（≲1.5B）且可扩展。“(L)”“(H)”指高分辨率下失效的那个规格（224 vs 1036 px 组均值）。注意这是作者按自己的协议打的勾。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+</section>
+
+<!-- ============ 04 数据 ============ -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：规模给了，构成基本没给</h2>
+    <p class="sec-intro">先说结论：论文披露了数据<b>规模</b>和视频片段的<b>处理方式</b>，但<b>训练 caption 的来源、长度、语种分布、是否合成，全部未披露</b>。长文本与多语种能力只能从 131k 多语种词表和评测结果间接看出，不能当成“论文用了长 caption / 多语种数据”的证据。</p></div>
+
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>数据项</th><th>已披露规模</th><th>处理 / 用途</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">Stage 1 · 图文</td></tr>
+        <tr><td>图文对池</td><td>~7.6B 对（去重后）</td><td style="text-align:left;white-space:normal">“来自不同来源”；训练混合从该池抽取</td><td><span class="src">§3.2.1</span></td></tr>
+        <tr><td>Stage 1 实际过样本次</td><td>≈5.6×10¹⁰ <span class="src calc">推算</span></td><td style="text-align:left;white-space:normal">~150k 对/步 × 370k 步；池子如何采样、各源权重<span class="nd">原文未披露</span></td><td><span class="src">§3.2.1</span></td></tr>
+        <tr><td>来源名单 / 配比</td><td><span class="nd">原文未披露</span></td><td style="text-align:left;white-space:normal">—</td><td>—</td></tr>
+        <tr><td>过滤规则</td><td><span class="nd">原文未披露</span></td><td style="text-align:left;white-space:normal">只提到“去重”，方法与阈值未给</td><td><span class="src">§3.2.1</span></td></tr>
+        <tr><td>caption 来源（原始 alt-text / 重写 / 合成）</td><td><span class="nd">原文未披露</span></td><td style="text-align:left;white-space:normal">全文“synthetic captions”只出现在 TIPSv2 基线的描述里</td><td><span class="src">App. A.3</span></td></tr>
+        <tr><td>caption 长度分布 / 语种分布</td><td><span class="nd">原文未披露</span></td><td style="text-align:left;white-space:normal">论文只给了<b>评测集</b>的 caption 长度（图 10）</td><td>—</td></tr>
+        <tr class="grp"><td colspan="4">Stage 2 · 视频文本</td></tr>
+        <tr><td>开源混合（open-source）</td><td>48M 段</td><td style="text-align:left;white-space:normal">公开来源、多领域；作者称“更嘈杂”；只用于 ST 编码器对齐</td><td><span class="src">§3.2.2 · App. C.1</span></td></tr>
+        <tr class="hl"><td>策展混合（curated）</td><td>8.8M 段</td><td style="text-align:left;white-space:normal">“高质量、自建”；长视频切成 ≤1 分钟片段；其余策展标准<span class="nd">原文未披露</span></td><td><span class="src">§3.2.2</span></td></tr>
+        <tr><td>两者比例</td><td>约 5×（48M vs 8.8M）</td><td style="text-align:left;white-space:normal">按片段数，不是按训练采样权重</td><td><span class="src">App. C.1</span></td></tr>
+        <tr><td>图文回放</td><td>10% 的 batch</td><td style="text-align:left;white-space:normal">仅在全量微调阶段，从 Stage 1 图文混合回放</td><td><span class="src">§3.2.2</span></td></tr>
+        <tr><td>视频 caption 来源</td><td><span class="nd">原文未披露</span></td><td style="text-align:left;white-space:normal">—</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">没有任何源级别的百分比，所以这里不画配比条形图。</p>
+
+  <h3 class="prose">输入侧的处理（这部分写得很具体）</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>Stage 1 空间增强 <span class="tag">§3.2.1 · 式 2</span></h4>
+      <ul>
+        <li>先随机裁剪，面积比例 ∈ [0.5, 1]，<b>保持原宽高比</b>。</li>
+        <li>采样目标边长 L：<b>224 px（概率 0.9）</b>或 <b>1036 px（概率 0.1）</b>。</li>
+        <li>长边超过 L 才等比缩小到 L；否则保留原尺寸。两边再向上取整到 28 的倍数。</li>
+        <li>效果：训练全程看到连续变化的尺寸与宽高比，而不是 PE / SigLIP2 那样分阶段提分辨率。</li>
+      </ul></div>
+    <div class="card mod"><h4>Stage 2 视频处理 <span class="tag">§3.2.2</span></h4>
+      <ul>
+        <li>每段均匀采 <b>T = 16</b> 帧；缩放方式同 Stage 1，但<b>不随机裁剪</b>，每段视频只用一个目标尺寸。</li>
+        <li>L<sub>low</sub> = 448 px，L<sub>high</sub> = 1036 px（Stage 2 两者的采样概率原文没单独写）。</li>
+        <li>T 的消融在固定总 token 下做：帧多 → batch 内对数少 → 检索掉；帧少 → 时间分辨率低 → 分类掉<span class="src">App. C.2</span>。</li>
+      </ul></div>
+  </div>
+
+  <h3 class="prose">数据相关的两组消融</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>策展 vs 开源：全量微调用哪个 <span class="tag ok-tag">图 9</span></h4>
+      <p>两条分支都从开源混合上的 ST 对齐出发。相同算力下，<b>切到 8.8M 策展混合</b>后图像与视频的检索、分类都上升；<b>继续用 48M 开源混合</b>则没有提升<span class="src">§4.11</span>。所以开源混合只留在对齐阶段。</p></div>
+    <div class="card mod"><h4>对齐阶段要不要开源数据 <span class="tag ok-tag">App. C.1 · 图 15</span></h4>
+      <p>缩小规模复现：1,000 步开源 + 500 步策展对齐，对比 1,500 步纯策展对齐，之后都做 1,000 步全量微调。带开源的方案视频检索高 <b>0.5</b>，其余三组差距 ≤<b>0.24</b><span class="src">App. C.1</span>。作者结论：有帮助，但不关键。单次运行。</p></div>
+  </div>
+
+  <details class="more wide">
+    <summary>帧采样消融的具体数字（图 16、图 17）<span class="hint">点开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>设置（同 FLOP，32 GPU）</th><th>视频检索 R@1</th><th>视频分类</th><th>图像检索</th><th>图像分类</th></tr></thead>
+          <tbody>
+            <tr><td>Image-only checkpoint</td><td>48.8</td><td>57.4</td><td>76.0</td><td>78.6</td></tr>
+            <tr><td>8 帧（6,000 步）</td><td class="best">53.0</td><td>56.7</td><td class="best">78.1</td><td>78.5</td></tr>
+            <tr class="hl"><td>16 帧（5,750 步，最终选择）</td><td>52.7</td><td>57.3</td><td>77.8</td><td>78.7</td></tr>
+            <tr><td>32 帧（4,740 步）</td><td>52.0</td><td class="best">57.7</td><td>77.5</td><td class="best">78.8</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">来源：图 16（不含 PVD）。内容感知选帧（global farthest、RGB / SigLIP2 子模优化，从 32 帧选 8 帧）与均匀采样差距在 0.2 以内<span class="src">图 17 · App. C.2</span>。选帧前先丢掉近乎纯色的帧（像素标准差 &lt; 5，0–255 刻度），如黑帧、淡入淡出<span class="src">App. C.2</span>。</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 05 训练 ============ -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING</div><h2>训练配方：一个目标，两个阶段</h2>
+    <p class="sec-intro">两个阶段都只用对称 InfoNCE（CLIP 损失，可学习逆温度 γ）<span class="src">§3.2 · 式 1</span>。<b>没有</b>指令微调、蒸馏或 RL 阶段，原文也没有其他辅助损失。</p></div>
+
+  <div class="flow three wide">
+    <div class="card stage"><span class="sid">STAGE 1</span><h4>图文对比预训练</h4>
+      <dl><dt>训练</dt><dd>视觉塔 + 文本塔</dd><dt>规模</dt><dd>~5.2T token · 370k 步</dd><dt>batch</dt><dd>~14.2M token（≈150k 对）</dd><dt>峰值 LR</dt><dd>6×10⁻⁴</dd><dt>硬件</dt><dd>512×H100 · 6.1 天</dd></dl>
+      <p class="note">≈75k H100·h <span class="src">§3.2.1</span></p></div>
+    <div class="card stage"><span class="sid">S2 · P1</span><h4>ST 对齐 · 开源混合</h4>
+      <dl><dt>训练</dt><dd>仅 ST 编码器*</dd><dt>数据</dt><dd>48M 段 ≈1 epoch</dd><dt>步数</dt><dd>8,868</dd><dt>峰值 LR</dt><dd>10⁻⁴</dd><dt>warm-up</dt><dd>2,000 步</dd></dl></div>
+    <div class="card stage"><span class="sid">S2 · P2</span><h4>ST 对齐 · 策展混合</h4>
+      <dl><dt>训练</dt><dd>仅 ST 编码器*</dd><dt>数据</dt><dd>8.8M 段 ≈1 epoch</dd><dt>步数</dt><dd>1,325</dd><dt>峰值 LR</dt><dd>10⁻⁴</dd><dt>warm-up</dt><dd>500 步</dd></dl></div>
+    <div class="card stage"><span class="sid">S2 · P3</span><h4>全量微调 · 策展混合</h4>
+      <dl><dt>训练</dt><dd>全部参数</dd><dt>数据</dt><dd>8.8M 段 ≈9 epoch</dd><dt>回放</dt><dd>10% batch 图文</dd><dt>步数</dt><dd>13,248</dd><dt>峰值 LR</dt><dd>8.4×10⁻⁷</dd></dl>
+      <p class="note">LR 由前期实验拟合的 scaling law 选出 <span class="src">§3.2.2</span></p></div>
+  </div>
+  <p class="tbl-note wide">* 对齐阶段“只训新模块和对比投影头”见表 9 题注与 App. C.1。Stage 2 三阶段共用：batch 24.6M token（帧+文本），256 rank 数据并行，≈7k 视频文本对/步；每阶段重启 LR 调度（线性 warm-up → cosine → 最后 5% 步线性降到峰值的 0.01）；合计 ≈4.4k H200·h<span class="src">§3.2.2</span>。</p>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>两阶段共用超参 <span class="tag">§3.2.1–3.2.2</span></h4>
+      <dl class="kv"><dt>优化器</dt><dd>AdamW，β₁ 0.9，β₂ 0.95，weight decay 0.1</dd><dt>梯度裁剪</dt><dd>norm 5.0</dd><dt>token dropout</dt><dd>0.2</dd><dt>Stage 1 调度</dt><dd>2k 步 warm-up → cosine，最后 5% 步线性衰减</dd><dt>并行</dt><dd>纯数据并行</dd></dl></div>
+    <div class="card mod"><h4>原文没给的 <span class="tag nd-tag">未披露</span></h4>
+      <ul><li>γ 的初值与上下限</li><li>两个塔的初始化 checkpoint 怎么训的、用了多少算力</li><li>Stage 1 任何数据或超参消融</li><li>Stage 2 的 L<sub>low</sub>/L<sub>high</sub> 采样概率</li></ul></div>
+  </div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig5.jpg" alt="论文表 1 架构参数，以及 Stage 1 训练算力与图像检索、分类精度曲线" loading="lazy"></div>
+    <figcaption><b>上：表 1 架构参数。下：Stage 1 各 checkpoint 的图像检索均值 R@1 与分类均值 Top-1 随训练算力（10²¹ FLOPs）的变化</b>，虚线为表 2 / 表 3 的基线。读图：检索在训练后段越过 Qwen3-VL-Emb-2B 的虚线，分类接近训练结束才追平 PE-Core-L 的虚线。<span class="from">来源：论文表 1 + 图 5</span></figcaption>
+  </figure>
+
+  <div class="card mod wide"><h4>视频训练反哺图像 <span class="tag ok-tag">§4.3</span></h4>
+    <p>相对 Stage 1 结束时的 image-only checkpoint，完成视频阶段后图像检索均值 R@1 <b>+1.5</b>，图像分类 <b>+0.1</b>（基本持平）。与 PE 论文的发现一致。注意 P3 本身带 10% 图文回放，这个增益无法和回放的作用拆开。</p></div>
+</section>
+
+<!-- ============ 06 评测 ============ -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测</h2>
+    <p class="sec-intro">对比对象：PE-Core-L/G、SigLIP2-So400m（NaFlex）/g、C-RADIOv4-So400m/H、TIPSv2-L/g、MetaCLIP 2-H/bigG、VideoPrism-LvT-L（仅视频）、EmbeddingGemma 2（只算文本+视觉 0.44B）、Qwen3-VL-Emb-2B；Qwen3-VL-Emb-8B 只作参考<span class="src">§4.1</span>。</p></div>
+
+  <h3 class="prose">协议要点</h3>
+  <div class="cats wide">
+    <div class="card cat"><b>RES</b>每个模型都测 224 / 336 / 672 / 1036 px</div>
+    <div class="card cat"><b>TF</b>三种变换取最好：squash / center_crop / keep_ratio</div>
+    <div class="card cat"><b>BEST</b>主表对每个数据集、每个方向取最佳分辨率</div>
+    <div class="card cat"><b>VID</b>每段测试视频均匀 16 帧；纯图像模型平均帧嵌入</div>
+    <div class="card cat"><b>R@1</b>原始 cosine 排序，不用需要全部查询的 DSL 重排</div>
+    <div class="card cat"><b>MSR</b>MSR-VTT 用 2,990 段原始测试集，弃用和训练集重叠的 1k-A</div>
+    <div class="card cat"><b>INST</b>VLM 嵌入模型用 tuned 任务指令（部分由作者仿写）</div>
+    <div class="card cat"><b>CLS</b>CLIP prompt ensemble；PA-100K 报 26 个属性的 mAP</div>
+  </div>
+
+  <h3 class="prose">四大组平均分（≤4B 最佳标 ★）</h3>
+  <div class="chart-grid four wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 232" role="img" aria-label="图像检索 · 平均 R@1">
+<text class="ch-t" x="0" y="14">图像检索 · 平均 R@1</text><text class="ch-src" x="360" y="14" text-anchor="end">表 2</text>
+<text class="ch-lbl" x="122" y="47" text-anchor="end">Clipstral</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="152.4" height="14" rx="3"/>
+<text class="ch-val" x="284.4" y="47" style="font-weight:700">80.2 ★</text>
+<text class="ch-lbl" x="122" y="69" text-anchor="end">PE-Core-G</text>
+<rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="58" width="134.9" height="14" rx="3"/>
+<text class="ch-val" x="266.9" y="69" style="font-weight:600">71.0</text>
+<text class="ch-lbl" x="122" y="91" text-anchor="end">MetaCLIP 2-bigG</text>
+<rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="80" width="143.4" height="14" rx="3"/>
+<text class="ch-val" x="275.4" y="91" style="font-weight:600">75.5</text>
+<text class="ch-lbl" x="122" y="113" text-anchor="end">SigLIP2-g</text>
+<rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="102" width="139.5" height="14" rx="3"/>
+<text class="ch-val" x="271.5" y="113" style="font-weight:600">73.4</text>
+<text class="ch-lbl" x="122" y="135" text-anchor="end">C-RADIOv4-H</text>
+<rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="124" width="143.6" height="14" rx="3"/>
+<text class="ch-val" x="275.6" y="135" style="font-weight:600">75.6</text>
+<text class="ch-lbl" x="122" y="157" text-anchor="end">EmbeddingGemma 2</text>
+<rect class="bar-bg" x="128" y="146" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="146" width="144.0" height="14" rx="3"/>
+<text class="ch-val" x="276.0" y="157" style="font-weight:600">75.8</text>
+<text class="ch-lbl" x="122" y="179" text-anchor="end">Qwen3-VL-Emb-2B</text>
+<rect class="bar-bg" x="128" y="168" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="168" width="147.2" height="14" rx="3"/>
+<text class="ch-val" x="279.2" y="179" style="font-weight:600">77.5</text>
+<text class="ch-lbl" x="122" y="201" text-anchor="end">Qwen3-VL-Emb-8B†</text>
+<rect class="bar-bg" x="128" y="190" width="190" height="14" rx="3"/>
+<rect class="bar-o2" x="128" y="190" width="157.1" height="14" rx="3"/>
+<text class="ch-val" x="289.1" y="201" style="font-weight:600">82.7</text>
+<line class="axis" x1="128" x2="318" y1="214" y2="214"/>
+<text class="ch-ax" x="128" y="226" text-anchor="middle">0</text>
+<text class="ch-ax" x="223" y="226" text-anchor="middle">50</text>
+<text class="ch-ax" x="318" y="226" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 232" role="img" aria-label="图像分类 · 平均 Top-1">
+<text class="ch-t" x="0" y="14">图像分类 · 平均 Top-1</text><text class="ch-src" x="360" y="14" text-anchor="end">表 3</text>
+<text class="ch-lbl" x="122" y="47" text-anchor="end">Clipstral</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="150.5" height="14" rx="3"/>
+<text class="ch-val" x="282.5" y="47" style="font-weight:600">79.2</text>
+<text class="ch-lbl" x="122" y="69" text-anchor="end">PE-Core-G</text>
+<rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="58" width="155.0" height="14" rx="3"/>
+<text class="ch-val" x="287.0" y="69" style="font-weight:700">81.6 ★</text>
+<text class="ch-lbl" x="122" y="91" text-anchor="end">MetaCLIP 2-bigG</text>
+<rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="80" width="150.3" height="14" rx="3"/>
+<text class="ch-val" x="282.3" y="91" style="font-weight:600">79.1</text>
+<text class="ch-lbl" x="122" y="113" text-anchor="end">SigLIP2-g</text>
+<rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="102" width="149.0" height="14" rx="3"/>
+<text class="ch-val" x="281.0" y="113" style="font-weight:600">78.4</text>
+<text class="ch-lbl" x="122" y="135" text-anchor="end">C-RADIOv4-H</text>
+<rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="124" width="146.9" height="14" rx="3"/>
+<text class="ch-val" x="278.9" y="135" style="font-weight:600">77.3</text>
+<text class="ch-lbl" x="122" y="157" text-anchor="end">EmbeddingGemma 2</text>
+<rect class="bar-bg" x="128" y="146" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="146" width="131.1" height="14" rx="3"/>
+<text class="ch-val" x="263.1" y="157" style="font-weight:600">69.0</text>
+<text class="ch-lbl" x="122" y="179" text-anchor="end">Qwen3-VL-Emb-2B</text>
+<rect class="bar-bg" x="128" y="168" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="168" width="132.0" height="14" rx="3"/>
+<text class="ch-val" x="264.0" y="179" style="font-weight:600">69.5</text>
+<text class="ch-lbl" x="122" y="201" text-anchor="end">Qwen3-VL-Emb-8B†</text>
+<rect class="bar-bg" x="128" y="190" width="190" height="14" rx="3"/>
+<rect class="bar-o2" x="128" y="190" width="138.5" height="14" rx="3"/>
+<text class="ch-val" x="270.5" y="201" style="font-weight:600">72.9</text>
+<line class="axis" x1="128" x2="318" y1="214" y2="214"/>
+<text class="ch-ax" x="128" y="226" text-anchor="middle">0</text>
+<text class="ch-ax" x="223" y="226" text-anchor="middle">50</text>
+<text class="ch-ax" x="318" y="226" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 232" role="img" aria-label="视频检索 · 平均 R@1">
+<text class="ch-t" x="0" y="14">视频检索 · 平均 R@1</text><text class="ch-src" x="360" y="14" text-anchor="end">表 4</text>
+<text class="ch-lbl" x="122" y="47" text-anchor="end">Clipstral</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="121.6" height="14" rx="3"/>
+<text class="ch-val" x="253.6" y="47" style="font-weight:700">64.0 ★</text>
+<text class="ch-lbl" x="122" y="69" text-anchor="end">PE-Core-G</text>
+<rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="58" width="115.7" height="14" rx="3"/>
+<text class="ch-val" x="247.7" y="69" style="font-weight:600">60.9</text>
+<text class="ch-lbl" x="122" y="91" text-anchor="end">MetaCLIP 2-bigG</text>
+<rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="80" width="88.5" height="14" rx="3"/>
+<text class="ch-val" x="220.5" y="91" style="font-weight:600">46.6</text>
+<text class="ch-lbl" x="122" y="113" text-anchor="end">SigLIP2-g</text>
+<rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="102" width="90.1" height="14" rx="3"/>
+<text class="ch-val" x="222.1" y="113" style="font-weight:600">47.4</text>
+<text class="ch-lbl" x="122" y="135" text-anchor="end">C-RADIOv4-H</text>
+<rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="124" width="90.2" height="14" rx="3"/>
+<text class="ch-val" x="222.2" y="135" style="font-weight:600">47.5</text>
+<text class="ch-lbl" x="122" y="157" text-anchor="end">EmbeddingGemma 2</text>
+<rect class="bar-bg" x="128" y="146" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="146" width="115.9" height="14" rx="3"/>
+<text class="ch-val" x="247.9" y="157" style="font-weight:600">61.0</text>
+<text class="ch-lbl" x="122" y="179" text-anchor="end">Qwen3-VL-Emb-2B</text>
+<rect class="bar-bg" x="128" y="168" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="168" width="117.6" height="14" rx="3"/>
+<text class="ch-val" x="249.6" y="179" style="font-weight:600">61.9</text>
+<text class="ch-lbl" x="122" y="201" text-anchor="end">Qwen3-VL-Emb-8B†</text>
+<rect class="bar-bg" x="128" y="190" width="190" height="14" rx="3"/>
+<rect class="bar-o2" x="128" y="190" width="125.8" height="14" rx="3"/>
+<text class="ch-val" x="257.8" y="201" style="font-weight:600">66.2</text>
+<line class="axis" x1="128" x2="318" y1="214" y2="214"/>
+<text class="ch-ax" x="128" y="226" text-anchor="middle">0</text>
+<text class="ch-ax" x="223" y="226" text-anchor="middle">50</text>
+<text class="ch-ax" x="318" y="226" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 232" role="img" aria-label="视频分类 · 平均 Top-1">
+<text class="ch-t" x="0" y="14">视频分类 · 平均 Top-1</text><text class="ch-src" x="360" y="14" text-anchor="end">表 5</text>
+<text class="ch-lbl" x="122" y="47" text-anchor="end">Clipstral</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="108.3" height="14" rx="3"/>
+<text class="ch-val" x="240.3" y="47" style="font-weight:600">57.0</text>
+<text class="ch-lbl" x="122" y="69" text-anchor="end">PE-Core-G</text>
+<rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="58" width="104.7" height="14" rx="3"/>
+<text class="ch-val" x="236.7" y="69" style="font-weight:600">55.1</text>
+<text class="ch-lbl" x="122" y="91" text-anchor="end">MetaCLIP 2-bigG</text>
+<rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="80" width="94.4" height="14" rx="3"/>
+<text class="ch-val" x="226.4" y="91" style="font-weight:600">49.7</text>
+<text class="ch-lbl" x="122" y="113" text-anchor="end">SigLIP2-g</text>
+<rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="102" width="95.0" height="14" rx="3"/>
+<text class="ch-val" x="227.0" y="113" style="font-weight:600">50.0</text>
+<text class="ch-lbl" x="122" y="135" text-anchor="end">C-RADIOv4-H</text>
+<rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="124" width="90.4" height="14" rx="3"/>
+<text class="ch-val" x="222.4" y="135" style="font-weight:600">47.6</text>
+<text class="ch-lbl" x="122" y="157" text-anchor="end">EmbeddingGemma 2</text>
+<rect class="bar-bg" x="128" y="146" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="146" width="94.8" height="14" rx="3"/>
+<text class="ch-val" x="226.8" y="157" style="font-weight:600">49.9</text>
+<text class="ch-lbl" x="122" y="179" text-anchor="end">Qwen3-VL-Emb-2B</text>
+<rect class="bar-bg" x="128" y="168" width="190" height="14" rx="3"/>
+<rect class="bar-o" x="128" y="168" width="109.8" height="14" rx="3"/>
+<text class="ch-val" x="241.8" y="179" style="font-weight:700">57.8 ★</text>
+<text class="ch-lbl" x="122" y="201" text-anchor="end">Qwen3-VL-Emb-8B†</text>
+<rect class="bar-bg" x="128" y="190" width="190" height="14" rx="3"/>
+<rect class="bar-o2" x="128" y="190" width="117.2" height="14" rx="3"/>
+<text class="ch-val" x="249.2" y="201" style="font-weight:600">61.7</text>
+<line class="axis" x1="128" x2="318" y1="214" y2="214"/>
+<text class="ch-ax" x="128" y="226" text-anchor="middle">0</text>
+<text class="ch-ax" x="223" y="226" text-anchor="middle">50</text>
+<text class="ch-ax" x="318" y="226" text-anchor="middle">100</text>
+</svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">Clipstral</span><span class="l3">≤4B 对比模型（精选）</span><span class="l4">Qwen3-VL-Emb-8B†：8.14B，仅作参考，不参与 ★</span></div>
+  <p class="tbl-note wide">横轴 0–100。每个分数是该组各基准“最佳分辨率 × 最佳变换”分数的平均；Qwen 与 EmbeddingGemma 2 用 tuned 指令<span class="src">§4.1</span>。</p>
+
+  <details class="more wide">
+    <summary>全部 15 个模型的四组均值（表 2–5 的 Avg. 列）<span class="hint">点开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap tall">
+        <table>
+          <thead><tr><th>模型</th><th>参数</th><th>图像检索</th><th>图像分类</th><th>视频检索</th><th>视频分类</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Clipstral</td><td>1.24B</td><td class="best">80.2</td><td>79.2</td><td class="best">64.0</td><td>57.0</td></tr>
+            <tr><td>PE-Core-L</td><td>0.67B</td><td>67.9</td><td>78.8</td><td>55.4</td><td>52.5</td></tr>
+            <tr><td>PE-Core-G</td><td>2.42B</td><td>71.0</td><td class="best">81.6</td><td>60.9</td><td>55.1</td></tr>
+            <tr><td>MetaCLIP 2-H</td><td>1.86B</td><td>74.0</td><td>76.2</td><td>46.0</td><td>48.1</td></tr>
+            <tr><td>MetaCLIP 2-bigG</td><td>3.63B</td><td>75.5</td><td>79.1</td><td>46.6</td><td>49.7</td></tr>
+            <tr><td>SigLIP2-So400m</td><td>1.14B</td><td>73.1</td><td>77.9</td><td>46.7</td><td>49.3</td></tr>
+            <tr><td>SigLIP2-g</td><td>1.87B</td><td>73.4</td><td>78.4</td><td>47.4</td><td>50.0</td></tr>
+            <tr><td>TIPSv2-L</td><td>0.49B</td><td>60.1</td><td>67.4</td><td>43.6</td><td>39.2</td></tr>
+            <tr><td>TIPSv2-g</td><td>1.53B</td><td>62.3</td><td>69.7</td><td>47.4</td><td>41.2</td></tr>
+            <tr><td>VideoPrism-LvT-L</td><td>0.58B</td><td>–</td><td>–</td><td>58.5</td><td>51.5</td></tr>
+            <tr><td>EmbeddingGemma 2</td><td>0.44B</td><td>75.8</td><td>69.0</td><td>61.0</td><td>49.9</td></tr>
+            <tr><td>C-RADIOv4-So400m</td><td>1.15B</td><td>75.1</td><td>76.1</td><td>46.4</td><td>46.8</td></tr>
+            <tr><td>C-RADIOv4-H</td><td>1.37B</td><td>75.6</td><td>77.3</td><td>47.5</td><td>47.6</td></tr>
+            <tr><td>Qwen3-VL-Emb-2B</td><td>2.13B</td><td>77.5</td><td>69.5</td><td>61.9</td><td class="best">57.8</td></tr>
+            <tr><td>Qwen3-VL-Emb-8B（参考）</td><td>8.14B</td><td>82.7</td><td>72.9</td><td>66.2</td><td>61.7</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">● = ≤4B 中最佳。VideoPrism 只测视频（“–”）。论文原表用粗体 / 下划线标第一 / 第二。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">检索优势具体来自哪里</h3>
+  <div class="prose">
+    <ul>
+      <li><b>图像检索</b>的领先主要来自 DOCCI（长 caption）、XM3600（多语种）和 VisualNews（新闻图，caption 多为人名地名事件）<span class="src">§4.3</span>。去掉 VisualNews 后均值 78.8 vs EmbeddingGemma 2 78.7、Qwen3-VL-Emb-2B 78.1；去掉 XM3600 后 84.3 vs PE-Core-G 82.2<span class="src">§4.3</span>。</li>
+      <li><b>视频检索</b>领先最大的是 ActivityNet（段落式查询，视频中位 117 s）：59.6 vs 53.5，领先 6.1<span class="src">§4.4 · 表 6</span>。PVD 上与最佳持平（81.4 vs EmbeddingGemma 2 81.5）。</li>
+      <li><b>视频分类</b>在时序结构强的基准上突出：SSv2 <b>24.9</b>，其余 ≤4B 模型最高 20.6<span class="src">表 5</span>。Kinetics 基本靠单帧外观就能做：纯图像 MetaCLIP 2-bigG 在 K400 拿 71.8，高于视频模型 VideoPrism（71.4）和 Qwen3-VL-Emb-2B（70.8）<span class="src">§4.4</span>。</li>
+    </ul>
+  </div>
+
+  <div class="grid2 tables wide">
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>长 caption（R@1，双向均值）</th><th>Ctx.</th><th>DOCCI</th><th>ActNet</th><th>PVD</th><th>DiDeMo</th><th>Avg.</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Clipstral</td><td>–</td><td>92.7</td><td class="best">59.6</td><td>81.4</td><td>51.0</td><td class="best">71.2</td></tr>
+            <tr><td>PE-Core-G</td><td>72</td><td>83.1</td><td>51.3</td><td>77.5</td><td>46.2</td><td>64.5</td></tr>
+            <tr><td>SigLIP2-g</td><td>64</td><td>72.5</td><td>33.0</td><td>57.9</td><td>36.3</td><td>49.9</td></tr>
+            <tr><td>EmbeddingGemma 2</td><td>8,192</td><td class="best">94.7</td><td>52.6</td><td class="best">81.5</td><td>49.9</td><td>69.7</td></tr>
+            <tr><td>Qwen3-VL-Emb-2B</td><td>–</td><td>91.4</td><td>53.5</td><td>80.1</td><td class="best">54.2</td><td>69.8</td></tr>
+            <tr><td>Qwen3-VL-Emb-8B（参考）</td><td>–</td><td>94.8</td><td>60.0</td><td>83.8</td><td>59.4</td><td>74.5</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">来源：表 6（节选）。Ctx. 为最大文本 token；“–” = 无上限。四项中 Clipstral 只在 ActivityNet 单项第一，均值第一主要靠它。</p>
+    </div>
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>XM3600（R@1，双向均值）</th><th>En</th><th>其余 35 种</th><th>36 种均值</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Clipstral</td><td>57.8</td><td class="best">59.7</td><td class="best">59.7</td></tr>
+            <tr><td>PE-Core-G</td><td>56.3</td><td>13.7</td><td>14.8</td></tr>
+            <tr><td>TIPSv2-L</td><td class="best">60.1</td><td>3.7</td><td>5.2</td></tr>
+            <tr><td>MetaCLIP 2-bigG</td><td>51.1</td><td>56.7</td><td>56.6</td></tr>
+            <tr><td>EmbeddingGemma 2</td><td>58.5</td><td>53.6</td><td>53.7</td></tr>
+            <tr><td>Qwen3-VL-Emb-2B</td><td>59.1</td><td>54.9</td><td>55.0</td></tr>
+            <tr><td>Qwen3-VL-Emb-8B（参考）</td><td>61.7</td><td>66.3</td><td>66.2</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">来源：表 7（节选）。英语单项 Clipstral 并不第一；优势在非英语。</p>
+    </div>
+  </div>
+
+  <details class="more wide">
+    <summary>文本截断比例：基线在长 caption 上丢了多少文本（表 15）<span class="hint">点开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模型</th><th>上下文</th><th>DOCCI</th><th>XM3600</th><th>ActivityNet</th><th>PVD</th><th>DiDeMo</th><th>V∗-cls</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>Clipstral</td><td>–</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+            <tr><td>PE-Core-L</td><td>32</td><td>100</td><td>43.8</td><td>87.2</td><td>91.4</td><td>55.8</td><td>100</td></tr>
+            <tr><td>PE-Core-G</td><td>72</td><td>97.0</td><td>15.8</td><td>18.8</td><td>25.7</td><td>0.4</td><td>11.4</td></tr>
+            <tr><td>MetaCLIP 2-H / bigG</td><td>77</td><td>95.5</td><td>&lt;0.1</td><td>16.5</td><td>21.7</td><td>0.2</td><td>6.7</td></tr>
+            <tr><td>SigLIP2-So400m / g</td><td>64</td><td>98.7</td><td>0.4</td><td>24.8</td><td>35.1</td><td>0.9</td><td>33.2</td></tr>
+            <tr><td>TIPSv2-L / g</td><td>64</td><td>99.4</td><td>2.7</td><td>30.5</td><td>42.2</td><td>1.6</td><td>70.5</td></tr>
+            <tr><td>C-RADIOv4-So400m / H</td><td>64</td><td>96.8</td><td>0.3</td><td>19.5</td><td>24.5</td><td>0.7</td><td>7.4</td></tr>
+            <tr><td>EmbeddingGemma 2</td><td>8192</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">单位 %：超过模型上下文的评测文本占比，用各模型自己的 tokenizer 与前缀计数。其余基准（含类名 prompt）上没有模型截断超过 1.6%。评测集 caption 长度中位数：DOCCI 598、V∗-cls 303、PVD 258、ActivityNet 218、DiDeMo 152 字符，其余 29–59<span class="src">图 10 · App. A.5</span>。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">分辨率鲁棒性：Clipstral vs PE-Core-L</h3>
+  <div class="chart-grid four wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 440 200" role="img" aria-label="图像检索 R@1">
+<text class="ch-t" x="0" y="14">图像检索 R@1</text><text class="ch-src" x="440" y="14" text-anchor="end">表 18</text>
+<line class="grid-l" x1="34" x2="380" y1="170.0" y2="170.0"/><text class="ch-ax" x="30" y="173.0" text-anchor="end">30</text>
+<line class="grid-l" x1="34" x2="380" y1="119.1" y2="119.1"/><text class="ch-ax" x="30" y="122.1" text-anchor="end">50</text>
+<line class="grid-l" x1="34" x2="380" y1="68.2" y2="68.2"/><text class="ch-ax" x="30" y="71.2" text-anchor="end">70</text>
+<line class="grid-l" x1="34" x2="380" y1="30.0" y2="30.0"/><text class="ch-ax" x="30" y="33.0" text-anchor="end">85</text>
+<text class="ch-ax" x="34.0" y="184" text-anchor="middle">224</text>
+<text class="ch-ax" x="149.3" y="184" text-anchor="middle">336</text>
+<text class="ch-ax" x="264.7" y="184" text-anchor="middle">672</text>
+<text class="ch-ax" x="380.0" y="184" text-anchor="middle">1036</text>
+<polyline class="ln-o" points="34.0,77.9 149.3,73.8 264.7,77.9 380.0,106.4"/>
+<circle class="ln-o-d" cx="34.0" cy="77.9" r="3"/>
+<circle class="ln-o-d" cx="149.3" cy="73.8" r="3"/>
+<circle class="ln-o-d" cx="264.7" cy="77.9" r="3"/>
+<circle class="ln-o-d" cx="380.0" cy="106.4" r="3"/>
+<text class="ch-val" x="386.0" y="110.4">55.0</text>
+<polyline class="ln-q" points="34.0,47.3 149.3,44.3 264.7,42.7 380.0,43.7"/>
+<circle class="ln-q-d" cx="34.0" cy="47.3" r="3"/>
+<circle class="ln-q-d" cx="149.3" cy="44.3" r="3"/>
+<circle class="ln-q-d" cx="264.7" cy="42.7" r="3"/>
+<circle class="ln-q-d" cx="380.0" cy="43.7" r="3"/>
+<text class="ch-val" x="386.0" y="47.7">79.6</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 440 200" role="img" aria-label="图像分类 Top-1">
+<text class="ch-t" x="0" y="14">图像分类 Top-1</text><text class="ch-src" x="440" y="14" text-anchor="end">表 17</text>
+<line class="grid-l" x1="34" x2="380" y1="170.0" y2="170.0"/><text class="ch-ax" x="30" y="173.0" text-anchor="end">30</text>
+<line class="grid-l" x1="34" x2="380" y1="119.1" y2="119.1"/><text class="ch-ax" x="30" y="122.1" text-anchor="end">50</text>
+<line class="grid-l" x1="34" x2="380" y1="68.2" y2="68.2"/><text class="ch-ax" x="30" y="71.2" text-anchor="end">70</text>
+<line class="grid-l" x1="34" x2="380" y1="30.0" y2="30.0"/><text class="ch-ax" x="30" y="33.0" text-anchor="end">85</text>
+<text class="ch-ax" x="34.0" y="184" text-anchor="middle">224</text>
+<text class="ch-ax" x="149.3" y="184" text-anchor="middle">336</text>
+<text class="ch-ax" x="264.7" y="184" text-anchor="middle">672</text>
+<text class="ch-ax" x="380.0" y="184" text-anchor="middle">1036</text>
+<polyline class="ln-o" points="34.0,49.9 149.3,45.8 264.7,52.9 380.0,102.3"/>
+<circle class="ln-o-d" cx="34.0" cy="49.9" r="3"/>
+<circle class="ln-o-d" cx="149.3" cy="45.8" r="3"/>
+<circle class="ln-o-d" cx="264.7" cy="52.9" r="3"/>
+<circle class="ln-o-d" cx="380.0" cy="102.3" r="3"/>
+<text class="ch-val" x="386.0" y="106.3">56.6</text>
+<polyline class="ln-q" points="34.0,48.8 149.3,46.5 264.7,46.3 380.0,48.1"/>
+<circle class="ln-q-d" cx="34.0" cy="48.8" r="3"/>
+<circle class="ln-q-d" cx="149.3" cy="46.5" r="3"/>
+<circle class="ln-q-d" cx="264.7" cy="46.3" r="3"/>
+<circle class="ln-q-d" cx="380.0" cy="48.1" r="3"/>
+<text class="ch-val" x="386.0" y="52.1">77.9</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 440 200" role="img" aria-label="视频检索 R@1">
+<text class="ch-t" x="0" y="14">视频检索 R@1</text><text class="ch-src" x="440" y="14" text-anchor="end">表 20</text>
+<line class="grid-l" x1="34" x2="380" y1="170.0" y2="170.0"/><text class="ch-ax" x="30" y="173.0" text-anchor="end">30</text>
+<line class="grid-l" x1="34" x2="380" y1="119.1" y2="119.1"/><text class="ch-ax" x="30" y="122.1" text-anchor="end">50</text>
+<line class="grid-l" x1="34" x2="380" y1="68.2" y2="68.2"/><text class="ch-ax" x="30" y="71.2" text-anchor="end">70</text>
+<line class="grid-l" x1="34" x2="380" y1="30.0" y2="30.0"/><text class="ch-ax" x="30" y="33.0" text-anchor="end">85</text>
+<text class="ch-ax" x="34.0" y="184" text-anchor="middle">224</text>
+<text class="ch-ax" x="149.3" y="184" text-anchor="middle">336</text>
+<text class="ch-ax" x="264.7" y="184" text-anchor="middle">672</text>
+<text class="ch-ax" x="380.0" y="184" text-anchor="middle">1036</text>
+<polyline class="ln-o" points="34.0,106.9 149.3,105.9 264.7,111.2 380.0,149.1"/>
+<circle class="ln-o-d" cx="34.0" cy="106.9" r="3"/>
+<circle class="ln-o-d" cx="149.3" cy="105.9" r="3"/>
+<circle class="ln-o-d" cx="264.7" cy="111.2" r="3"/>
+<circle class="ln-o-d" cx="380.0" cy="149.1" r="3"/>
+<text class="ch-val" x="386.0" y="153.1">38.2</text>
+<polyline class="ln-q" points="34.0,85.2 149.3,84.0 264.7,84.0 380.0,86.3"/>
+<circle class="ln-q-d" cx="34.0" cy="85.2" r="3"/>
+<circle class="ln-q-d" cx="149.3" cy="84.0" r="3"/>
+<circle class="ln-q-d" cx="264.7" cy="84.0" r="3"/>
+<circle class="ln-q-d" cx="380.0" cy="86.3" r="3"/>
+<text class="ch-val" x="386.0" y="90.3">62.9</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 440 200" role="img" aria-label="视频分类 Top-1">
+<text class="ch-t" x="0" y="14">视频分类 Top-1</text><text class="ch-src" x="440" y="14" text-anchor="end">表 19</text>
+<line class="grid-l" x1="34" x2="380" y1="170.0" y2="170.0"/><text class="ch-ax" x="30" y="173.0" text-anchor="end">30</text>
+<line class="grid-l" x1="34" x2="380" y1="119.1" y2="119.1"/><text class="ch-ax" x="30" y="122.1" text-anchor="end">50</text>
+<line class="grid-l" x1="34" x2="380" y1="68.2" y2="68.2"/><text class="ch-ax" x="30" y="71.2" text-anchor="end">70</text>
+<line class="grid-l" x1="34" x2="380" y1="30.0" y2="30.0"/><text class="ch-ax" x="30" y="33.0" text-anchor="end">85</text>
+<text class="ch-ax" x="34.0" y="184" text-anchor="middle">224</text>
+<text class="ch-ax" x="149.3" y="184" text-anchor="middle">336</text>
+<text class="ch-ax" x="264.7" y="184" text-anchor="middle">672</text>
+<text class="ch-ax" x="380.0" y="184" text-anchor="middle">1036</text>
+<polyline class="ln-o" points="34.0,116.0 149.3,112.7 264.7,119.1 380.0,151.9"/>
+<circle class="ln-o-d" cx="34.0" cy="116.0" r="3"/>
+<circle class="ln-o-d" cx="149.3" cy="112.7" r="3"/>
+<circle class="ln-o-d" cx="264.7" cy="119.1" r="3"/>
+<circle class="ln-o-d" cx="380.0" cy="151.9" r="3"/>
+<text class="ch-val" x="386.0" y="155.9">37.1</text>
+<polyline class="ln-q" points="34.0,104.3 149.3,101.5 264.7,102.5 380.0,107.1"/>
+<circle class="ln-q-d" cx="34.0" cy="104.3" r="3"/>
+<circle class="ln-q-d" cx="149.3" cy="101.5" r="3"/>
+<circle class="ln-q-d" cx="264.7" cy="102.5" r="3"/>
+<circle class="ln-q-d" cx="380.0" cy="107.1" r="3"/>
+<text class="ch-val" x="386.0" y="111.1">54.7</text>
+</svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="lq">Clipstral</span><span class="lo">PE-Core-L</span><span>横轴：输入分辨率（px）；<b>纵轴 30–85，不从 0 起</b>；每点为该分辨率下各基准“三变换取最佳”的均值</span></div>
+  <p class="prose">Clipstral 在每个分辨率都领跑图像与视频检索；分类在每个分辨率都第二，唯一例外是 336 px 图像分类排第四，与 MetaCLIP 2-bigG、PE-Core-L 相差 0.4 以内<span class="src">§4.7</span>。PE-Core-G 和 Qwen3-VL-Emb-2B 分别在所有分辨率领先图像分类和视频分类<span class="src">§4.7</span>。</p>
+
+  <h3 class="prose" id="vstar">V∗-classification：新基准</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>怎么构造 <span class="tag">§4.2 · App. A.6</span></h4>
+      <ul>
+        <li>复用 V∗ Bench 的 <b>191</b> 张图（平均 2246×1583 px），把每个（问题，答案）改写成零样本分类。</li>
+        <li>每图 1 条正例 caption（整体场景 + 正确细节）与 <b>1–3 条困难负例</b>：场景描述完全相同，只改答案短语。</li>
+        <li>两种输入：原生全图（只对齐 patch 网格）与 <b>oracle crop</b>（目标框并集，各边外扩 50%，至少 336×336，原生像素密度；11 个空间关系题额外补进参照物）。</li>
+        <li>两个对照：<b>灰图</b>（336×336 中灰）测纯文本偏置，所有模型接近随机；<b>人类基线</b>：8 人，全图 4 人（可缩放）、crop 4 人。</li>
+        <li>不确定度：对 191 题做 10,000 次 bootstrap，报 95% 置信区间。</li>
+      </ul></div>
+    <div class="card mod vstar-ex"><h4>示例（论文图 6 文字部分）<span class="tag">示意</span></h4>
+      <p><span class="ok">✓</span> “A sunny view of the Seine in Paris … On the bridge behind it, the pillars are topped by <mark>golden</mark> statues.”</p>
+      <p><span class="no">✗</span> “… the pillars are topped by <mark>white</mark> statues.”</p>
+      <p style="color:var(--muted);font-size:.86rem">原图 3051×2034 px。两条 caption 只差一个词，粗看场景语义无法区分。图 6 未提供裁图，此处只摘文字。</p></div>
+  </div>
+  <div class="card diagram wide">
+<svg class="chart" viewBox="0 0 720 326" role="img" aria-label="V*-classification 全图 vs oracle crop">
+<text class="ch-t" x="0" y="14">V∗-classification Top-1（%）· 全图 vs oracle crop · 横轴从 0 起</text><text class="ch-src" x="720" y="14" text-anchor="end">表 8</text>
+<text class="ch-lbl" x="132" y="46" text-anchor="end" style="font-weight:500">Human†</text>
+<rect class="bar-o2" x="140" y="32" width="453.6" height="10" rx="2"/>
+<text class="ch-val" x="597.6" y="41">98.6</text>
+<rect class="bar-o" x="140" y="44" width="458.2" height="10" rx="2"/>
+<text class="ch-val" x="602.2" y="53">99.6</text>
+<text class="ch-lbl" x="132" y="76" text-anchor="end" style="font-weight:700">Clipstral</text>
+<rect class="bar-qi" x="140" y="62" width="185.4" height="10" rx="2"/>
+<text class="ch-val" x="329.4" y="71">40.3</text>
+<rect class="bar-q" x="140" y="74" width="310.5" height="10" rx="2"/>
+<text class="ch-val" x="454.5" y="83">67.5</text>
+<text class="ch-lbl" x="132" y="106" text-anchor="end" style="font-weight:500">PE-Core-G</text>
+<rect class="bar-o2" x="140" y="92" width="174.8" height="10" rx="2"/>
+<text class="ch-val" x="318.8" y="101">38.0</text>
+<rect class="bar-o" x="140" y="104" width="278.3" height="10" rx="2"/>
+<text class="ch-val" x="422.3" y="113">60.5</text>
+<text class="ch-lbl" x="132" y="136" text-anchor="end" style="font-weight:500">MetaCLIP 2-H</text>
+<rect class="bar-o2" x="140" y="122" width="207.0" height="10" rx="2"/>
+<text class="ch-val" x="351.0" y="131">45.0</text>
+<rect class="bar-o" x="140" y="134" width="282.0" height="10" rx="2"/>
+<text class="ch-val" x="426.0" y="143">61.3</text>
+<text class="ch-lbl" x="132" y="166" text-anchor="end" style="font-weight:500">SigLIP2-So400m</text>
+<rect class="bar-o2" x="140" y="152" width="196.4" height="10" rx="2"/>
+<text class="ch-val" x="340.4" y="161">42.7</text>
+<rect class="bar-o" x="140" y="164" width="273.2" height="10" rx="2"/>
+<text class="ch-val" x="417.2" y="173">59.4</text>
+<text class="ch-lbl" x="132" y="196" text-anchor="end" style="font-weight:500">C-RADIOv4-H</text>
+<rect class="bar-o2" x="140" y="182" width="192.7" height="10" rx="2"/>
+<text class="ch-val" x="336.7" y="191">41.9</text>
+<rect class="bar-o" x="140" y="194" width="279.2" height="10" rx="2"/>
+<text class="ch-val" x="423.2" y="203">60.7</text>
+<text class="ch-lbl" x="132" y="226" text-anchor="end" style="font-weight:500">EmbeddingGemma 2</text>
+<rect class="bar-o2" x="140" y="212" width="204.7" height="10" rx="2"/>
+<text class="ch-val" x="348.7" y="221">44.5</text>
+<rect class="bar-o" x="140" y="224" width="284.3" height="10" rx="2"/>
+<text class="ch-val" x="428.3" y="233">61.8</text>
+<text class="ch-lbl" x="132" y="256" text-anchor="end" style="font-weight:500">Qwen3-VL-Emb-2B</text>
+<rect class="bar-o2" x="140" y="242" width="185.4" height="10" rx="2"/>
+<text class="ch-val" x="329.4" y="251">40.3</text>
+<rect class="bar-o" x="140" y="254" width="284.3" height="10" rx="2"/>
+<text class="ch-val" x="428.3" y="263">61.8</text>
+<text class="ch-lbl" x="132" y="286" text-anchor="end" style="font-weight:500">Qwen3-VL-Emb-8B</text>
+<rect class="bar-o2" x="140" y="272" width="209.3" height="10" rx="2"/>
+<text class="ch-val" x="353.3" y="281">45.5</text>
+<rect class="bar-o" x="140" y="284" width="313.3" height="10" rx="2"/>
+<text class="ch-val" x="457.3" y="293">68.1</text>
+<line class="chance" x1="305.6" x2="305.6" y1="26" y2="302"/><text class="ch-ax" x="309.6" y="24">chance 36.0</text>
+<line class="axis" x1="140" x2="600" y1="302" y2="302"/>
+<text class="ch-ax" x="140" y="315" text-anchor="middle">0</text>
+<text class="ch-ax" x="255" y="315" text-anchor="middle">25</text>
+<text class="ch-ax" x="370" y="315" text-anchor="middle">50</text>
+<text class="ch-ax" x="485" y="315" text-anchor="middle">75</text>
+<text class="ch-ax" x="600" y="315" text-anchor="middle">100</text>
+</svg>
+    <div class="chart-legend"><span>每行上条 = 全图，下条 = oracle crop</span><span class="lq">Clipstral</span><span class="lo">其他模型 / 人类</span><span class="lc">随机 36.0%</span></div>
+    <div class="cap">† 人类：每列 4 名标注者的平均准确率，与模型使用相同候选 caption；多数投票在两种设置下全部答对，191 题中全员一致的分别为 180（全图）、188（crop）<span class="src">表 8 · App. A.6</span>。全图上只有 MetaCLIP 2-H、SigLIP2-So400m、EmbeddingGemma 2、Qwen3-VL-Emb-8B 的 95% CI 下界高于随机，且最多高 2.8 分<span class="src">App. A.6</span>。PE-Core-L 文本截断 100%，候选 caption 变成一样，等于随机猜<span class="src">表 15</span>。</div>
+  </div>
+
+  <h3 class="prose">消融：视频怎么从图像模型长出来</h3>
+  <div class="grid2 wide">
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>配置（同 FLOP，64×H200）</th><th>视频检索</th><th>视频分类</th></tr></thead>
+          <tbody>
+            <tr><td>Image-only checkpoint</td><td>53.2</td><td>57.4</td></tr>
+            <tr><td>(a) attention 池化 + 对齐</td><td>53.6</td><td>55.4</td></tr>
+            <tr><td>(b) mean 池化</td><td>56.8</td><td>58.7</td></tr>
+            <tr><td>(c) max 池化</td><td>59.4</td><td>59.0</td></tr>
+            <tr><td>(d) max + ST 作用于帧嵌入 + 对齐</td><td>60.7</td><td>59.2</td></tr>
+            <tr><td>(e) max + ST 作用于 patch token</td><td>61.5</td><td>59.4</td></tr>
+            <tr class="hl"><td>(f) max + ST 作用于 patch token + 对齐</td><td class="best">62.9</td><td class="best">59.9</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">来源：表 9。“对齐” = 先只训新模块和投影头 500 步。</p>
+    </div>
+    <div class="prose">
+      <ul>
+        <li>池化：max &gt; mean &gt; attention。作者推测是因为图像阶段就用 max 池化，沿用同一算子保留了 patch 特征的聚合方式<span class="src">§4.10</span>。</li>
+        <li>ST 编码器吃 patch token 比吃帧嵌入好（62.9 vs 60.7）→ 空间细节有助于建模时间关系<span class="src">§4.10</span>。</li>
+        <li>分类收益小（59.0 → 59.9），主要涨的是检索。</li>
+        <li>指令影响不小：Qwen3-VL-Emb-2B tuned vs neutral，图像检索 77.5 vs 74.4，图像分类 69.5 vs 65.2<span class="src">表 10</span>；8B 在视频检索上反而 neutral 更好（66.8 vs 66.2）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <details class="more wide">
+    <summary>速度、DSL 重排与额外基线<span class="hint">点开</span></summary>
+    <div class="body">
+      <ul>
+        <li><b>延迟</b>：单张 H200、bf16、默认 torch.compile、448 px，不计预处理与分词。batch=1 下，四项任务里都没有模型同时更快且更准<span class="src">图 8 · §4.9</span>；batch 吞吐下，只有视频分类上 Qwen3-VL-Emb-2B 精度持平且略快<span class="src">图 13 · App. A.8</span>。Qwen3-VL-Emb 有 27/37 个 graph break、TIPSv2-g 26 个，Clipstral 为 0<span class="src">App. A.8</span>。</li>
+        <li><b>DSL 重排</b>：需要整个测试集的查询，不现实，所以主表不用。实测它让各模型均值变化 ≤2.0，不改变排名；Clipstral 图像、视频各 +0.8<span class="src">App. A.7 · 图 12</span>。</li>
+        <li><b>MSR-VTT 1k-A 泄漏</b>：按源视频 URL 和时间戳，1k-A 测试集有 52 个片段与 1k-A 训练划分时间重叠<span class="src">App. A.2</span>。</li>
+        <li><b>额外基线</b>（表 16）：jina-clip-v2（0.87B）四组 64.3 / 61.7 / 35.5 / 33.5；EVA02-CLIP-E/14+（5.04B）68.0 / 76.2 / 45.7 / 46.8；Clipstral 80.2 / 79.2 / 64.0 / 57.0。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 07 新在哪 ============ -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+    <p class="sec-intro">对比学习、InfoNCE、max 池化、RoPE 都是现成部件。下面只列能在原文核对的组合点或新东西。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>在逐帧图像主干之后加“全帧 patch 联合注意力”的薄 ST 编码器</h4><p>4 层、50M，对所有帧的所有合并 patch token 做全注意力，接在逐帧 ViT 之后。和 X-CLIP（只用 CLS）、VideoPrism（只连同一位置）、InternVideo2（全程联合）都不同<span class="src">§3.1</span>。</p><p class="why">证据：表 9 中 (f) 62.9 vs 只用 max 池化 59.4、作用于帧嵌入 60.7。</p></div>
+    <div class="card nv"><h4>一次性混合分辨率训练，代替逐步升分辨率</h4><p>每张图以 0.9 / 0.1 概率采 224 / 1036 px 目标边长，保持宽高比、只缩不放，训练全程看到连续尺寸<span class="src">§3.2.1</span>。</p><p class="why">证据：224→1036 px 四组均值都基本持平（表 17–20）。注意：没有“改成渐进升分辨率”的对照消融。</p></div>
+    <div class="card nv"><h4>V∗-classification：困难负例 caption + oracle crop + 灰图 + 人类基线</h4><p>据作者所知，这是第一个针对原生高分辨率图像中<b>小细节</b>的零样本分类基准；负例只改答案短语，模型无法靠整体语义作答<span class="src">§4.2</span>。</p><p class="why">结论：全图所有模型 36.0–45.5%（随机 36.0），除 PE-Core-L 外，oracle crop 后升到 54–68%。</p></div>
+    <div class="card nv"><h4>把“分辨率扫描”与“文本截断统计”做进统一协议</h4><p>37 个基准 × 4 分辨率 × 3 变换，并报告每个模型在每个基准上的截断比例；弃用 DSL 重排和有泄漏的 MSR-VTT 1k-A<span class="src">§4.1 · 表 15 · App. A.2</span>。</p><p class="why">这让 PE-Core-L 在 1036 px 的掉点、短上下文模型在长 caption 上的劣势变得可见。</p></div>
+  </div>
+</section>
+
+<!-- ============ 08 启示 ============ -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDITING DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测、caption 的启示</h2>
+    <p class="sec-intro" style="color:var(--ink-2)">Clipstral 不是编辑模型，而且<b>训练 caption 怎么来的完全没写</b>，所以 caption 的经验只能从它的<b>评测设计</b>里提取，不能从训练数据里提取。每条先写论文怎么做，再给一条<b>迁移建议（不是论文内容）</b>。</p>
+
+    <div class="impl-group">A · caption 与困难负例</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">A1</span>只改一个属性的 caption 对</h4>
+        <p class="paper">V∗-classification 的负例和正例场景描述完全一样，只换答案短语（golden → white），逼模型看细节而不是看整体语义<span class="src">§4.2 · 图 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据的 caption / 指令也按“源图 caption + 只改被编辑属性”的方式成对生成。这些成对样本既能当编辑指令，也能直接当“编辑是否生效”的二选一判别题。</p></div>
+      <div class="impl"><h4><span class="ix">A2</span>局部编辑用全图打分基本无效</h4>
+        <p class="paper">全图上所有模型距随机不到 10 分；换成原生像素密度的目标区 crop，Clipstral 从 40.3 升到 67.5<span class="src">表 8</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>用 CLIP 类分数做编辑数据过滤或评测时，局部小编辑（换颜色、加小物件）要按编辑 mask / bbox 外扩后<b>裁原图像素</b>再算，不要把整图缩到 224 再比；全图分数只用来查“整体没被改坏”。</p></div>
+      <div class="impl"><h4><span class="ix">A3</span>先查截断，再信 CLIPScore</h4>
+        <p class="paper">32–77 token 的文本塔在 DOCCI 上截断 95–100% 的 caption，在 V∗-cls 上 PE-Core-L 截断 100%，答案短语被切掉后候选完全一样<span class="src">表 15 · App. A.6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>长 caption、长编辑指令进入任何文本塔之前，用该模型自己的 tokenizer 统计截断率并写进数据卡；关键属性词尽量放在 caption 前部，或换无上限的文本塔（如 Clipstral、EmbeddingGemma 2）做对齐打分。</p></div>
+      <div class="impl"><h4><span class="ix">A4</span>多语种指令要单独评测</h4>
+        <p class="paper">TIPSv2-L 英语 R@1 60.1，其余 35 种语言只有 3.7；Clipstral 分别为 57.8 和 59.7<span class="src">表 7</span>。英语成绩完全不能代表其他语言。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>如果产品支持中文等非英语编辑指令，用于过滤 / 检索 / 评分的嵌入模型必须在目标语言上单独测；中文指令可先用 Clipstral 这类多语种双塔做图文一致性初筛，而不是先翻译成英语。</p></div>
+    </div>
+
+    <div class="impl-group">B · 数据构建与配比</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">B1</span>大而杂用于对齐，小而精用于收尾</h4>
+        <p class="paper">48M 开源视频只用于 ST 对齐；全量微调换 8.8M 策展数据，同算力下所有指标更好，继续用开源数据则没有提升<span class="src">§4.11 · 图 9</span>。去掉开源对齐只损失 ≤0.5<span class="src">App. C.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型可按“海量弱配对（自动构造、模板指令）→ 新模块对齐 / 预热；少量人工筛选的高质量编辑对 → 全量微调”分阶段用数据；在相同算力下对比“继续用大池子”和“切到精选集”，再决定精选集规模。</p></div>
+      <div class="impl"><h4><span class="ix">B2</span>新阶段保留 10% 旧数据回放</h4>
+        <p class="paper">视频全量微调阶段 10% batch 回放 Stage 1 图文；结束后图像检索 +1.5、图像分类 +0.1，没有遗忘<span class="src">§3.2.2 · §4.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>在通用编辑模型上加新任务（如人像精修、风格迁移）时，固定比例回放原有通用编辑数据，并把原有能力的评测集一起跟踪；论文没有给“不回放”的对照，回放比例需要自己扫。</p></div>
+      <div class="impl"><h4><span class="ix">B3</span>按概率混合分辨率，保持宽高比</h4>
+        <p class="paper">90% 样本 224 px、10% 样本 1036 px，随机裁剪面积 [0.5, 1] 但保持宽高比，只缩不放，向上取整到 28 的倍数<span class="src">§3.2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据按“多数低分辨率 + 少量高分辨率”混采并保留原宽高比，不要统一 squash 成正方形；训练和评测都覆盖竖图、宽图，避免模型只在某个分辨率上表现好。</p></div>
+      <div class="impl"><h4><span class="ix">B4</span>便宜的低信息帧过滤</h4>
+        <p class="paper">选帧前丢弃像素标准差 &lt; 5（0–255）的近纯色帧，如黑帧、淡入淡出；对 ≤1 分钟短视频，内容感知选帧相对均匀采样没有可测收益（≤0.2）<span class="src">App. C.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>从视频里挖“编辑前后”帧对或参考图时，先用像素标准差这类零成本规则去掉黑帧和转场，再做语义去重；不必一开始就上复杂的选帧算法。</p></div>
+    </div>
+
+    <div class="impl-group">C · 评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>分辨率扫描 + 分档报告</h4>
+        <p class="paper">每个模型测 224 / 336 / 672 / 1036 px × 3 种变换；PE-Core-L 图像分类在 1036 px 从 ~78 掉到 56.6，单分辨率评测看不出来<span class="src">表 17 · §4.7</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑基准按输入分辨率分档（如 ≤1MP / 2–4MP / 原生大图）分别报分。“最佳分辨率 × 最佳变换”是乐观上界，正式对比时同时报告固定分辨率的结果。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>文本偏置对照与人类上界</h4>
+        <p class="paper">用灰图替换真实图测“只看文字能答多少”，所有模型接近随机；人类用同样的候选 caption 作答，并允许缩放<span class="src">App. A.6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>用 VLM 当编辑评测裁判时，加两组对照：只给指令 + 空白图、只给原图不给结果图。裁判在对照组的得分就是它的先验偏置，主分数要减掉这部分来解读；再找人用同样界面做一遍，作为上界。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>小样本基准报置信区间</h4>
+        <p class="paper">191 题，10,000 次 bootstrap 得 95% CI；全图上大多数模型的区间都包含随机水平<span class="src">App. A.6 · 图 11</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>内部编辑评测集通常只有几百条，排名差 1–3 分时必须附 bootstrap CI；区间重叠就不要下“更好”的结论。</p></div>
+      <div class="impl"><h4><span class="ix">C4</span>去掉不现实的技巧，查训练-测试泄漏</h4>
+        <p class="paper">不用依赖整批查询的 DSL 重排；按源 URL 与时间戳发现 MSR-VTT 1k-A 有 52 个测试片段和训练集重叠，改用原始测试集<span class="src">App. A.2 · A.7</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测里，不要使用依赖同批其他样本的归一化或排名；按源图 URL、拍摄会话、近重复嵌入检查测试源图是否出现在训练集里。</p></div>
+      <div class="impl"><h4><span class="ix">C5</span>固定并公开裁判提示词</h4>
+        <p class="paper">Qwen3-VL-Emb-2B 用 tuned 指令后，图像分类从 65.2 升到 69.5；8B 在视频检索上 neutral 反而更好<span class="src">表 10</span>。作者把用到的指令全部列出<span class="src">表 11</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>VLM 裁判或 VLM 嵌入打分的提示词是评测的一部分，要版本化、公开，并同时报告默认提示和调优提示两组结果；不同模型共用同一份调优提示并不公平。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 局限 ============ -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>训练数据几乎是黑箱。</b>只有“~7.6B 对、去重、多来源”和视频 48M / 8.8M 两个数字；来源、过滤、caption 生成方式、语种比例、长 caption 占比都没有。“长文本 / 多语种”优势无法归因到数据还是文本塔初始化<span class="src">§3.2</span>。</li>
+    <li class="key"><b>Stage 1 没有任何消融。</b>0.9/0.1 混合分辨率、token dropout 0.2、batch 规模、caption 来源都没有对照实验；全部消融都在视频阶段（表 9、图 9、图 15–17）。</li>
+    <li><b>两个塔都从内部 checkpoint 初始化。</b>“未经对比训练”的 ViT 与文本 checkpoint 的数据和算力没有披露，75k H100·h + 4.4k H200·h 不是总成本，也无法复现<span class="src">§3.1</span>。</li>
+    <li><b>策展视频集不公开，标准也不公开。</b>8.8M 策展混合是最终配方的核心（图 9），但除了“切成 ≤1 分钟”之外，策展规则没有写。</li>
+    <li><b>“长 caption 领先”是均值领先。</b>表 6 四个基准中 Clipstral 只在 ActivityNet 单项第一；DOCCI 输给 EmbeddingGemma 2（92.7 vs 94.7），DiDeMo 输给 Qwen3-VL-Emb-2B（51.0 vs 54.2）。</li>
+    <li><b>图像检索领先幅度依赖 VisualNews。</b>去掉 VisualNews 后对 EmbeddingGemma 2 只领先 0.1（78.8 vs 78.7）<span class="src">§4.3</span>。</li>
+    <li><b>“分类第二”有例外。</b>摘要说图像和视频分类都第二，但 336 px 图像分类排第四<span class="src">§4.7</span>。</li>
+    <li><b>主表是“最佳分辨率 × 最佳变换”。</b>每个数据集、每个检索方向单独挑最好的设置，对所有模型都是乐观上界；而 VLM 基线用的 tuned 指令有一部分是作者仿写的<span class="src">§4.1 · App. A.3.1</span>。</li>
+    <li><b>V∗-classification 部分在测文本塔。</b>短上下文基线会截掉答案短语（TIPSv2 70.5%、SigLIP2 33.2%），这时全图低分不只是视觉问题；191 题的置信区间也宽<span class="src">表 15 · 图 11</span>。</li>
+    <li><b>消融多为单次运行、无误差条。</b>帧数、对齐数据等差异只有 0.2–0.5 分（图 15 题注标明 “single runs”）。</li>
+    <li><b>作者自述局限。</b>视频只训练到 ~1 分钟、16 帧；不支持图文交织等组合输入，也不覆盖文档、代码类内容<span class="src">§5</span>。闭源嵌入 API（Gemini Embedding 2 等）不在对比范围内。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 索引 ============ -->
+<section class="sec" id="index">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>本页位置</th><th>内容</th><th>类型 / 来源</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#arch">架构</a></td><td>Clipstral 总览：输入、双塔、共享空间、三种用例</td><td>原图 · 论文图 1</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>三条编码路径</td><td>本页示意 SVG · 依据 §3.1 / 表 1 / 图 4 题注</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>架构参数表</td><td>转录 · 论文表 1</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>需求 (i)–(v) 对比矩阵</td><td>原图 · 论文图 3</td></tr>
+        <tr><td><a href="#data">数据</a></td><td>已披露规模表；帧数 / 选帧消融</td><td>整理 · §3.2、App. C.1–C.2、图 16–17</td></tr>
+        <tr><td><a href="#train">训练</a></td><td>表 1 + Stage 1 算力-精度曲线</td><td>原图 · 论文表 1 + 图 5</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>四组平均分柱状图 / 全表</td><td>本页 SVG · 表 2–5</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>长 caption、多语种、截断比例</td><td>节选 · 表 6、7、15</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>分辨率折线（Clipstral vs PE-Core-L）</td><td>本页 SVG · 表 17–20</td></tr>
+        <tr><td><a href="#vstar">评测</a></td><td>V∗-classification 全图 vs crop</td><td>本页 SVG · 表 8、App. A.6</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>ST 编码器 / 池化消融；指令影响</td><td>转录 · 表 9、表 10</td></tr>
+        <tr><td>未引用</td><td>首页 teaser（摘要文字 + arXiv 水印）、图 2（只裁到上半部分）、图 4（缺池化与 ST 编码器）、图 9（只剩一窄条）</td><td>figures/ 中自动裁图不完整，已跳过</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页基于 Mistral AI 论文 <a href="https://arxiv.org/abs/2611.40240" target="_blank" rel="noopener">“Clipstral: Image, Video, and Multilingual Text Embedder”（arXiv:2611.40240v1，2026-11-30）</a>。所有数字均出自原文正文、表格与附录；标 <span class="src calc">推算</span> 的为本页简单计算；“迁移建议”为本页观点，不是论文内容。论文图片版权归原作者所有，仅用于评述。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

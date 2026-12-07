@@ -44,6 +44,8 @@
 | VLM | [Keye-VL-2.0](./reports/vlm/keye-vl-2.0/) | Keye Team, Kuaishou Group | 2026-06-09 | [arXiv:2606.10651](https://arxiv.org/abs/2606.10651) |
 | VLM（Omni） | [Nemotron 3 Nano Omni](./reports/vlm/nemotron-3-nano-omni/) | NVIDIA | 2026-04-27 | [arXiv:2604.24954](https://arxiv.org/abs/2604.24954) |
 | VLM（统一多模态） | [LongCat-Next](./reports/vlm/longcat-next/) | Meituan LongCat Team | 2026-03-29 | [arXiv:2603.27538](https://arxiv.org/abs/2603.27538) |
+| VLM（嵌入模型） | [Clipstral](./reports/vlm/clipstral/) | Mistral AI | 2026-11-30 | [arXiv:2611.40240](https://arxiv.org/abs/2611.40240) |
+| VLM（语音 / 短记） | [【短记】Gemini 4 Audio（Live / Live Translate）](./reports/vlm/gemini-4-audio-card/) | Google DeepMind | 2026-12-02 | [官方模型卡](https://deepmind.google/models/model-cards/gemini-4-audio/) |
 | LLM（短记） | [【短记】Gemini 3 Pro Model Card](./reports/llm/gemini-3-pro-card/) | Google DeepMind | 2025-11（目录取 2025-11-01） | [官方 PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-3-Pro-Model-Card.pdf) |
 | LLM（短记） | [【短记】GPT-5.5 System Card](./reports/llm/gpt-5.5-card/) | OpenAI | 2026-04-23 | [官方 PDF](https://deploymentsafety.openai.com/gpt-5-5/gpt-5-5.pdf) |
 | LLM（短记） | [【短记】Claude Opus 5.5 System Card](./reports/llm/claude-opus-5.5-card/) | Anthropic | 2026-09-22 | [官方 PDF](https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf) |
@@ -53,6 +55,9 @@
 | LLM（多语种翻译） | [Hy-MT3](./reports/llm/hy-mt3/) | Tencent Hunyuan Team | 2026-11-20 | [arXiv:2611.27673](https://arxiv.org/abs/2611.27673) |
 | LLM（短记） | [【短记】Claude Fable 5.2 / Mythos 5.2 System Card](./reports/llm/claude-fable-5.2-card/) | Anthropic | 2026-11-09 | [官方 PDF](https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf) |
 | LLM（短记） | [【短记】GLM-5.4](./reports/llm/glm-5.4-blog/) | Zhipu AI | 2026-11-23 | [官方博客](https://z.ai/blog/glm-5.4) |
+| LLM（原生多模态；无 arXiv） | [MiniMax-M4](./reports/llm/minimax-m4/) | MiniMax | 2026-12-03（GitHub 首次提交 PDF；博客 2026-12-04） | [技术报告 PDF](https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf) |
+| LLM（短记） | [【短记】Qwen4-35B-A3B](./reports/llm/qwen4-35b-a3b/) | Qwen Team, Alibaba | 2026-12-04（HF 博客发布日） | [HF 模型卡](https://huggingface.co/Qwen/Qwen4-35B-A3B) · [HF 博客](https://huggingface.co/blog/qwen4) |
+| LLM（短记） | [【短记】Amazon Ergo](./reports/llm/amazon-ergo-card/) | Amazon Frontier Model Research | 2026-12-01 | [HF 模型卡](https://huggingface.co/Amazon-FMR/Ergo) · [AWS 模型卡](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) |
 | 图像生成 | [Z-Image](./reports/image/z-image/) | Alibaba Group / Z-Image Team | 2025-11-27 | [arXiv:2511.22699](https://arxiv.org/abs/2511.22699) |
 | 图像生成（短记） | [【短记】FLUX.2](./reports/image/flux-2/) | Black Forest Labs | 2025-11-25 | [官方博客](https://bfl.ai/blog/flux-2) · [VAE 博文](https://bfl.ai/techblog/representation-comparison) |
 | 图像生成 / 编辑 | [FireRed-Image-Edit](./reports/image/firered-image-edit/) | 小红书 Super Intelligence Team | 2026-02-12 | [arXiv:2602.13344](https://arxiv.org/abs/2602.13344) |
@@ -65,6 +70,7 @@
 | 图像评测基准 | [Qwen-Image-Bench](./reports/image/qwen-image-bench/) | Qwen Team | 2026-05-27 | [arXiv:2605.28091](https://arxiv.org/abs/2605.28091) |
 | 图像生成（高分辨率；研究型论文） | [Qwen-Image-HD](./reports/image/qwen-image-hd/) | Qwen Team, Alibaba | 2026-11-24 | [arXiv:2611.32736](https://arxiv.org/abs/2611.32736) |
 | 图像生成（Agentic 创作；系统论文） | [Nemotron-Labs-VisualCreation](./reports/image/nemotron-labs-visualcreation/) | NVIDIA | 2026-11-23 | [arXiv:2611.31358](https://arxiv.org/abs/2611.31358) |
+| 图像生成（短记） | [【短记】FLUX 3.1 Image](./reports/image/flux-3.1-blog/) | Black Forest Labs | 2026-12-03 | [官方博客](https://bfl.ai/blog/flux-3-1) |
 | 视频生成 | [HunyuanVideo 1.5](./reports/video/hunyuanvideo-1.5/) | Tencent Hunyuan Foundation Model Team | 2025-11-24 | [arXiv:2511.18870](https://arxiv.org/abs/2511.18870) |
 | 视频生成 | [Kling-Omni](./reports/video/kling-omni/) | Kling Team, Kuaishou Technology | 2025-12-18 | [arXiv:2512.16776](https://arxiv.org/abs/2512.16776) |
 | 视频生成 | [Seedance 2.0](./reports/video/seedance-2.0/) | ByteDance Seed | 2026-04-15 | [arXiv:2604.14148](https://arxiv.org/abs/2604.14148) |
