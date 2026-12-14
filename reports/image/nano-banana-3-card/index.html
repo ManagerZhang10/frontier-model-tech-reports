@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Nano Banana 3 · 前沿模型技术报告</title>
+<meta name="description" content="Google DeepMind《Nano Banana 3 — Model Card》与 Google 官方博客中文短记：2026-12-08 发布；adapted from Gemini 3.6 Flash；内部评测 T2I 8 项、Editing 6 项，对比 Nano Banana 2.1 与 GPT-Image-2.5 Sunburst，Layer Decomposition Elo 1109 vs 997，但 Color Control 1033 vs 1146、Stylization 1040 低于 Nano Banana 2.1 的 1098。架构、参数量、训练数据均未披露。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 图像生成 / 编辑（模型卡 + 官方博客）</div>
+    <h1>【短记】Nano Banana 3<span class="sub">Nano Banana 3 — Model Card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Google DeepMind</b></span>
+      <span>模型卡日期 <b>2026-12-08</b></span>
+      <span>类别 <b>图像生成 · 图像编辑</b></span>
+      <span>类型 <b>模型卡 + 官方博客（非论文）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Google DeepMind 在 2026 年 12 月 8 日发布 <b>Nano Banana 3</b> 模型卡，Google 官方博客同日发文，称它是「迄今最好的图像模型」，主打精确控制：分层、透明背景、hex 调色、多轮编辑一致性<span class="src">模型卡页 · 博客 · 开篇</span>。模型卡只说它属于 Gemini 3 系列、<b>adapted from Gemini 3.6 Flash</b>，部分新扩展能力由 Gemini 4 Hydrogen 等其他 Gemini 模型提供<span class="src">模型卡 · Model dependencies</span>；架构、训练数据、硬件、软件全部指向 Gemini 3.6 Flash 模型卡，<b>参数量未披露</b>。评测全是内部集：T2I 8 项、Editing 6 项，对比 Nano Banana 2.1 与 GPT-Image-2.5 Sunburst。领先最多的是新能力，Layer Decomposition Elo <b>1109</b> vs 997、Agentic Thinking <b>0.601</b> vs 0.450；但 Color Control（1033 vs 1146）、Font Control（1034 vs 1045）低于 GPT-Image-2.5 Sunburst，Stylization（1040）低于上一代 Nano Banana 2.1（1098）<span class="src">模型卡 · Evaluation · Results</span>。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">模型卡 + 官方博客 · 短记</span>
+      <span class="badge">内部评测：T2I 8 项 · Editing 6 项</span>
+      <span class="badge">对比 Nano Banana 2.1 / GPT-Image-2.5 Sunburst</span>
+      <span class="badge">架构 / 参数量：原文未披露（adapted from Gemini 3.6 Flash）</span>
+      <span class="badge">开放权重：否（API / 产品分发）· 许可证：不适用</span>
+    </div>
+    <div class="links">
+      <a href="https://deepmind.google/models/model-cards/nano-banana-3/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>模型卡网页</a>
+      <a href="https://storage.googleapis.com/deepmind-media/Model-Cards/Nano-Banana-3-Model-Card.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>模型卡 PDF</a>
+      <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方博客</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#model">模型信息与分发</a></li>
+    <li><a href="#evalm">评测方法</a></li>
+    <li><a href="#results">评测结果</a></li>
+    <li><a href="#blog">博客里的新能力</a></li>
+    <li><a href="#known">自列局限与安全</a></li>
+    <li><a href="#impl">对编辑数据 / 评测 / judge 的启示</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自 Nano Banana 3 模型卡网页与 Google 官方博客；<span class="src">出处</span> 标来源小节，<span class="src calc">本页计算</span> 为本页用原文数字算出的差值。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 + 官方博客 / 短记</div><div class="stat-sub">模型卡讲依赖、评测、局限与安全；博客讲新功能与上线渠道。不是论文或技术报告</div><span class="src">模型卡页 · 博客页</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-08</div><div class="stat-sub">模型卡标注 Published 8 December 2026；博客 Dec 08, 2026；结果「as of December, 2026」</div><span class="src">模型卡页 · Results</span></div>
+    <div class="card stat"><div class="stat-k">基座</div><div class="stat-num sm">adapted from Gemini 3.6 Flash</div><div class="stat-sub">部分新扩展能力由其他 Gemini 模型提供，如 Gemini 4 Hydrogen</div><span class="src">模型卡 · 依赖</span></div>
+    <div class="card stat"><div class="stat-k">输入 / 输出</div><div class="stat-num sm">文本 64K + 图像 → 图像 4K token + 文本 64K</div><div class="stat-sub">上下文最多 1M token（原文如此，与 64K 的关系未说明）</div><span class="src">模型卡 · 输入输出</span></div>
+    <div class="card stat"><div class="stat-k">评测</div><div class="stat-num sm">内部能力集 + 回归集</div><div class="stat-sub">SxS 人评出 Elo；单边 AutoRater 出 0–1 分；对比 Nano Banana 2.1 与 GPT-Image-2.5 Sunburst</div><span class="src">模型卡 · Evaluation</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数 / 权重</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">无开放权重，经 Gemini app、AI Studio、Gemini API 等 Google 产品与 API 分发；价格原文未披露</div><span class="src">模型卡 · 架构 / 分发</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>Gemini 3.6 Flash 改出来的图像模型</h3><p>模型卡定位为 Gemini 3 系列的原生多模态推理模型，输入文本与图像，响应中输出图像与文本；adapted from Gemini 3.6 Flash，部分新扩展能力由 Gemini 4 Hydrogen 等其他模型提供。<span class="src">模型卡 · Model Information</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>评测 = 内部能力集 + 回归集，两种打分</h3><p>能力集分 T2I、Editing、Multi-Turn；回归集取自 Nano Banana、Nano Banana Pro、Nano Banana 2.1 上的热门用例，用来确认没有明显回退。打分用 SxS 人评出 Elo，factuality、文字渲染、透明度、agentic 任务用单边 AutoRater。<span class="src">模型卡 · Evaluation · Approach</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>领先最多的是新能力</h3><p>Layer Decomposition Elo 1109 vs 997（GPT-Image-2.5 Sunburst）、Layered SVG 1093 vs 994；Agentic Thinking 0.601 vs 0.450 / 0.201；Transparency 0.93，比 Nano Banana 2.1 的 0.429 高一倍多，与 GPT-Image-2.5 Sunburst 的 0.922 接近。<span class="src">模型卡 · Results</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>不是全面领先</h3><p>Color Control 1033 vs 1146、Font Control 1034 vs 1045，均低于 GPT-Image-2.5 Sunburst；Stylization 1040，低于上一代 Nano Banana 2.1 的 1098。Visual Design 1015 ± 19.5 与 1012 ± 13.0 基本持平。<span class="src">模型卡 · Results</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>模型本身和评测细节都没讲</h3><p>架构、训练数据、数据处理、硬件、软件都只写「见 Gemini 3.6 Flash 模型卡」，参数量未披露；评测集规模、评审人数、Elo 锚点、AutoRater 用的什么模型，原文都未披露。<span class="src">模型卡 · 架构 / 数据 / 评测</span></p></div>
+  </div>
+</section>
+
+<!-- 03 模型信息 -->
+<section class="sec" id="model">
+  <div class="sec-head"><div class="sec-num">03 · MODEL INFO &amp; DISTRIBUTION</div><h2>模型信息与分发</h2></div>
+
+  <dl class="kv wide">
+    <dt>定位</dt><dd>Gemini 3 系列成员，原生多模态推理模型；理解文本、图像等多种来源的输入，响应中生成图像与文本。<span class="src">模型卡 · Description</span></dd>
+    <dt>模型依赖</dt><dd>adapted from Gemini 3.6 Flash；部分新扩展能力由其他 Gemini 模型提供，例如 Gemini 4 Hydrogen。哪些能力、怎么调用，原文未说明。<span class="src">模型卡 · Model dependencies</span></dd>
+    <dt>输入</dt><dd>文本（如 prompt、文档）64K token 输入，以及图像；上下文窗口最多 1M token。原文如此，64K 与 1M 的关系未说明。<span class="src">模型卡 · Inputs</span></dd>
+    <dt>输出</dt><dd>图像，4K token 输出；文本，64K token 输出。这里的「4K」是 token 数，不是博客里说的 4K 分辨率。<span class="src">模型卡 · Outputs</span></dd>
+    <dt>架构 / 数据 / 硬软件</dt><dd>Architecture、Training Dataset、Training Data Processing、Hardware、Software 五栏都只写 adapted from Gemini 3.6 Flash，见 Gemini 3.6 Flash 模型卡。<span class="src">模型卡 · Architecture / Model Data / Implementation</span></dd>
+    <dt>参数量</dt><dd><span class="nd">原文未披露</span></dd>
+    <dt>知识截止</dt><dd>Gemini 3.6 Flash 为 2026 年 3 月；有些领域能拿到更新的信息，有些领域知识可能仍止于 2025 年 1 月（与 Gemini 3 模型家族一致）。<span class="src">模型卡 · Known Limitations</span></dd>
+    <dt>水印与溯源</dt><dd>每张由 Nano Banana 3 生成或编辑的图都带不可见的 SynthID 水印和 C2PA Content Credentials，可在 Gemini app、Google Search、Gemini in Chrome 或 SynthID Detector 查验。<span class="src">模型卡 · Risks and Mitigations · 博客</span></dd>
+  </dl>
+
+  <p><b>分发渠道（模型卡）。</b>Gemini app、Google AI Studio、Gemini API、Gemini for business（经 API，并逐步上线到 agent）、Google Search、Google Ads、Google Flow、Gemini Notebook、Google Pics、Google Workspace（Docs、Slides、Drive）、Google Antigravity。下游厂商通过 API 使用，受相应使用条款约束。<span class="src">模型卡 · Distribution</span></p>
+  <p><b>上线分层（博客）。</b>普通用户：Gemini app、Google Search、Gemini Notebook；Google AI Pro / Ultra / AI Pro for Education 订阅者还可在 Google Pics 与 Docs、Slides、Drive 内使用。创作者：Google Flow（Pro / Ultra 订阅者有额外工具），以及 Adobe、Comfy、Figma Weave 等。开发者：Google Antigravity、Gemini API 付费档、Google AI Studio（付费 API key 或 Pro / Ultra 订阅）。企业：Gemini for business、部分 Workspace Business / Enterprise 订阅、Google Ads。首批集成伙伴还包括 Unreal Engine。<span class="src">博客 · rolling out globally / integrations</span></p>
+  <p>价格、延迟、吞吐<span class="nd">原文未披露</span>。</p>
+</section>
+
+<!-- 04 评测方法 -->
+<section class="sec" id="evalm">
+  <div class="sec-head"><div class="sec-num">04 · EVAL METHOD</div><h2>评测方法</h2><p class="sec-intro">模型卡只有一段方法论：评测集分「能力集」和「回归集」，打分分「SxS 人评 Elo」和「单边 AutoRater」。</p></div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>能力集 Capability sets <span class="tag">内部</span></h4>
+      <ul>
+        <li><b>T2I：</b>i18n Text Rendering、Factuality（world knowledge、EDU 等）、Tool-Use、Visual Design、Transparency、Font and Color control。</li>
+        <li><b>Editing：</b>Stylization、Character Editing、Ink（doodle）based Editing、Product Recontextualization、Precise local editing 等。</li>
+        <li><b>Multi-Turn：</b>覆盖静态（static）与动态（dynamic）两种对话。两者怎么定义，原文未说明。</li>
+      </ul>
+      <p><span class="src">模型卡 · Evaluation · Approach</span></p></div>
+    <div class="card mod"><h4>回归集 Regression sets <span class="tag">内部</span></h4>
+      <p>取自 Gemini 2.5 Flash Image（Nano Banana）、Gemini 3 Pro Image（Nano Banana Pro）、Nano Banana 2.1 上观察到的热门用例，目的是确认 Nano Banana 3 没有明显回退。<span class="src">模型卡 · Evaluation · Approach</span></p>
+      <p>回归集<span class="nd">未公布分数</span>，也未说明用例数量和判定「明显回退」的阈值。</p></div>
+  </div>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>SxS 人评 → Elo <span class="tag">人评</span></h4>
+      <p>并排（side-by-side）人工比较，覆盖多样的 T2I 与 Editing 任务，维度包括整体偏好（overall preference）、设计质量（design quality）等，汇总为 Elo。<span class="src">模型卡 · Eval Methodology</span></p>
+      <p>结果表里给的是 Elo 点估计 ± 区间；评测集规模、评审人数、每对比较次数、Elo 锚点、± 的统计含义<span class="nd">原文未披露</span>。</p></div>
+    <div class="card mod"><h4>单边 AutoRater → 0–1 分 <span class="tag">自动</span></h4>
+      <p>对单张输出打分（single sided，不做成对比较），覆盖 factuality、text rendering、transparency 和 agentic tasks。<span class="src">模型卡 · Eval Methodology</span></p>
+      <p>AutoRater 是什么模型、评分标准、与人评的一致性如何校准<span class="nd">原文未披露</span>；0–1 分数没有给区间。</p></div>
+  </div>
+
+  <h3>方法论里的能力名 vs 结果表里的行</h3>
+  <p>两处用词不完全一致。下表按名称把它们对上；「分数类型」按方法论与数值形态（约 1000 ± 区间为 Elo，0–1 为 AutoRater 分）标注，是本页的对应，不是模型卡原表内容。</p>
+  <div class="tbl-wrap wide">
+  <table>
+    <thead><tr><th>方法论里的能力</th><th>结果表里的行</th><th>分数类型</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="4">T2I</td></tr>
+      <tr><td>i18n Text Rendering</td><td>Text Rendering</td><td>0–1 · AutoRater</td><td>多语种细分未报告</td></tr>
+      <tr><td>Factuality（world knowledge, EDU…）</td><td>World Knowledge</td><td>0–1 · AutoRater</td><td>EDU 等子项未单列</td></tr>
+      <tr><td>Tool-Use</td><td>Agentic Thinking</td><td>0–1 · AutoRater</td><td>名称不同，本页推测对应 agentic tasks</td></tr>
+      <tr><td>Visual Design</td><td>Visual Design</td><td>Elo · SxS 人评</td><td></td></tr>
+      <tr><td>Transparency</td><td>Transparency</td><td>0–1 · AutoRater</td><td></td></tr>
+      <tr><td>Font and Color control</td><td>Font Control / Color Control</td><td>Elo · SxS 人评</td><td>拆成两行</td></tr>
+      <tr><td>（方法论未列）</td><td>Layered SVG</td><td>Elo · SxS 人评</td><td>Nano Banana 2.1 未报告</td></tr>
+      <tr class="grp"><td colspan="4">Editing</td></tr>
+      <tr><td>Stylization</td><td>Stylization</td><td>Elo · SxS 人评</td><td></td></tr>
+      <tr><td>Character Editing</td><td>Character Consistency</td><td>Elo · SxS 人评</td><td>名称不同</td></tr>
+      <tr><td>Ink（doodle）based Editing</td><td>Mask/Ink-Based Editing</td><td>Elo · SxS 人评</td><td>结果行另含 mask</td></tr>
+      <tr><td>Product Recontextualization</td><td>Product Consistency</td><td>Elo · SxS 人评</td><td>名称不同</td></tr>
+      <tr><td>Precise local editing</td><td>Precise Edit</td><td>0–1</td><td>不在 AutoRater 点名的四个维度里，打分方式未说明</td></tr>
+      <tr><td>（方法论未列）</td><td>Layer Decomposition</td><td>Elo · SxS 人评</td><td>Nano Banana 2.1 未报告</td></tr>
+      <tr class="grp"><td colspan="4">其他</td></tr>
+      <tr><td>Multi-Turn（static / dynamic）</td><td class="nd">无</td><td>—</td><td>未公布分数</td></tr>
+      <tr><td>Regression sets</td><td class="nd">无</td><td>—</td><td>未公布分数</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="tbl-note wide">左两列名称照抄模型卡 Evaluation · Approach 与 Results；右两列为本页标注。</p>
+</section>
+
+<!-- 05 评测结果 -->
+<section class="sec" id="results">
+  <div class="sec-head"><div class="sec-num">05 · RESULTS</div><h2>评测结果（模型卡两张表）</h2><p class="sec-intro">结果截至 2026 年 12 月。三列对比对象照抄原表；Nano Banana 3 与 Nano Banana 2.1 都是 Thinking 模式。<span class="src">模型卡 · Results</span></p></div>
+
+  <h3>Capabilities: Text-to-Image</h3>
+  <div class="tbl-wrap wide">
+  <table>
+    <thead><tr><th>Capability Benchmark</th><th>分数类型（本页标注）</th><th class="q">Nano Banana 3 (Thinking)</th><th>Nano Banana 2.1 (Thinking)</th><th>GPT-Image-2.5 Sunburst</th></tr></thead>
+    <tbody>
+      <tr><td>Visual Design</td><td>Elo</td><td class="q best">1015 ± 19.5</td><td>993 ± 13.0</td><td>1012 ± 13.0</td></tr>
+      <tr><td>Color Control</td><td>Elo</td><td class="q flag">1033 ± 20.5</td><td>879 ± 14.5</td><td class="best">1146 ± 17.0</td></tr>
+      <tr><td>Font Control</td><td>Elo</td><td class="q flag">1034 ± 19.5</td><td>926 ± 15.0</td><td class="best">1045 ± 14.0</td></tr>
+      <tr><td>World Knowledge</td><td>0–1</td><td class="q best">0.776</td><td>0.600</td><td>0.738</td></tr>
+      <tr><td>Text Rendering</td><td>0–1</td><td class="q best">0.716</td><td>0.592</td><td>0.652</td></tr>
+      <tr><td>Transparency</td><td>0–1</td><td class="q best">0.93</td><td>0.429</td><td>0.922</td></tr>
+      <tr><td>Agentic Thinking</td><td>0–1</td><td class="q best">0.601</td><td>0.201</td><td>0.450</td></tr>
+      <tr><td>Layered SVG</td><td>Elo</td><td class="q best">1093 ± 14</td><td>-</td><td>994 ± 18</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Capabilities: Editing</h3>
+  <div class="tbl-wrap wide">
+  <table>
+    <thead><tr><th>Capability Benchmark</th><th>分数类型（本页标注）</th><th class="q">Nano Banana 3 (Thinking)</th><th>Nano Banana 2.1 (Thinking)</th><th>GPT-Image-2.5 Sunburst</th></tr></thead>
+    <tbody>
+      <tr><td>Character Consistency</td><td>Elo</td><td class="q best">1053 ± 14</td><td>960 ± 20</td><td>1016 ± 9</td></tr>
+      <tr><td>Mask/Ink-Based Editing</td><td>Elo</td><td class="q best">1072 ± 16</td><td>972 ± 14</td><td>1065 ± 16</td></tr>
+      <tr><td>Layer Decomposition</td><td>Elo</td><td class="q best">1109 ± 24</td><td>-</td><td>997 ± 17</td></tr>
+      <tr><td>Product Consistency</td><td>Elo</td><td class="q best">1053 ± 15</td><td>979 ± 12</td><td>1003 ± 11</td></tr>
+      <tr><td>Stylization</td><td>Elo</td><td class="q flag">1040 ± 17.5</td><td class="best">1098 ± 13.0</td><td>970 ± 11.5</td></tr>
+      <tr><td>Precise Edit</td><td>0–1</td><td class="q best">0.824</td><td>0.701</td><td>0.794</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">该行点估计最高（未考虑 ± 区间）</span><span class="k-q">Nano Banana 3 列</span><span>橙框 = Nano Banana 3 在该行低于表中其他模型</span></div>
+  <p class="tbl-note wide">数字逐个照抄模型卡 Results 两张表；「-」= 原表未报告。原表表头为「Capability Benchmark Notes」，抽取文本中 Notes 列无内容，本页省略，另加「分数类型」一列（本页按方法论标注，不是原表内容）。Editing 表原文的误差写作「+/-」（如 1053 +/- 14），本页统一写成「±」，数字不变。± 是置信区间还是标准差、置信水平多少，原文未说明。</p>
+
+  <div class="card diagram wide">
+    <svg class="chart" viewBox="0 0 760 460" role="img" aria-label="模型卡 Elo 结果点估计与区间：Nano Banana 3、Nano Banana 2.1、GPT-Image-2.5 Sunburst，横轴从 850 起">
+      <text x="0" y="16" class="ch-t">Elo（SxS 人评）点估计 ± 区间 · 横轴从 850 起，不从 0 起</text>
+      <text x="760" y="16" text-anchor="end" class="ch-src">据模型卡 Results 重绘</text>
+      <g transform="translate(0,40)"><circle cx="6" cy="0" r="5" class="bar-q"/><text x="16" y="4" class="ch-lbl">Nano Banana 3 (Thinking)</text><rect x="196.5" y="-4.5" width="9" height="9" rx="1.5" class="bar-qi"/><text x="212" y="4" class="ch-lbl">Nano Banana 2.1 (Thinking)</text><path d="M398 -6 L404 0 L398 6 L392 0 Z" style="fill:var(--warm)"/><text x="410" y="4" class="ch-lbl">GPT-Image-2.5 Sunburst</text></g>
+      <text x="760" y="66" text-anchor="end" class="ch-ax">NB3 − 另两列较高者</text>
+      <line x1="200.0" y1="72" x2="200.0" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="200.0" y="436" text-anchor="middle" class="ch-ax">850</text>
+      <line x1="264.3" y1="72" x2="264.3" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="264.3" y="436" text-anchor="middle" class="ch-ax">900</text>
+      <line x1="328.6" y1="72" x2="328.6" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="328.6" y="436" text-anchor="middle" class="ch-ax">950</text>
+      <line x1="392.9" y1="72" x2="392.9" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="392.9" y="436" text-anchor="middle" class="ch-ax">1000</text>
+      <line x1="457.1" y1="72" x2="457.1" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="457.1" y="436" text-anchor="middle" class="ch-ax">1050</text>
+      <line x1="521.4" y1="72" x2="521.4" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="521.4" y="436" text-anchor="middle" class="ch-ax">1100</text>
+      <line x1="585.7" y1="72" x2="585.7" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="585.7" y="436" text-anchor="middle" class="ch-ax">1150</text>
+      <line x1="650.0" y1="72" x2="650.0" y2="420" style="stroke:var(--line);stroke-width:1"/>
+      <text x="650.0" y="436" text-anchor="middle" class="ch-ax">1200</text>
+      <line x1="200" y1="420" x2="650" y2="420" class="axis"/>
+      <text x="0" y="84" class="ch-ax">TEXT-TO-IMAGE</text>
+      <text x="0" y="113" class="ch-lbl">Visual Design</text>
+      <g><title>Nano Banana 3 (Thinking) · Visual Design：1015 ± 19.5</title><rect x="387.1" y="99" width="50.1" height="2" rx="1" class="bar-q"/><circle cx="412.1" cy="100" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Visual Design：993 ± 13.0</title><rect x="367.1" y="108" width="33.4" height="2" rx="1" class="bar-qi"/><rect x="379.4" y="104.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Visual Design：1012 ± 13.0</title><rect x="391.6" y="117" width="33.4" height="2" rx="1" style="fill:var(--warm)"/><path d="M408.3 112 L414.3 118 L408.3 124 L402.3 118 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="113" text-anchor="end" class="ch-val">+3</text>
+      <text x="0" y="147" class="ch-lbl">Color Control</text>
+      <g><title>Nano Banana 3 (Thinking) · Color Control：1033 ± 20.5</title><rect x="408.9" y="133" width="52.7" height="2" rx="1" class="bar-q"/><circle cx="435.3" cy="134" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Color Control：879 ± 14.5</title><rect x="218.6" y="142" width="37.3" height="2" rx="1" class="bar-qi"/><rect x="232.8" y="138.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Color Control：1146 ± 17.0</title><rect x="558.7" y="151" width="43.7" height="2" rx="1" style="fill:var(--warm)"/><path d="M580.6 146 L586.6 152 L580.6 158 L574.6 152 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="147" text-anchor="end" class="ch-val">−113</text>
+      <text x="0" y="181" class="ch-lbl">Font Control</text>
+      <g><title>Nano Banana 3 (Thinking) · Font Control：1034 ± 19.5</title><rect x="411.5" y="167" width="50.1" height="2" rx="1" class="bar-q"/><circle cx="436.6" cy="168" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Font Control：926 ± 15.0</title><rect x="278.4" y="176" width="38.6" height="2" rx="1" class="bar-qi"/><rect x="293.2" y="172.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Font Control：1045 ± 14.0</title><rect x="432.7" y="185" width="36.0" height="2" rx="1" style="fill:var(--warm)"/><path d="M450.7 180 L456.7 186 L450.7 192 L444.7 186 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="181" text-anchor="end" class="ch-val">−11</text>
+      <text x="0" y="215" class="ch-lbl">Layered SVG</text>
+      <g><title>Nano Banana 3 (Thinking) · Layered SVG：1093 ± 14</title><rect x="494.4" y="201" width="36.0" height="2" rx="1" class="bar-q"/><circle cx="512.4" cy="202" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="204" y="214" class="ch-ax">Nano Banana 2.1：未报告</text>
+      <g><title>GPT-Image-2.5 Sunburst · Layered SVG：994 ± 18</title><rect x="362.0" y="219" width="46.3" height="2" rx="1" style="fill:var(--warm)"/><path d="M385.1 214 L391.1 220 L385.1 226 L379.1 220 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="215" text-anchor="end" class="ch-val">+99</text>
+      <text x="0" y="238" class="ch-ax">EDITING</text>
+      <text x="0" y="267" class="ch-lbl">Character Consistency</text>
+      <g><title>Nano Banana 3 (Thinking) · Character Consistency：1053 ± 14</title><rect x="443.0" y="253" width="36.0" height="2" rx="1" class="bar-q"/><circle cx="461.0" cy="254" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Character Consistency：960 ± 20</title><rect x="315.7" y="262" width="51.4" height="2" rx="1" class="bar-qi"/><rect x="336.9" y="258.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Character Consistency：1016 ± 9</title><rect x="401.9" y="271" width="23.1" height="2" rx="1" style="fill:var(--warm)"/><path d="M413.4 266 L419.4 272 L413.4 278 L407.4 272 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="267" text-anchor="end" class="ch-val">+37</text>
+      <text x="0" y="301" class="ch-lbl">Mask/Ink-Based Editing</text>
+      <g><title>Nano Banana 3 (Thinking) · Mask/Ink-Based Editing：1072 ± 16</title><rect x="464.9" y="287" width="41.1" height="2" rx="1" class="bar-q"/><circle cx="485.4" cy="288" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Mask/Ink-Based Editing：972 ± 14</title><rect x="338.9" y="296" width="36.0" height="2" rx="1" class="bar-qi"/><rect x="352.4" y="292.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Mask/Ink-Based Editing：1065 ± 16</title><rect x="455.9" y="305" width="41.1" height="2" rx="1" style="fill:var(--warm)"/><path d="M476.4 300 L482.4 306 L476.4 312 L470.4 306 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="301" text-anchor="end" class="ch-val">+7</text>
+      <text x="0" y="335" class="ch-lbl">Layer Decomposition</text>
+      <g><title>Nano Banana 3 (Thinking) · Layer Decomposition：1109 ± 24</title><rect x="502.1" y="321" width="61.7" height="2" rx="1" class="bar-q"/><circle cx="533.0" cy="322" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="204" y="334" class="ch-ax">Nano Banana 2.1：未报告</text>
+      <g><title>GPT-Image-2.5 Sunburst · Layer Decomposition：997 ± 17</title><rect x="367.1" y="339" width="43.7" height="2" rx="1" style="fill:var(--warm)"/><path d="M389.0 334 L395.0 340 L389.0 346 L383.0 340 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="335" text-anchor="end" class="ch-val">+112</text>
+      <text x="0" y="369" class="ch-lbl">Product Consistency</text>
+      <g><title>Nano Banana 3 (Thinking) · Product Consistency：1053 ± 15</title><rect x="441.7" y="355" width="38.6" height="2" rx="1" class="bar-q"/><circle cx="461.0" cy="356" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Product Consistency：979 ± 12</title><rect x="350.4" y="364" width="30.9" height="2" rx="1" class="bar-qi"/><rect x="361.4" y="360.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Product Consistency：1003 ± 11</title><rect x="382.6" y="373" width="28.3" height="2" rx="1" style="fill:var(--warm)"/><path d="M396.7 368 L402.7 374 L396.7 380 L390.7 374 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="369" text-anchor="end" class="ch-val">+50</text>
+      <text x="0" y="403" class="ch-lbl">Stylization</text>
+      <g><title>Nano Banana 3 (Thinking) · Stylization：1040 ± 17.5</title><rect x="421.8" y="389" width="45.0" height="2" rx="1" class="bar-q"/><circle cx="444.3" cy="390" r="5" class="bar-q" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>Nano Banana 2.1 (Thinking) · Stylization：1098 ± 13.0</title><rect x="502.1" y="398" width="33.4" height="2" rx="1" class="bar-qi"/><rect x="514.4" y="394.5" width="9" height="9" rx="1.5" class="bar-qi" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <g><title>GPT-Image-2.5 Sunburst · Stylization：970 ± 11.5</title><rect x="339.5" y="407" width="29.6" height="2" rx="1" style="fill:var(--warm)"/><path d="M354.3 402 L360.3 408 L354.3 414 L348.3 408 Z" style="fill:var(--warm)" style="stroke:var(--card);stroke-width:1.5"/></g>
+      <text x="760" y="403" text-anchor="end" class="ch-val">−58</text>
+      <text x="425" y="452" text-anchor="middle" class="ch-ax">Elo（各行独立比较）</text>
+    </svg>
+    <div class="cap">据模型卡 Results 数字重绘。点 = Elo 点估计，横线 = ± 区间；<b>横轴从 850 起，不从 0 起</b>，横向距离只表示 Elo 差，不表示倍数。不同能力项的 Elo 是否同一评分池、锚点是否一致，原文未说明，只宜比较同一行内的三个模型。右列为本页计算的「Nano Banana 3 − 该行另两列中较高者」。</div>
+  </div>
+
+  <div class="card diagram wide">
+    <svg class="chart" viewBox="0 0 760 318" role="img" aria-label="模型卡 0 到 1 分数：World Knowledge、Text Rendering、Transparency、Agentic Thinking、Precise Edit">
+      <text x="0" y="16" class="ch-t">0–1 分数（单边 AutoRater 等）· 横轴从 0 起</text>
+      <text x="760" y="16" text-anchor="end" class="ch-src">据模型卡 Results 重绘</text>
+      <g transform="translate(0,40)"><rect x="0" y="-5" width="12" height="9" rx="2" class="bar-q"/><text x="16" y="4" class="ch-lbl">Nano Banana 3 (Thinking)</text><rect x="194" y="-5" width="12" height="9" rx="2" class="bar-qi"/><text x="212" y="4" class="ch-lbl">Nano Banana 2.1 (Thinking)</text><rect x="392" y="-5" width="12" height="9" rx="2" style="fill:var(--warm)"/><text x="410" y="4" class="ch-lbl">GPT-Image-2.5 Sunburst</text></g>
+      <line x1="200.0" y1="62" x2="200.0" y2="292" style="stroke:var(--line);stroke-width:1"/>
+      <text x="200.0" y="308" text-anchor="middle" class="ch-ax">0</text>
+      <line x1="320.0" y1="62" x2="320.0" y2="292" style="stroke:var(--line);stroke-width:1"/>
+      <text x="320.0" y="308" text-anchor="middle" class="ch-ax">0.25</text>
+      <line x1="440.0" y1="62" x2="440.0" y2="292" style="stroke:var(--line);stroke-width:1"/>
+      <text x="440.0" y="308" text-anchor="middle" class="ch-ax">0.5</text>
+      <line x1="560.0" y1="62" x2="560.0" y2="292" style="stroke:var(--line);stroke-width:1"/>
+      <text x="560.0" y="308" text-anchor="middle" class="ch-ax">0.75</text>
+      <line x1="680.0" y1="62" x2="680.0" y2="292" style="stroke:var(--line);stroke-width:1"/>
+      <text x="680.0" y="308" text-anchor="middle" class="ch-ax">1</text>
+      <line x1="200" y1="292" x2="680" y2="292" class="axis"/>
+      <text x="0" y="87" class="ch-lbl">World Knowledge</text><text x="0" y="100" class="ch-ax">T2I</text>
+      <g><title>Nano Banana 3 (Thinking) · World Knowledge：0.776</title><rect x="200" y="70" width="372.5" height="9" rx="3" class="bar-q"/></g><text x="578.5" y="78" class="ch-val">0.776</text>
+      <g><title>Nano Banana 2.1 (Thinking) · World Knowledge：0.600</title><rect x="200" y="81" width="288.0" height="9" rx="3" class="bar-qi"/></g><text x="494.0" y="89" class="ch-val">0.600</text>
+      <g><title>GPT-Image-2.5 Sunburst · World Knowledge：0.738</title><rect x="200" y="92" width="354.2" height="9" rx="3" style="fill:var(--warm)"/></g><text x="560.2" y="100" class="ch-val">0.738</text>
+      <text x="0" y="133" class="ch-lbl">Text Rendering</text><text x="0" y="146" class="ch-ax">T2I</text>
+      <g><title>Nano Banana 3 (Thinking) · Text Rendering：0.716</title><rect x="200" y="116" width="343.7" height="9" rx="3" class="bar-q"/></g><text x="549.7" y="124" class="ch-val">0.716</text>
+      <g><title>Nano Banana 2.1 (Thinking) · Text Rendering：0.592</title><rect x="200" y="127" width="284.2" height="9" rx="3" class="bar-qi"/></g><text x="490.2" y="135" class="ch-val">0.592</text>
+      <g><title>GPT-Image-2.5 Sunburst · Text Rendering：0.652</title><rect x="200" y="138" width="313.0" height="9" rx="3" style="fill:var(--warm)"/></g><text x="519.0" y="146" class="ch-val">0.652</text>
+      <text x="0" y="179" class="ch-lbl">Transparency</text><text x="0" y="192" class="ch-ax">T2I</text>
+      <g><title>Nano Banana 3 (Thinking) · Transparency：0.93</title><rect x="200" y="162" width="446.4" height="9" rx="3" class="bar-q"/></g><text x="652.4" y="170" class="ch-val">0.93</text>
+      <g><title>Nano Banana 2.1 (Thinking) · Transparency：0.429</title><rect x="200" y="173" width="205.9" height="9" rx="3" class="bar-qi"/></g><text x="411.9" y="181" class="ch-val">0.429</text>
+      <g><title>GPT-Image-2.5 Sunburst · Transparency：0.922</title><rect x="200" y="184" width="442.6" height="9" rx="3" style="fill:var(--warm)"/></g><text x="648.6" y="192" class="ch-val">0.922</text>
+      <text x="0" y="225" class="ch-lbl">Agentic Thinking</text><text x="0" y="238" class="ch-ax">T2I</text>
+      <g><title>Nano Banana 3 (Thinking) · Agentic Thinking：0.601</title><rect x="200" y="208" width="288.5" height="9" rx="3" class="bar-q"/></g><text x="494.5" y="216" class="ch-val">0.601</text>
+      <g><title>Nano Banana 2.1 (Thinking) · Agentic Thinking：0.201</title><rect x="200" y="219" width="96.5" height="9" rx="3" class="bar-qi"/></g><text x="302.5" y="227" class="ch-val">0.201</text>
+      <g><title>GPT-Image-2.5 Sunburst · Agentic Thinking：0.450</title><rect x="200" y="230" width="216.0" height="9" rx="3" style="fill:var(--warm)"/></g><text x="422.0" y="238" class="ch-val">0.450</text>
+      <text x="0" y="271" class="ch-lbl">Precise Edit</text><text x="0" y="284" class="ch-ax">Editing</text>
+      <g><title>Nano Banana 3 (Thinking) · Precise Edit：0.824</title><rect x="200" y="254" width="395.5" height="9" rx="3" class="bar-q"/></g><text x="601.5" y="262" class="ch-val">0.824</text>
+      <g><title>Nano Banana 2.1 (Thinking) · Precise Edit：0.701</title><rect x="200" y="265" width="336.5" height="9" rx="3" class="bar-qi"/></g><text x="542.5" y="273" class="ch-val">0.701</text>
+      <g><title>GPT-Image-2.5 Sunburst · Precise Edit：0.794</title><rect x="200" y="276" width="381.1" height="9" rx="3" style="fill:var(--warm)"/></g><text x="587.1" y="284" class="ch-val">0.794</text>
+    </svg>
+    <div class="cap">据模型卡 Results 数字重绘。0–1 分数，横轴从 0 起；原表没有给这些分数的区间或样本量。Precise Edit 属于 Editing 表，其余四项属于 T2I 表。</div>
+  </div>
+
+  <h3>怎么读这两张表</h3>
+  <ul>
+    <li><b>相对 GPT-Image-2.5 Sunburst，Elo 差距最大的四行：</b>Color Control −113、Layer Decomposition +112、Layered SVG +99、Stylization +70；其余 Elo 行差距在 3 到 50 之间（Font Control −11）。<span class="src calc">本页计算</span><span class="src">模型卡 · Results</span></li>
+    <li><b>相对上一代 Nano Banana 2.1：</b>Color Control +154、Font Control +108、Mask/Ink-Based Editing +100、Character Consistency +93、Product Consistency +74、Visual Design +22，Stylization −58；0–1 分里 Transparency 0.429 → 0.93、Agentic Thinking 0.201 → 0.601 提升最多。<span class="src calc">本页计算</span><span class="src">模型卡 · Results</span></li>
+    <li><b>按 ± 区间粗看（± 含义未说明）：</b>Visual Design（1015 ± 19.5 vs 1012 ± 13.0）、Font Control（1034 ± 19.5 vs 1045 ± 14.0）、Mask/Ink-Based Editing（1072 ± 16 vs 1065 ± 16）与表中最接近对手的区间重叠，差距不一定成立；Color Control、Stylization 的落后与 Character Consistency、Product Consistency、Layer Decomposition、Layered SVG 的领先，区间都不重叠。<span class="src calc">本页计算</span></li>
+    <li><b>0–1 分没有区间：</b>Transparency 0.93 vs 0.922、Precise Edit 0.824 vs 0.794 这类小差距无法判断是否显著。<span class="src">模型卡 · Results</span></li>
+    <li><b>Elo 差换算成胜率需要标度和锚点，</b>原文都没给，本页不做换算。</li>
+  </ul>
+</section>
+
+<!-- 06 博客 -->
+<section class="sec" id="blog">
+  <div class="sec-head"><div class="sec-num">06 · BLOG CLAIMS</div><h2>博客里的新能力（厂商自述）</h2><p class="sec-intro">以下全部是博客的能力描述与演示；每条后面注明模型卡里有没有对应的分数（按名称对应，本页标注）。</p></div>
+
+  <ul>
+    <li><b>点选 / 涂鸦 / 文字隔离物体。</b>用空间理解从一次点击、涂鸦或文字描述找到物体的像素边界，只改这一个物体，场景其余部分完全不动。模型卡对应：Mask/Ink-Based Editing 1072 ± 16、Precise Edit 0.824。<span class="src">博客 · Isolate anything</span></li>
+    <li><b>把平面图拆成图层。</b>拆出背景、物体、文字等独立图层，并补全每层被遮挡的部分。模型卡对应：Layer Decomposition 1109 ± 24。<span class="src">博客 · Split any image into layers</span></li>
+    <li><b>颜色与字体控制。</b>用 hex 色值给物体改色，或指定字体名改文字样式。模型卡对应：Color Control 1033 ± 20.5、Font Control 1034 ± 19.5（两项都低于 GPT-Image-2.5 Sunburst）。<span class="src">博客 · Color and font control</span></li>
+    <li><b>透明背景。</b>生成透明底贴纸、图标、素材，或从已有图中抠出主体。模型卡对应：Transparency 0.93。<span class="src">博客 · Make any background transparent</span></li>
+    <li><b>可编辑文字与场景感知效果（SVG）。</b>在 API 或 Google Flow 请求 SVG 输出，得到带可编辑文字的分层文件；阴影随场景变化、标签贴合曲面、倒影响应水面等背景元素。模型卡对应：Layered SVG 1093 ± 14；「自适应场景效果」无对应分数。<span class="src">博客 · Live editable text and scene-aware effects</span></li>
+    <li><b>多轮一致性。</b>逐步修改场景，更紧地跟随变化的指令，其余构图保持不变。模型卡对应：Multi-Turn 列在能力集里，但<span class="nd">无分数</span>。<span class="src">博客 · Multi-turn consistency</span></li>
+    <li><b>主体一致性。</b>人物与产品跨场景保持可识别。模型卡对应：Character Consistency 1053 ± 14、Product Consistency 1053 ± 15。<span class="src">博客 · Subject consistency</span></li>
+    <li><b>文字渲染与本地化。</b>渲染清晰可读的文字，或翻译已有画面中的文案。模型卡对应：Text Rendering 0.716。<span class="src">博客 · Text rendering and localization</span></li>
+    <li><b>画质与放大。</b>原生 1K、2K 输出，可放大到 4K、8K；光照、纹理、指令遵循有改进。模型卡对应：<span class="nd">无分数</span>（Visual Design Elo 衡量设计质量，不是分辨率）。<span class="src">博客 · Visual quality and upscaling</span></li>
+    <li><b>品牌与风格控制。</b>用多张参考图让一组图保持同一设计体系。模型卡对应：Stylization 1040 ± 17.5 可能相关，但未说明是否多参考图设置。<span class="src">博客 · Brand and style control</span></li>
+    <li><b>真实世界知识。</b>基于 Gemini 的世界知识与网页搜索，更准确地渲染具体对象与真实概念。模型卡对应：World Knowledge 0.776；Agentic Thinking 0.601 可能相关。<span class="src">博客 · Real-world knowledge</span></li>
+    <li><b>宽高比适配。</b>模型卡对应：<span class="nd">无分数</span>。<span class="src">博客 · Aspect ratios</span></li>
+  </ul>
+  <p>博客还提到与 ZHA、Temi Coker 等创作者合作，以及 Adobe、Figma Weave、Comfy、Unreal Engine 的集成；没有给出任何量化数据。<span class="src">博客</span></p>
+</section>
+
+<!-- 07 自列局限与安全 -->
+<section class="sec" id="known">
+  <div class="sec-head"><div class="sec-num">07 · KNOWN LIMITATIONS &amp; SAFETY</div><h2>模型卡自列局限与安全</h2></div>
+
+  <h3>Known Limitations（逐条翻译）</h3>
+  <ol>
+    <li>可能出现基础模型的一般性局限，例如幻觉；也可能偶尔变慢或超时。</li>
+    <li>以下几方面仍有质量提升空间：
+      <ul>
+        <li>小字渲染差（1K 输出中常常模糊），长段落、整页长度的文字渲染也差；</li>
+        <li>输入图与生成图之间的人物一致性并不总是完美；</li>
+        <li>基于 mask / 涂鸦的编辑中，指令只被部分遵循，涂鸦笔迹会残留（ink persistence）；</li>
+        <li>图像编辑中偶见「主体姿态沿用」：输入图的结构对齐被保留到了输出图中；</li>
+        <li>空间定位偶有混淆（例如左 / 右）；</li>
+        <li>结合世界知识、3D 推理和事实性来使用高级能力时，仍有局限。</li>
+      </ul>
+    </li>
+    <li>此外，团队在持续提升越狱抵抗能力，最近加强了 Frontier Safety 方面的缓解措施。</li>
+    <li>Gemini 3.6 Flash 的知识截止为 2026 年 3 月：有些领域能拿到更新的信息，另一些领域的知识可能止于 2025 年 1 月（与 Gemini 3 模型家族一致）。更多局限见 Gemini 3.6 Flash 模型卡。</li>
+  </ol>
+  <p><span class="src">模型卡 · Known Limitations</span></p>
+
+  <p><b>适用场景（模型卡自述）。</b>需要专业级精度与控制、多次快速迭代的图像创作与编辑；海报与复杂图表里的清晰文字；真实世界知识；多语种本地化文字渲染。<span class="src">模型卡 · Benefit and Intended Usage</span></p>
+
+  <h3>安全（只记结论）</h3>
+  <ul>
+    <li><b>评测方法：</b>指向 Gemini 3.6 Flash 与 Gemini 3.1 Flash Image 模型卡；安全政策指向 Gemini 3.6 Flash 模型卡。<span class="src">模型卡 · Evaluation Approach / Safety Policies</span></li>
+    <li><b>人工红队：</b>由模型开发团队之外的专家团队进行；按儿童安全标准评估；内容安全（含儿童安全）表现与 Gemini 3 Flash 相近或更好；红队范围还覆盖严格政策之外的问题，并与 Gemini 3.1 Pro 比较，未发现严重问题。没有给数字。<span class="src">模型卡 · Human Red Teaming Results</span></li>
+    <li><b>前沿安全：</b>依赖对 Gemini 3.1 Pro 与 Gemini 3.7 Flash 的评估，两者未达到任何 T/CCL；评估认为 Nano Banana 3 相比两者没有有意义的新能力或明显性能提升，因此「同样不太可能」达到 T/CCL。由 Gemini 4 Hydrogen 等提供的扩展能力，另见其模型卡。<span class="src">模型卡 · Frontier Safety Assessment</span></li>
+    <li><b>缓解措施：</b>预训练用多样化的合成 caption，提升对广泛概念的准确表达；后训练部署生产级过滤器；输出带 SynthID 水印与 C2PA Content Credentials。<span class="src">模型卡 · Risks and Mitigations</span></li>
+  </ul>
+</section>
+
+<!-- 08 启示 -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / JUDGE</div>
+    <h2>对图像编辑数据、评测与 judge 的启示</h2>
+    <p class="sec-intro">每条先写模型卡怎么做（带出处），再给一条可迁移做法。底色框内都是<b>迁移建议，不是模型卡内容</b>。</p>
+
+    <div class="impl-group">评测集设计</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>按能力维度切集，每个维度单独出分</h4>
+        <p class="paper">模型卡：T2I 与 Editing 各列一组能力（Stylization、Character Editing、Ink-based、Product Recontextualization、Precise local editing…），结果表逐项给分，没有总分<span class="src">Evaluation · Approach / Results</span>。正因为逐项报，才看得出 Stylization 比上一代低 58<span class="src calc">本页计算</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>编辑评测集按能力维度分桶并分别出分，发版看板默认展开到维度，不只看总胜率；任何维度相对上一版下降都要单列说明。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>回归集取自前几代的热门用例</h4>
+        <p class="paper">模型卡：回归集来自 Nano Banana、Nano Banana Pro、Nano Banana 2.1 上观察到的热门用例，用来确认没有明显回退；未公布分数<span class="src">Evaluation · Approach</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>从线上日志按编辑类型频次抽热门用例，冻结成回归集，与能力集分开维护；能力集追新能力，回归集守老用户最常用的场景，两边分开报分。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>多轮编辑单列，并分静态与动态</h4>
+        <p class="paper">模型卡：Multi-Turn 覆盖 static 与 dynamic 两类对话，但没有定义也没有分数<span class="src">Evaluation · Approach</span>；博客称多轮编辑时「其余构图保持不变」<span class="src">博客 · Multi-turn consistency</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>可把「指令序列事先写死」和「下一轮指令依上一轮输出而定」分成两类；每轮记录非编辑区域的累计变化与身份一致性，看误差是否随轮数累积。</p></div>
+    </div>
+
+    <div class="impl-group">打分与 judge</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">J1</span>主观维度用 SxS 人评 Elo，并报区间</h4>
+        <p class="paper">模型卡：overall preference、design quality 等用并排人评汇总成 Elo，表中给 ± 区间<span class="src">Eval Methodology / Results</span>；但评测集规模、评审人数、锚点都没写。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>内部报告固定写明 prompt 数、每对比较次数、评审人数、锚点模型与区间算法（如 bootstrap）；区间重叠的差距不写成「领先」。</p></div>
+      <div class="impl"><h4><span class="ix">J2</span>能写出判据的维度用单边 AutoRater</h4>
+        <p class="paper">模型卡：factuality、text rendering、transparency、agentic tasks 用单边 AutoRater 打 0–1 分<span class="src">Eval Methodology</span>；AutoRater 模型与校准方式未披露。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>透明度能直接读 alpha 通道、文字能 OCR 比对的，先做程序化检查，VLM judge 只判剩下的部分；每个 judge 维度在人工标注的 held-out 集上报与人的一致率。</p></div>
+      <div class="impl"><h4><span class="ix">J3</span>mask / 涂鸦编辑的专项失败模式</h4>
+        <p class="paper">模型卡自列：mask / 涂鸦编辑中指令只被部分遵循、涂鸦笔迹残留；编辑中偶见输入图姿态被沿用<span class="src">Known Limitations</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>judge rubric 加三个是非题：mask 外是否被改动、涂鸦笔迹是否残留在输出里、该变的姿态是否没变。数据侧把带笔迹残留的结果图当负例滤掉。</p></div>
+      <div class="impl"><h4><span class="ix">J4</span>左右等空间关系单独测</h4>
+        <p class="paper">模型卡自列：空间定位偶有混淆（如左 / 右）<span class="src">Known Limitations</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>给 judge 做翻转一致性测试：图像水平翻转、指令里的左右互换，判分应不变；caption 中带方位词的样本单独抽检。</p></div>
+    </div>
+
+    <div class="impl-group">数据与 caption</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>文字渲染按字号与长度分桶</h4>
+        <p class="paper">模型卡自列：小字在 1K 输出中常模糊，长段落、整页长度的文字渲染差<span class="src">Known Limitations</span>；结果表只有一个 Text Rendering 总分 0.716<span class="src">Results</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>文字类评测与训练数据都按「字号 × 文本长度 × 输出分辨率」分桶统计；OCR 判分在原始分辨率上跑，不先缩图。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>多样化合成 caption</h4>
+        <p class="paper">模型卡：预训练用多样化的合成 caption，提升模型准确表达各种概念的能力<span class="src">Risks and Mitigations</span>；具体做法未披露。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>同一张图用多个 captioner / 多种模板生成多条 caption，按概念词表统计覆盖与重复；编辑指令同样保留多种写法，训练时采样。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>分层与透明是单独的能力维度</h4>
+        <p class="paper">模型卡：Layer Decomposition、Layered SVG、Transparency 各自单独出分<span class="src">Results</span>；博客称拆层时会补全被遮挡部分<span class="src">博客 · Split any image into layers</span>。</p>
+        <p class="do"><b>迁移建议，不是模型卡内容：</b>若编辑基模要支持分层或透明输出，数据需带 alpha / 图层真值；评测把「图层边界精度」和「被遮挡区域补全质量」分开打分。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有模型卡与官方博客。</b>没有论文或技术报告。架构、训练数据、数据处理、硬件、软件全部只写「adapted from Gemini 3.6 Flash，见 Gemini 3.6 Flash 模型卡」，本页无从核对；参数量未披露。本页依据模型卡网页文本整理，博客示例图片未抓取。<span class="src">模型卡 · Architecture / Model Data / Implementation</span></li>
+    <li class="key"><b>所有评测都是内部集。</b>Elo 来自 SxS 人评，只给相对分与 ± 区间，没有说明评测集规模、评审人数、Elo 锚点，也没说明 ± 的统计含义；0–1 分数来自单边 AutoRater，未说明 AutoRater 是什么模型、如何校准，且没有区间。Precise Edit 不在 AutoRater 点名的维度里，打分方式未说明。Multi-Turn 与回归集没有公布分数。<span class="src">模型卡 · Evaluation</span></li>
+    <li class="key"><b>并非全面领先。</b>Color Control（1033 vs 1146）、Font Control（1034 vs 1045）低于表中第三列 GPT-Image-2.5 Sunburst；Stylization（1040）低于 Nano Banana 2.1（1098）。<span class="src">模型卡 · Results</span></li>
+    <li class="key"><b>对比设置不对称、不透明。</b>「Nano Banana 3 (Thinking)」是 Thinking 模式下的结果，非 Thinking 模式未报告；GPT-Image-2.5 Sunburst 用的什么设置、何时测得，原文未说明。部分扩展能力由 Gemini 4 Hydrogen 等其他模型提供，表中分数是否包含这些能力未说明。<span class="src">模型卡 · Results / Model dependencies</span></li>
+    <li class="key"><b>输入规格表述不清。</b>输入一栏写「64K token 文本输入 + 图像，上下文最多 1M」（原文如此），两个数字的关系不清。输出栏「图像 4K token」是 token 数，和博客的 4K / 8K 分辨率放大不是一回事。<span class="src">模型卡 · Inputs / Outputs</span></li>
+    <li class="key"><b>前沿安全结论是借来的。</b>结论是借用 Gemini 3.1 Pro / Gemini 3.7 Flash 的评估推断出来的，不是对本模型的直接评测；人工红队只有定性结论，没有数字。<span class="src">模型卡 · Frontier Safety Assessment / Human Red Teaming</span></li>
+    <li class="key"><b>博客能力多为演示与自述。</b>分层、透明背景、hex 调色、8K 放大等多为能力演示与厂商自述，「迄今最好的图像模型」同样无评测支撑；模型卡只对其中部分（Transparency、Layer Decomposition、Color Control 等）给了内部分数，8K 放大、自适应场景效果、宽高比、多参考图风格一致性没有任何分数。<span class="src">博客 · 模型卡 · Results</span></li>
+    <li><b>价格与性能口径缺失。</b>价格、延迟、吞吐、原生分辨率上限之外的放大方式（模型内还是后处理）均原文未披露。</li>
+    <li><b>交叉比较受限。</b>不同能力项的 Elo 是否同池、锚点是否一致未说明，本页图表只做同一行内比较；表内「领先 / 落后」按点估计标注，未做显著性检验。</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Google DeepMind《Nano Banana 3 — Model Card》（2026-12-08）与 Google 官方博客《Nano Banana 3 brings precise creative control to your images》（2026-12-08）的中文短记，不是完整深读。所有数字均来自这两份来源；两张图据模型卡数字重绘；博客示例图片未抓取，版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

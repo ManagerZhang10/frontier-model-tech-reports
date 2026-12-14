@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeMM-Embedding-Omni 深读 · 0.9B–35B-A3B 全模态嵌入模型族 · 前沿模型技术报告</title>
+<meta name="description" content="腾讯微信视觉团队 WeMM-Embedding-Omni 中文深读：WeMM-Video 底座上的全模态 bi-encoder，三阶段训练（全模态对齐 → 多教师蒸馏 → 闭集决策与多向量联合），MMEB-v3 / MAEB / MVEB / MTEB / MIEB-lite / Decision Index / 微信内部集评测，以及对图像编辑数据 / 评测 / caption 的启示。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 本页特有：架构示意图、配对柱状图 */
+  details.more .diagram { margin: 0; padding: 4px 0 0; }
+  .dg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dg-scroll svg { min-width: 860px; }
+  .dg-panel { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .dg-conn { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+  .dg-conn.dash { stroke-dasharray: 4 3; }
+  .dg-conn.acc { stroke: var(--accent); stroke-width: 1.7; }
+  .dg-conn.vis { stroke: var(--good); stroke-width: 1.3; }
+  .dg-conn.aud { stroke: var(--warm); stroke-width: 1.3; }
+  .dg-ah { fill: var(--muted); }
+  .dg-ah-acc { fill: var(--accent); }
+  .dg-aud { fill: var(--warm-soft); stroke: color-mix(in srgb, var(--warm) 50%, var(--line)); stroke-width: 1.2; }
+  .dg-visenc { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 45%, var(--line)); stroke-width: 1.2; }
+  .dg-opt { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
+  .dg-lane { fill: var(--muted); font: 600 10.5px var(--f-mono); letter-spacing: .08em; }
+  .tk-txt { fill: var(--bg-accent); stroke: var(--bar-other2); stroke-width: 1; }
+  .tk-ts { fill: var(--card); stroke: var(--bar-other2); stroke-width: 1; stroke-dasharray: 3 2; }
+  .tk-vis { fill: color-mix(in srgb, var(--good) 26%, var(--card)); stroke: var(--good); stroke-width: 1; }
+  .tk-aud { fill: color-mix(in srgb, var(--warm) 26%, var(--card)); stroke: var(--warm); stroke-width: 1; }
+  .tk-emb { fill: var(--accent); stroke: var(--accent); stroke-width: 1; }
+  .tk-l { fill: var(--ink-2); font: 600 9.5px var(--f-mono); }
+  .ch-delta { fill: var(--good); font: 700 11px var(--f-mono); }
+  .mk-star { font-size: 1.6em; line-height: 0; vertical-align: -.12em; }
+  .mk-star-s { font-size: 18px; }
+  .ch-mk { fill: var(--warm); font: 700 12.5px "IBM Plex Mono", "Apple Symbols", "Segoe UI Symbol", sans-serif; }
+  td sup { font-family: "IBM Plex Mono", "Apple Symbols", "Segoe UI Symbol", sans-serif; font-size: .82em; }
+  .flow.st3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stage .note { font-size: .8rem; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+  .stage dd { font-weight: 500; font-variant-numeric: normal; }
+  .cmp-tbl td { white-space: normal; text-align: left; vertical-align: top; min-width: 140px; }
+  .cmp-tbl td:first-child { white-space: nowrap; font-weight: 700; min-width: 0; }
+  .eqn { font: 500 .9rem/1.7 var(--f-mono); background: var(--bg-accent); border-radius: 8px; padding: 8px 12px; margin: 8px 0; overflow-x: auto; white-space: nowrap; }
+  .chart-legend .l5::before { background: var(--bar-other2); }
+  @media (max-width: 960px) { .flow.st3 { grid-template-columns: 1fr; } .flow.st3 .stage::after { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM（全模态嵌入模型 · 文本 / 图像 / 文档 / 音频 / 音视频）</div>
+    <h1>WeMM-Embedding-Omni<span class="sub">Pushing the Embedding Frontier Across Modalities, Tasks, and Scales</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>腾讯微信视觉团队</b>（WeChat Vision, Tencent Inc.）</span>
+      <span>发布 <b>2026-12-09</b>（arXiv v1）</span>
+      <span>论文 <b>arXiv:2612.15097</b></span>
+      <span>类别 <b>全模态 bi-encoder 嵌入（非生成式）</b></span>
+    </div>
+    <p class="lede">把微信的 WeMM-Embedding 从视觉-语言扩展到<b>全模态</b>：以自家 WeMM-Video 为底座，用一个双塔（bi-encoder）checkpoint 同时编码文本、图像、视觉文档、独立音频和<b>带原声的视频</b>，并在同一模型里加上多向量匹配和闭集选择。五个尺寸 0.9B–35B-A3B，三阶段训练（全模态对齐 → 精选子集 + 多教师蒸馏 → 决策与多向量联合）。MMEB-v3 最高 <b>65.4</b>，MAEB / MVEB 比此前最强基线高 <b>9.7 / 9.5</b> 分。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>发布权重 + 代码</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>0.9B / 3B / 5B / 9B / 35B-A3B（MoE，激活 3B）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M6 12h12M9 18h6"/></svg>1024–4096 维 · 全尺寸 MRL</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg>VLM / 全模态嵌入 · 检索 · 分类 · 闭集决策</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.15097" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://huggingface.co/collections/tencent/wemm-embedding" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>权重（Hugging Face）</a>
+      <a href="https://github.com/Tencent/WeMM-Embedding" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg>代码（GitHub）</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑数据的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#index">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均出自原文；<span class="src">表 N</span>/<span class="src">§N</span> 为出处，<span class="src calc">推算</span> 为本页计算。</div>
+  </nav>
+
+<main>
+
+<!-- ============ 01 速览 ============ -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><span class="stat-k">模型族</span><span class="stat-num">5 个尺寸</span><span class="stat-sub">0.9B / 3B / 5B / 9B 稠密 + 35B-A3B MoE（每 token 激活 3B）</span><span class="src">§3.1</span></div>
+    <div class="card stat"><span class="stat-k">嵌入维度</span><span class="stat-num">1024–4096</span><span class="stat-sub">全尺寸 MRL 前缀截断；35B-A3B 为 2048 维</span><span class="src">表 2</span></div>
+    <div class="card stat"><span class="stat-k">输入模态</span><span class="stat-num sm">文本 · 图像 · 文档 · 音频 · 音视频</span><span class="stat-sub">支持任意交织输入；视频可连同原声一起编码</span><span class="src">摘要 · §3.2</span></div>
+    <div class="card stat"><span class="stat-k">底座</span><span class="stat-num sm">WeMM-Video</span><span class="stat-sub">团队自研的开源全模态视频理解模型；各尺寸从对应骨干初始化</span><span class="src">§3.1</span></div>
+    <div class="card stat"><span class="stat-k">音频 token 率</span><span class="stat-num">5 / 10 tok/s</span><span class="stat-sub">Whisper + 窗口级 Q-Former；0.9B·3B 窗 0.2 s，其余 0.1 s</span><span class="src">表 2</span></div>
+    <div class="card stat"><span class="stat-k">训练</span><span class="stat-num sm">三阶段</span><span class="stat-sub">全模态对齐 → 精选子集 + 多教师蒸馏 → 闭集决策 + 多向量联合</span><span class="src">§3.3</span></div>
+    <div class="card stat"><span class="stat-k">音频训练对</span><span class="stat-num sm">数千万级</span><span class="stat-sub">原文 “tens of millions”；其他数据量与配比 <span class="nd">原文未披露</span></span><span class="src">§2.1</span></div>
+    <div class="card stat"><span class="stat-k">MMEB-v3（190 任务）</span><span class="stat-num">65.4</span><span class="stat-sub">35B-A3B；0.9B 为 58.1，前代 WeMM-Embedding-9B 为 59.3</span><span class="src">表 3</span></div>
+    <div class="card stat"><span class="stat-k">MAEB / MVEB</span><span class="stat-num">67.0 / 71.3</span><span class="stat-sub">9B / 35B-A3B；领先 Ovis-Omni-Embedding-3B 9.7 / 9.5 分</span><span class="src">表 4–5 · §4.2</span></div>
+    <div class="card stat"><span class="stat-k">微信内部集</span><span class="stat-num">115 任务</span><span class="stat-sub">87 视觉-语言 + 28 音频；只测了 3B 与 9B</span><span class="src">§4.6</span></div>
+  </div>
+</section>
+
+<!-- ============ 02 TL;DR ============ -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五条要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>MMEB-v3 各尺寸都领先</h3><p>35B-A3B <b>65.4</b>、9B <b>64.7</b>，前代 WeMM-Embedding-9B 为 59.3；0.9B 得 <b>58.1</b>，比 EmbeddingGemma 2 高 15.0 分，3B 比同尺寸 Ovis-Omni-Embedding 高 3.3 分<span class="src">表 3 · §4.1</span>。去掉音频任务后，9B 仍比前代高约 2.2 分<span class="src calc">推算</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>音频、音视频拉开近 10 分</h3><p>MAEB 9B <b>67.0</b>，最强基线 Ovis-Omni-Embedding-3B 为 57.3；MVEB 35B-A3B <b>71.3</b>，基线最高 61.8<span class="src">表 4–5</span>。最小的 0.9B 在两个基准上也超过全部基线（59.7 / 63.2）。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>给视频加上原声，均分稳定上涨</h3><p>同一批样本上，V → VA：MVEB 12 任务均分 <b>+3.3～+5.4</b>，MMEB-v3 的 5 个音频丰富视频任务 <b>+3.0～+4.5</b>，5 个尺寸全部为正<span class="src">表 6</span>。但聚类这一类在 5 个尺寸上都小幅下降。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>同一个双塔也能做闭集选择</h3><p>把选项列表放进 query 侧编码，9B 在 Decision Index 公开文本 / 视觉面板上得 <b>54.1 / 71.4</b>，30B 的 MetaEncoder v1 为 47.6 / 61.4；与单塔联合打分的 d3-ultra（71.6 / 75.5）仍有差距<span class="src">表 9</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>MoE 旗舰没有全面领先，配方细节多数未披露</h3><p>35B-A3B 的 MAEB 64.6，低于 9B 的 67.0 和 5B 的 65.3；Decision 文本面板 50.8，低于 9B 的 54.1<span class="src">表 4 · 表 9</span>。各阶段数据量、配比、超参、教师身份都没有给，也没有训练配方的消融。</p></div>
+  </div>
+</section>
+
+<!-- ============ 03 架构 ============ -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：一条序列、一个因果骨干、末尾取 &lt;embedding&gt;</h2>
+    <p class="sec-intro">MLLM 当嵌入模型的标准路线：所有模态按顺序序列化后送进同一个 WeMM-Video 骨干（原生因果注意力），取末尾 <code>&lt;embedding&gt;</code> token 的最后一层隐状态，做 L2 归一化<span class="src">§3.2 · 式 1、3</span>。新东西集中在两处：音频怎么放进序列，以及一条序列里放几个 <code>&lt;embedding&gt;</code>。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig2.jpg" alt="论文图 2：WeMM-Embedding-Omni 架构" loading="lazy"></div>
+    <figcaption><b>图 2 · 架构总图。</b>文本、图像、视频（帧 + 时间戳）、音频经各自编码器转成 token，排成一条序列，由 WeMM-Video 骨干在因果注意力下联合处理；末端 <code>&lt;embedding&gt;</code> token（E₃）的最后一层隐状态经 L2 归一化得到全局稠密表示 e₃。图中另画了两个可选的中间 <code>&lt;embedding&gt;</code>：E₁ 只汇总图像前缀（单模态表示 e₁），E₂ 汇总图像 + 音视频前缀（e₂）。右侧虚线框展开音频支路：原始波形 → log-Mel 频谱 → Whisper 编码器 → 局部特征窗 → 窗口级 Q-Former（共享可学习 query，每窗压成 1 个 token）→ 线性投影到骨干输入空间。<span class="from">来源：论文图 2（原文第 5 页）</span></figcaption>
+  </figure>
+
+  <details class="more wide"><summary>中文标注示意：序列化顺序与音频支路参数<span class="hint">示意 · 补了图 2 没画的正文细节</span></summary><div class="body">
+  <div class="diagram">
+    <div class="dg-scroll">
+    <svg viewBox="0 0 1000 446" role="img" aria-label="WeMM-Embedding-Omni 输入序列化与表示提取示意">
+      <defs>
+        <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="dg-ah"/></marker>
+        <marker id="ahA" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="dg-ah-acc"/></marker>
+      </defs>
+      <!-- annotations -->
+      <text class="dg-lane" x="30" y="30">示例：带原声的视频 = 指令 + K 个时间区间</text>
+      <text class="dg-s" x="30" y="50">每个区间依次放 [文本时间戳 · 视频帧 token · 该区间的音频 token]</text>
+      <text class="dg-s" x="30" y="68">音频块长度随区间时长变化，帧采得稀时音频仍然连续</text>
+      <!-- MRL output -->
+      <rect class="dg-llm-hot" x="560" y="16" width="200" height="46" rx="9"/>
+      <text class="dg-t" x="660" y="36" text-anchor="middle">取 h_emb 前 d 维 → L2 归一化</text>
+      <text class="dg-s" x="660" y="53" text-anchor="middle">MRL：一次前向得到多种维度 e⁽ᵈ⁾</text>
+      <rect class="dg-box" x="692" y="92" width="50" height="24" rx="5"/>
+      <text class="tk-l" x="717" y="108" text-anchor="middle">h_emb</text>
+      <line class="dg-conn acc" x1="717" y1="92" x2="717" y2="65" marker-end="url(#ahA)"/>
+      <!-- optional prefix -->
+      <rect class="dg-opt" x="412" y="92" width="146" height="24" rx="5"/>
+      <text class="dg-s" x="485" y="108" text-anchor="middle">前缀表示（可选）</text>
+      <line class="dg-conn dash" x1="485" y1="150" x2="485" y2="119" marker-end="url(#ah)"/>
+      <line class="dg-conn acc" x1="717" y1="150" x2="717" y2="119" marker-end="url(#ahA)"/>
+      <!-- backbone -->
+      <rect class="dg-llm" x="30" y="150" width="716" height="46" rx="10"/>
+      <text class="dg-t" x="300" y="170" text-anchor="middle">WeMM-Video 骨干（原生因果注意力）</text>
+      <text class="dg-s" x="300" y="187" text-anchor="middle">每个 &lt;embedding&gt; 只看得到它前面的 token</text>
+      <line class="dg-conn dash" x1="485" y1="232" x2="485" y2="199" marker-end="url(#ah)"/>
+      <line class="dg-conn acc" x1="717" y1="232" x2="717" y2="199" marker-end="url(#ahA)"/>
+      <!-- interval labels -->
+      <text class="dg-s" x="90" y="224" text-anchor="middle">指令</text>
+      <text class="dg-s" x="228" y="224" text-anchor="middle">区间 1</text>
+      <text class="dg-s" x="394" y="224" text-anchor="middle">区间 2</text>
+      <text class="dg-s" x="616" y="224" text-anchor="middle">区间 K</text>
+      <!-- tokens -->
+      <rect class="tk-txt" x="40" y="232" width="22" height="24" rx="3"/><rect class="tk-txt" x="66" y="232" width="22" height="24" rx="3"/><rect class="tk-txt" x="92" y="232" width="22" height="24" rx="3"/><rect class="tk-txt" x="118" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-ts" x="152" y="232" width="22" height="24" rx="3"/><text class="tk-l" x="163" y="248" text-anchor="middle">t₁</text>
+      <rect class="tk-vis" x="178" y="232" width="22" height="24" rx="3"/><rect class="tk-vis" x="204" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-aud" x="230" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="256" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="282" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-ts" x="318" y="232" width="22" height="24" rx="3"/><text class="tk-l" x="329" y="248" text-anchor="middle">t₂</text>
+      <rect class="tk-vis" x="344" y="232" width="22" height="24" rx="3"/><rect class="tk-vis" x="370" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-aud" x="396" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="422" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="448" y="232" width="22" height="24" rx="3"/>
+      <rect class="dg-opt" x="474" y="232" width="22" height="24" rx="3"/><text class="tk-l" x="485" y="248" text-anchor="middle">E</text>
+      <text class="dg-t" x="516" y="249" text-anchor="middle">…</text>
+      <rect class="tk-ts" x="540" y="232" width="22" height="24" rx="3"/><text class="tk-l" x="551" y="248" text-anchor="middle">tₖ</text>
+      <rect class="tk-vis" x="566" y="232" width="22" height="24" rx="3"/><rect class="tk-vis" x="592" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-aud" x="618" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="644" y="232" width="22" height="24" rx="3"/><rect class="tk-aud" x="670" y="232" width="22" height="24" rx="3"/>
+      <rect class="tk-emb" x="706" y="232" width="22" height="24" rx="3"/><text class="tk-l" x="717" y="248" text-anchor="middle" style="fill:var(--card)">E</text>
+      <!-- buses -->
+      <line class="dg-conn vis" x1="202" y1="280" x2="590" y2="280"/>
+      <line class="dg-conn vis" x1="202" y1="280" x2="202" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn vis" x1="368" y1="280" x2="368" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn vis" x1="590" y1="280" x2="590" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn vis" x1="277" y1="318" x2="277" y2="280"/>
+      <line class="dg-conn aud" x1="267" y1="296" x2="655" y2="296"/>
+      <line class="dg-conn aud" x1="267" y1="296" x2="267" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn aud" x1="433" y1="296" x2="433" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn aud" x1="655" y1="296" x2="655" y2="259" marker-end="url(#ah)"/>
+      <line class="dg-conn aud" x1="575" y1="318" x2="575" y2="296"/>
+      <line class="dg-conn" x1="90" y1="318" x2="90" y2="259" marker-end="url(#ah)"/>
+      <!-- encoders -->
+      <rect class="dg-box" x="30" y="318" width="120" height="42" rx="8"/>
+      <text class="dg-t" x="90" y="336" text-anchor="middle">分词 + 词嵌入</text>
+      <text class="dg-s" x="90" y="352" text-anchor="middle">指令 / 文本 / 时间戳</text>
+      <rect class="dg-visenc" x="162" y="318" width="230" height="42" rx="8"/>
+      <text class="dg-t" x="277" y="336" text-anchor="middle">视觉编码器</text>
+      <text class="dg-s" x="277" y="352" text-anchor="middle">静态图像与采样视频帧共用</text>
+      <rect class="dg-aud" x="410" y="318" width="336" height="42" rx="8"/>
+      <text class="dg-t" x="578" y="336" text-anchor="middle">音频模块</text>
+      <text class="dg-s" x="578" y="352" text-anchor="middle">独立音频与视频原声共用 · 右侧展开</text>
+      <line class="dg-conn dash" x1="746" y1="339" x2="780" y2="339"/>
+      <!-- audio panel -->
+      <rect class="dg-panel" x="780" y="14" width="206" height="420" rx="12"/>
+      <text class="dg-lane" x="883" y="36" text-anchor="middle">音频模块展开</text>
+      <rect class="dg-box" x="796" y="48" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="63" text-anchor="middle">原始波形</text><text class="dg-s" x="883" y="78" text-anchor="middle">重采样到 16 kHz</text>
+      <line class="dg-conn" x1="883" y1="84" x2="883" y2="97" marker-end="url(#ah)"/>
+      <rect class="dg-box" x="796" y="98" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="113" text-anchor="middle">log-Mel 频谱</text><text class="dg-s" x="883" y="128" text-anchor="middle">按 30 s 分块</text>
+      <line class="dg-conn" x1="883" y1="134" x2="883" y2="147" marker-end="url(#ah)"/>
+      <rect class="dg-aud" x="796" y="148" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="171" text-anchor="middle">Whisper 编码器</text>
+      <line class="dg-conn" x1="883" y1="184" x2="883" y2="197" marker-end="url(#ah)"/>
+      <rect class="dg-box" x="796" y="198" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="213" text-anchor="middle">切成不重叠窗口 Δa</text><text class="dg-s" x="883" y="228" text-anchor="middle">0.1 s 或 0.2 s</text>
+      <line class="dg-conn" x1="883" y1="234" x2="883" y2="247" marker-end="url(#ah)"/>
+      <rect class="dg-aud" x="796" y="248" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="263" text-anchor="middle">窗口级 Q-Former</text><text class="dg-s" x="883" y="278" text-anchor="middle">学习查询 · 每窗压成 1 token</text>
+      <line class="dg-conn" x1="883" y1="284" x2="883" y2="297" marker-end="url(#ah)"/>
+      <rect class="dg-aud" x="796" y="298" width="174" height="36" rx="7"/><text class="dg-t" x="883" y="313" text-anchor="middle">线性投影</text><text class="dg-s" x="883" y="328" text-anchor="middle">→ 骨干输入空间</text>
+      <text class="dg-s" x="796" y="362">0.9B / 3B：Δa = 0.2 s → 5 tok/s</text>
+      <text class="dg-s" x="796" y="380">5B / 9B / 35B-A3B：Δa = 0.1 s</text>
+      <text class="dg-s" x="796" y="396">→ 10 tok/s</text>
+      <!-- legend -->
+      <rect class="tk-txt" x="30" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="50" y="415">文本 token</text>
+      <rect class="tk-ts" x="130" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="150" y="415">时间戳（文本）</text>
+      <rect class="tk-vis" x="250" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="270" y="415">图像 / 视频帧 token</text>
+      <rect class="tk-aud" x="390" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="410" y="415">音频 token</text>
+      <rect class="tk-emb" x="490" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="510" y="415">末端 &lt;embedding&gt;</text>
+      <rect class="dg-opt" x="620" y="404" width="14" height="14" rx="2"/><text class="dg-s" x="640" y="415">可选的中间 &lt;embedding&gt;</text>
+    </svg>
+    </div>
+    <p class="cap"><b>示意</b>：依据 §3.1–3.2、式 (1)–(3) 绘制，在图 2 之外补上正文给出的细节（每个时间区间内的排列顺序、16 kHz 重采样与 30 s 分块、各尺寸的窗口 Δa、MRL 截断）；token 个数只表示顺序，不代表真实比例。</p>
+  </div>
+  </div></details>
+
+  <h3 class="prose">模型配置</h3>
+  <div class="tbl-wrap wide" style="max-width:820px">
+    <table>
+      <thead><tr><th>模型</th><th>输出维度</th><th>MRL</th><th>音频窗口 Δa</th><th>音频 token/s</th></tr></thead>
+      <tbody>
+        <tr><td>WeMM-Embedding-Omni-0.9B</td><td>1024</td><td>✓</td><td>0.2 s</td><td>5</td></tr>
+        <tr><td>WeMM-Embedding-Omni-3B</td><td>2048</td><td>✓</td><td>0.2 s</td><td>5</td></tr>
+        <tr><td>WeMM-Embedding-Omni-5B</td><td>2560</td><td>✓</td><td>0.1 s</td><td>10</td></tr>
+        <tr><td>WeMM-Embedding-Omni-9B</td><td>4096</td><td>✓</td><td>0.1 s</td><td>10</td></tr>
+        <tr><td>WeMM-Embedding-Omni-35B-A3B</td><td>2048</td><td>✓</td><td>0.1 s</td><td>10</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note prose">来源：表 2。0.9B 面向端侧和资源受限场景，35B-A3B 每 token 激活 3B 参数，面向大规模在线服务<span class="src">§3.1</span>。MRL 支持的具体维度集合 D<sub>MRL</sub> <span class="nd">原文未披露</span>。</p>
+
+  <h3 class="prose">相对前代 WeMM-Embedding 改了什么</h3>
+  <div class="tbl-wrap wide">
+    <table class="cmp-tbl">
+      <thead><tr><th>维度</th><th>WeMM-Embedding（前代，按本文描述）</th><th>WeMM-Embedding-Omni</th></tr></thead>
+      <tbody>
+        <tr><td>底座</td><td>本文未复述</td><td>WeMM-Video 全模态骨干，各尺寸从对应骨干初始化 <span class="src">§3.1</span></td></tr>
+        <tr><td>模态</td><td>文本、图像、视频（只用采样帧）、视觉文档及交织输入 <span class="src">§1 · §2.2</span></td><td>新增独立音频，以及帧与原声按时间交织的原生音视频 <span class="src">§3.2 · 式 2</span></td></tr>
+        <tr><td>尺寸</td><td>对比表中为 2B / 9B <span class="src">表 3</span></td><td>0.9B / 3B / 5B / 9B / 35B-A3B MoE <span class="src">表 2</span></td></tr>
+        <tr><td>训练</td><td>粗到细训练 + 跨尺度蒸馏 <span class="src">§3.3</span></td><td>保留粗到细；蒸馏扩展为多教师关系蒸馏；新增第三阶段 <span class="src">§3.3</span></td></tr>
+        <tr><td>匹配方式</td><td>本文未复述</td><td>同一 checkpoint 支持前缀多表示、候选侧多向量、候选条件化闭集决策 <span class="src">§3.2</span></td></tr>
+        <tr><td>沿用</td><td colspan="2">带指令的 source–target 对数据接口；InfoNCE + 双向去重掩码；带相关度标注的 batch 用 CoSENT <span class="src">§2 · §3.3</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="prose">三种扩展匹配模式（同一个 bi-encoder）</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>① 前缀多表示 <span class="tag">§3.2</span></h4>
+      <p>因果注意力下，插在中间的 <code>&lt;embedding&gt;</code> 只汇总它之前的前缀。放在模态边界上，一次前向就能同时拿到单模态表示和联合表示，原文称“无需额外训练”。</p></div>
+    <div class="card mod"><h4>② 候选侧多向量 <span class="tag">§3.2 · §4.1</span></h4>
+      <p>沿长候选每隔固定长度插 <code>&lt;embedding&gt;</code>，打分取最大内积：</p>
+      <div class="eqn">s_MV(q, c) = max_j  e_qᵀ · e_c,j</div>
+      <p>评测时每 128 token 插一个。0.9B：LongEmbed 6 任务 60.8 → <b>64.3</b>，视频检索 5 任务 55.5 → <b>56.4</b><span class="src">§4.1</span>。</p></div>
+    <div class="card mod"><h4>③ 候选条件化闭集决策 <span class="tag">§3.2</span></h4>
+      <p>query 写成 q̃ = ⟨指令, 上下文 x, 选项 c₁…c<sub>M</sub>⟩，让 query 向量“看到”所有竞争选项；每个选项单独编码，按内积取 argmax。推理流程和检索完全相同。</p></div>
+    <div class="card mod"><h4>相似度与输出 <span class="tag">式 3</span></h4>
+      <p>所有模态、所有组合用同一条提取规则：取末端隐状态前 d 维再 L2 归一化，相似度为内积。除特别说明，评测一律用全维度单向量<span class="src">§4</span>。</p></div>
+  </div>
+</section>
+
+<!-- ============ 04 数据 ============ -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：流程写得细，数量几乎没给</h2>
+    <p class="sec-intro">在 WeMM-Embedding 的多模态训练语料上扩展（前代语料本文未复述）。所有新数据沿用“带指令的 source–target 对”统一格式<span class="src">§2</span>。新增四块：音频、原生音视频、文本检索、闭集决策。</p></div>
+
+  <h3 class="prose">已披露规模</h3>
+  <div class="tbl-wrap wide">
+    <table class="cmp-tbl">
+      <thead><tr><th>数据块</th><th>来源</th><th>已披露规模</th><th>在总量中的配比</th></tr></thead>
+      <tbody>
+        <tr><td>音频</td><td>公开音频训练集 + WeMM-Video 音视频库 + 定向语音合成</td><td><b>数千万级</b>训练对（“tens of millions”）<span class="src">§2.1</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>└ 声音事件挖掘</td><td>野外视频</td><td>“large-volume”，称规模远超公开声音事件集；具体数 <span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>原生音视频</td><td>WeMM-Video 全模态视频库（电影、短剧、访谈、综艺、直播互动）</td><td>“large-scale”；具体数 <span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>文本</td><td>公开多语种检索集 + LLM 合成双语 query–doc</td><td><span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>闭集决策</td><td>公开 / 合成决策集 + 改写的文本与全模态 QA、分类数据</td><td>“modest corpus”；具体数 <span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>Stage 2 精选子集</td><td>从上面筛出</td><td><span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>Stage 3 混合</td><td>通用回放 + 决策 + 多向量 batch</td><td><span class="nd">原文未披露</span></td><td>多向量 batch 只说“小比例”</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note prose">没有任何比例数字，所以本页不画配比条形图。</p>
+
+  <h3 class="prose">音频语料：按“声音类型 × 监督维度 × 任务”组织</h3>
+  <div class="prose">
+    <p>声音类型覆盖语音、音乐、环境与动作声。监督维度拆成三层，每一层配一条<b>显式任务指令</b>，让“说了什么”“谁在说 / 什么音色”“发生了什么声音事件”在同一空间里共存，而不是挤成同一种相似度<span class="src">§2.1</span>：</p>
+  </div>
+  <div class="cats wide">
+    <div class="card cat"><b>SEM</b>口语语义与知识内容</div>
+    <div class="card cat"><b>ATTR</b>人声 / 音乐属性：情感、口音、音色、说话人身份、曲风、乐器</div>
+    <div class="card cat"><b>EVT</b>物理声音事件，或与画面的跨模态对应</div>
+  </div>
+  <div class="tbl-wrap wide">
+    <table class="cmp-tbl">
+      <thead><tr><th>类别</th><th>模态对</th><th>代表性监督与任务</th></tr></thead>
+      <tbody>
+        <tr><td>语音内容与检索</td><td>A–T, T–A, A–A, A–I</td><td>语音转写、摘要、口语问答、多方向口语检索、口语-图像匹配</td></tr>
+        <tr><td>人声属性与说话人</td><td>A–T, A–A</td><td>情感、口音、音色识别，多语种意图分类，说话人身份匹配</td></tr>
+        <tr><td>音乐理解</td><td>A–T, T–A, V–A</td><td>音乐描述、曲风、乐器、情绪、歌词匹配，视频-音乐整体契合度</td></tr>
+        <tr><td>声音事件与定位</td><td>A–T, T–A, A–V, V–A</td><td>声音事件分类与描述、开放词表事件匹配、局部音视频匹配、时序音频定位</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note prose">来源：表 1。A = 独立音频，T = 文本，I = 图像，V = 无声视频帧。</p>
+
+  <h3 class="prose">构造流程</h3>
+  <div class="legend-dots wide"><span>来源</span><span class="m">模型 / 规则</span><span class="o">产出</span></div>
+  <div class="pipe wide">
+    <div class="pipe-head"><span></span><span>来源</span><span>模型 / 规则</span><span>产出</span></div>
+    <div class="pipe-row"><div class="lbl">视频配乐</div>
+      <div class="chip">带背景音乐的野外视频，抽候选（视频, 配乐）对</div>
+      <div class="chip m">专门微调过的 WeMM-Video 变体评估视频-配乐契合度，<b>多轮打分</b></div>
+      <div class="chip o">只留多轮<b>一致高分</b>的对；不靠人工标注 <span class="src">§2.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">声音事件</div>
+      <div class="chip">野外视频：日常动作、物体交互、自然现象、人和动物的声音</div>
+      <div class="chip m">WeMM-Video 带时间戳 dense 标注 + 片段级核验</div>
+      <div class="chip o">事件<b>确实可闻且画面可定位</b>的短片段 + 自由描述 + 同步帧 <span class="src">§2.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">音频改写</div>
+      <div class="chip">原始语音转写 + 详细声学描述</div>
+      <div class="chip m">LLM 蒸馏改写（不只用逐字稿或长描述）</div>
+      <div class="chip o">简短摘要 / 自然检索 query / 单问 QA 对 <span class="src">§2.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">标注复用</div>
+      <div class="chip">一条素材的带时间戳 dense caption</div>
+      <div class="chip m">结构化复用：一份标注拆出多种匹配关系</div>
+      <div class="chip o">原声同步匹配；同说话人 A–A 对；时序音频定位 + 同一录音内的困难负例 <span class="src">§2.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">合成语音</div>
+      <div class="chip">文本 QA / 检索语料；多语种文本生成</div>
+      <div class="chip m">TTS 合成 → <b>ASR 回验</b></div>
+      <div class="chip o">口语 query 与段落；多语种话题、意图、可控情感语音 <span class="src">§2.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">原生音视频</div>
+      <div class="chip">时间线 caption：画面动作 + 对白 + 环境声，联合描述</div>
+      <div class="chip m">改写；片段级时间戳与描述单独再用</div>
+      <div class="chip o">双向视频-描述对、检索 query、单问 AV-QA + 文本困难干扰项；时序定位（同视频其他片段做困难负例）<span class="src">§2.2</span></div></div>
+    <div class="pipe-row"><div class="lbl">文本检索</div>
+      <div class="chip">公开多语种：通用段落、代码、科学 / 金融 / 法律检索；长文档、推理型 query、含否定的多条件指令、agent 工具与记忆检索</div>
+      <div class="chip m">LLM 为困难场景生成双语 query–doc 对</div>
+      <div class="chip o">经<b>多阶段质量过滤</b>的合成对；过滤细则 <span class="nd">原文未披露</span> <span class="src">§2.3</span></div></div>
+    <div class="pipe-row"><div class="lbl">闭集决策</div>
+      <div class="chip">公开 / 合成决策集；改写的文本与全模态 QA、分类数据</div>
+      <div class="chip m">类别或候选答案整理成显式选项列表：query 侧放上下文 + 问题 + 全部选项，target 侧放单个选项</div>
+      <div class="chip o">单选：正确项为正例，其余为困难负例；软标签样本保留选项概率分布 <span class="src">§2.4</span></div></div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>原生音视频为什么要单独造 <span class="tag">§2.2</span></h4>
+      <p>传统视觉-语言嵌入模型（包括前代）只用采样帧表示视频，对白、歌词、音乐情绪、画外声全部丢失。这里直接把帧和原声一起编码成一个输入，标注也同时描述画面和声音。</p></div>
+    <div class="card mod"><h4>原文没给的 <span class="tag nd-tag">未披露</span></h4>
+      <ul><li>各数据块条数（音频之外）和最终配比</li><li>公开数据集清单</li><li>用了哪个 LLM 做改写与合成</li><li>文本合成“多阶段质量过滤”的阈值与步骤</li><li>视频配乐“一致高分”的轮数与阈值</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ 05 训练 ============ -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING</div><h2>训练配方：粗到细两段 + 一段轻量联合</h2>
+    <p class="sec-intro">五个尺寸走同一套三阶段流程<span class="src">§3.3</span>。前两段是核心表示学习（沿用前代的粗到细思路），第三段把扩展匹配模式并进同一个 checkpoint。原文描述的只有对比 / 排序 / 蒸馏类损失，没有提到 RL 或生成式后训练。</p></div>
+
+  <div class="flow st3 wide">
+    <div class="card stage"><span class="sid">STAGE 1</span><h4>大规模全模态对齐</h4>
+      <dl><dt>数据</dt><dd>文本、图像、独立音频、视频、交织音视频的大规模异构对</dd>
+          <dt>主损失</dt><dd>InfoNCE：批内负例 + 显式困难负例</dd>
+          <dt>防假负例</dt><dd>双向 duplicate-aware masking（近重复 query、共享类别 target）</dd>
+          <dt>排序</dt><dd>带离散 / 连续相关度标注的 batch 用 score-gap 加权 CoSENT</dd></dl></div>
+    <div class="card stage"><span class="sid">STAGE 2</span><h4>精选精调 + 多教师蒸馏</h4>
+      <dl><dt>数据</dt><dd>高质量子集：语义覆盖均衡、困难负例、选择性 reranker 监督</dd>
+          <dt>教师</dt><dd>家族内更大的模型（通用）+ 特定模态 / 领域的专家教师</dd>
+          <dt>分配</dt><dd>每个蒸馏数据集只配 1 个教师</dd>
+          <dt>损失</dt><dd>L<sub>task</sub> + 双向关系蒸馏 L<sub>KD</sub>；无教师时只用 L<sub>task</sub></dd></dl></div>
+    <div class="card stage"><span class="sid">STAGE 3</span><h4>决策与多向量联合适配</h4>
+      <dl><dt>起点</dt><dd>Stage-2 checkpoint，轻量继续训练</dd>
+          <dt>回放</dt><dd>通用 batch，保留 Stage-2 的任务与蒸馏目标</dd>
+          <dt>决策</dt><dd>单选用 InfoNCE（对题内干扰项）；软标签用 KL；文本选项顺序随机打乱</dd>
+          <dt>多向量</dt><dd>小比例 batch：s_MV 上的辅助 InfoNCE + 末端 token 的标准 InfoNCE</dd></dl>
+      <p class="note">产出：每个尺寸一个统一 checkpoint</p></div>
+  </div>
+
+  <div class="card mod wide"><h4>Stage 2 关系蒸馏 <span class="tag">式 4 · §3.3</span></h4>
+    <p>对 query q<sub>i</sub> 和候选池 C<sub>i</sub>，教师和学生各自给出温度缩放后的相似度分布，最小化 KL，再加上候选 → query 方向的对称项：</p>
+    <div class="eqn">p_T(c|q_i) = softmax_c( s_T(q_i, c) / τ_T )　　p_S(c|q_i) = softmax_c( s_S(q_i, c) / τ_S )　　L_KD = KL(p_T ‖ p_S) + 反向对称项</div>
+    <p>蒸的是“候选之间的相对排序结构”，不是绝对分数。前代用的是跨尺度蒸馏，这一代在家族大模型之外加入了专家教师。</p></div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>全阶段共用 <span class="tag">§3.3</span></h4>
+      <ul><li><b>task-consistent batch</b>：每个 batch 只从单个数据集采样，批内负例更密、更有信息量</li>
+          <li>所有任务目标都在 MRL 的多个嵌套维度上同时优化</li>
+          <li>稠密与 MoE 各尺寸都用 WeChat-YATT 训练库做分布式训练</li></ul></div>
+    <div class="card mod"><h4>原文没给的 <span class="tag nd-tag">未披露</span></h4>
+      <ul><li>学习率、batch size、步数、训练算力</li><li>τ<sub>T</sub> / τ<sub>S</sub> 取值、D<sub>MRL</sub> 维度集合</li><li>各阶段数据量；Stage 3 中决策与多向量 batch 的比例</li><li>专家教师分别是哪些模型；最大尺寸的通用教师是谁</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ 06 评测 ============ -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测</h2>
+    <p class="sec-intro">七组评测：MMEB-v3（综合）、MAEB（音频）、MVEB / MVEB-TV（音视频）、MTEB（纯文本）、MIEB-lite（图文）、Decision Index（闭集决策）、微信内部集。对比对象既有视觉-语言嵌入（Qwen3-VL-Embedding、前代 WeMM-Embedding），也有全模态嵌入（Ovis-Omni-Embedding、LCO-Embedding-Omni、E5-Omni 等）、专用文本嵌入和闭源 API（Gemini Embedding 2）。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig1.jpg" alt="论文图 1：WeMM-Embedding-Omni 性能与效率总览" loading="lazy"></div>
+    <figcaption><b>图 1 · 性能与效率总览。</b>左：MMEB-v3（190 任务）总分随激活参数量（对数横轴）的变化，实线为稠密 0.9B / 3B / 5B / 9B，星标为 35B-A3B MoE，点线为此前模型的前沿；原文据此称整个模型族在各尺寸上刷新了 MMEB-v3 的 Pareto 前沿。右：MAEB、MVEB、MVEB-TV、MIEB-lite、MMTEB（检索）与内部集（视觉-语言 / 音频两轨）六个面板，各与代表性基线对比；右侧只画 Omni 的两个尺寸（内部集为 9B 与 3B，其余为 9B 与 0.9B），35B-A3B 的分数见下方各表。MMTEB（检索）面板里最高的是 27B 的 harrier-oss-v1，不是 Omni。<span class="from">来源：论文图 1（原文第 1 页）</span></figcaption>
+  </figure>
+
+  <h3 class="prose">协议要点</h3>
+  <div class="cats wide">
+    <div class="card cat"><b>190</b>MMEB-v3：图像 37 · 视频 18 · 文档 24 · 音频 11 · 复杂文本 53 · Agent 47</div>
+    <div class="card cat"><b>指标</b>文档与文本任务用 NDCG@5，其余用 Hit@1</div>
+    <div class="card cat"><b>0 分</b>不支持的模态记 0 分，计入 190 任务总平均</div>
+    <div class="card cat"><b>V-only</b>MMEB-v3 官方视频任务只给帧，表 3 统一按纯画面测</div>
+    <div class="card cat"><b>1-vec</b>除特别说明，全部为全维度单向量</div>
+    <div class="card cat"><b>MAEB</b>30 任务 · 7 类型，100+ 语言</div>
+    <div class="card cat"><b>MVEB</b>23 任务（18 个含音频或跨模态音频）；MVEB-TV 19 任务纯画面</div>
+    <div class="card cat"><b>MTEB</b>Multilingual v2：131 任务 · 9 类型</div>
+    <div class="card cat"><b>MIEB</b>MIEB-lite：51 任务 · 10 类；Omni 用统一的任务指令集</div>
+    <div class="card cat"><b>DI</b>Decision Index：37 文本 + 11 视觉基准，chance-corrected 0–100</div>
+  </div>
+
+  <h3 class="prose">主要基准一览</h3>
+  <div class="chart-grid wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 272" role="img" aria-label="MMEB-v3 · 190 任务 AVG">
+<text class="ch-t" x="0" y="14">MMEB-v3 · 190 任务 AVG</text><text class="ch-src" x="360" y="14" text-anchor="end">表 3</text>
+<text class="ch-lbl" x="122" y="46.5" text-anchor="end">Omni-35B-A3B</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="13" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="124.3" height="13" rx="3"/>
+<text class="ch-val" x="256.3" y="46.5" style="font-weight:700">65.4</text>
+<text class="ch-lbl" x="122" y="67.5" text-anchor="end">Omni-9B</text>
+<rect class="bar-bg" x="128" y="57" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="57" width="122.9" height="13" rx="3"/>
+<text class="ch-val" x="254.9" y="67.5" style="font-weight:600">64.7</text>
+<text class="ch-lbl" x="122" y="88.5" text-anchor="end">Omni-5B</text>
+<rect class="bar-bg" x="128" y="78" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="78" width="121.2" height="13" rx="3"/>
+<text class="ch-val" x="253.2" y="88.5" style="font-weight:600">63.8</text>
+<text class="ch-lbl" x="122" y="109.5" text-anchor="end">Omni-3B</text>
+<rect class="bar-bg" x="128" y="99" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="99" width="117.4" height="13" rx="3"/>
+<text class="ch-val" x="249.4" y="109.5" style="font-weight:600">61.8</text>
+<text class="ch-lbl" x="122" y="130.5" text-anchor="end">Omni-0.9B</text>
+<rect class="bar-bg" x="128" y="120" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="120" width="110.4" height="13" rx="3"/>
+<text class="ch-val" x="242.4" y="130.5" style="font-weight:600">58.1</text>
+<text class="ch-lbl" x="122" y="151.5" text-anchor="end">WeMM-Embedding-9B</text>
+<rect class="bar-bg" x="128" y="141" width="190" height="13" rx="3"/>
+<rect class="bar-o2" x="128" y="141" width="112.7" height="13" rx="3"/>
+<text class="ch-val" x="244.7" y="151.5" style="font-weight:600">59.3</text>
+<text class="ch-lbl" x="122" y="172.5" text-anchor="end">Ovis-Omni-Emb-3B</text>
+<rect class="bar-bg" x="128" y="162" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="162" width="111.2" height="13" rx="3"/>
+<text class="ch-val" x="243.2" y="172.5" style="font-weight:600">58.5</text>
+<text class="ch-lbl" x="122" y="193.5" text-anchor="end">Qwen3-VL-Emb-8B</text>
+<rect class="bar-bg" x="128" y="183" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="183" width="101.7" height="13" rx="3"/>
+<text class="ch-val" x="233.7" y="193.5" style="font-weight:600">53.5</text>
+<text class="ch-lbl" x="122" y="214.5" text-anchor="end">E5-Omni-7B</text>
+<rect class="bar-bg" x="128" y="204" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="204" width="89.9" height="13" rx="3"/>
+<text class="ch-val" x="221.9" y="214.5" style="font-weight:600">47.3</text>
+<text class="ch-lbl" x="122" y="235.5" text-anchor="end">EmbeddingGemma 2<tspan class="ch-mk">∗</tspan></text>
+<rect class="bar-bg" x="128" y="225" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="225" width="81.9" height="13" rx="3"/>
+<text class="ch-val" x="213.9" y="235.5" style="font-weight:600">43.1</text>
+<line class="axis" x1="128" x2="318" y1="248" y2="248"/>
+<text class="ch-ax" x="128.0" y="260" text-anchor="middle">0</text>
+<text class="ch-ax" x="223.0" y="260" text-anchor="middle">50</text>
+<text class="ch-ax" x="318.0" y="260" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 272" role="img" aria-label="MAEB 音频 · 30 任务 Task Avg">
+<text class="ch-t" x="0" y="14">MAEB 音频 · 30 任务 Task Avg</text><text class="ch-src" x="360" y="14" text-anchor="end">表 4</text>
+<text class="ch-lbl" x="122" y="46.5" text-anchor="end">Omni-9B</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="13" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="127.3" height="13" rx="3"/>
+<text class="ch-val" x="259.3" y="46.5" style="font-weight:700">67.0</text>
+<text class="ch-lbl" x="122" y="67.5" text-anchor="end">Omni-5B</text>
+<rect class="bar-bg" x="128" y="57" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="57" width="124.1" height="13" rx="3"/>
+<text class="ch-val" x="256.1" y="67.5" style="font-weight:600">65.3</text>
+<text class="ch-lbl" x="122" y="88.5" text-anchor="end">Omni-35B-A3B</text>
+<rect class="bar-bg" x="128" y="78" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="78" width="122.7" height="13" rx="3"/>
+<text class="ch-val" x="254.7" y="88.5" style="font-weight:600">64.6</text>
+<text class="ch-lbl" x="122" y="109.5" text-anchor="end">Omni-3B</text>
+<rect class="bar-bg" x="128" y="99" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="99" width="118.8" height="13" rx="3"/>
+<text class="ch-val" x="250.8" y="109.5" style="font-weight:600">62.5</text>
+<text class="ch-lbl" x="122" y="130.5" text-anchor="end">Omni-0.9B</text>
+<rect class="bar-bg" x="128" y="120" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="120" width="113.4" height="13" rx="3"/>
+<text class="ch-val" x="245.4" y="130.5" style="font-weight:600">59.7</text>
+<text class="ch-lbl" x="122" y="151.5" text-anchor="end">Ovis-Omni-Emb-3B<tspan class="ch-mk">‡</tspan></text>
+<rect class="bar-bg" x="128" y="141" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="141" width="108.9" height="13" rx="3"/>
+<text class="ch-val" x="240.9" y="151.5" style="font-weight:600">57.3</text>
+<text class="ch-lbl" x="122" y="172.5" text-anchor="end">Conan-Emb-v3-8.8B<tspan class="ch-mk">‡</tspan></text>
+<rect class="bar-bg" x="128" y="162" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="162" width="105.6" height="13" rx="3"/>
+<text class="ch-val" x="237.6" y="172.5" style="font-weight:600">55.6</text>
+<text class="ch-lbl" x="122" y="193.5" text-anchor="end">LCO-Emb-Omni-7B</text>
+<rect class="bar-bg" x="128" y="183" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="183" width="101.7" height="13" rx="3"/>
+<text class="ch-val" x="233.7" y="193.5" style="font-weight:600">53.5</text>
+<text class="ch-lbl" x="122" y="214.5" text-anchor="end">Gemini Embedding 2<tspan class="ch-mk"><tspan class="mk-star-s">⋆</tspan></tspan></text>
+<rect class="bar-bg" x="128" y="204" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="204" width="98.6" height="13" rx="3"/>
+<text class="ch-val" x="230.6" y="214.5" style="font-weight:600">51.9</text>
+<text class="ch-lbl" x="122" y="235.5" text-anchor="end">EmbeddingGemma 2</text>
+<rect class="bar-bg" x="128" y="225" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="225" width="93.7" height="13" rx="3"/>
+<text class="ch-val" x="225.7" y="235.5" style="font-weight:600">49.3</text>
+<line class="axis" x1="128" x2="318" y1="248" y2="248"/>
+<text class="ch-ax" x="128.0" y="260" text-anchor="middle">0</text>
+<text class="ch-ax" x="223.0" y="260" text-anchor="middle">50</text>
+<text class="ch-ax" x="318.0" y="260" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 272" role="img" aria-label="MVEB 音视频 · 23 任务">
+<text class="ch-t" x="0" y="14">MVEB 音视频 · 23 任务</text><text class="ch-src" x="360" y="14" text-anchor="end">表 5</text>
+<text class="ch-lbl" x="122" y="46.5" text-anchor="end">Omni-35B-A3B</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="13" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="135.5" height="13" rx="3"/>
+<text class="ch-val" x="267.5" y="46.5" style="font-weight:700">71.3</text>
+<text class="ch-lbl" x="122" y="67.5" text-anchor="end">Omni-9B</text>
+<rect class="bar-bg" x="128" y="57" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="57" width="133.8" height="13" rx="3"/>
+<text class="ch-val" x="265.8" y="67.5" style="font-weight:600">70.4</text>
+<text class="ch-lbl" x="122" y="88.5" text-anchor="end">Omni-5B</text>
+<rect class="bar-bg" x="128" y="78" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="78" width="133.2" height="13" rx="3"/>
+<text class="ch-val" x="265.2" y="88.5" style="font-weight:600">70.1</text>
+<text class="ch-lbl" x="122" y="109.5" text-anchor="end">Omni-3B</text>
+<rect class="bar-bg" x="128" y="99" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="99" width="128.8" height="13" rx="3"/>
+<text class="ch-val" x="260.8" y="109.5" style="font-weight:600">67.8</text>
+<text class="ch-lbl" x="122" y="130.5" text-anchor="end">Omni-0.9B</text>
+<rect class="bar-bg" x="128" y="120" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="120" width="120.1" height="13" rx="3"/>
+<text class="ch-val" x="252.1" y="130.5" style="font-weight:600">63.2</text>
+<text class="ch-lbl" x="122" y="151.5" text-anchor="end">Ovis-Omni-Emb-3B<tspan class="ch-mk">‡</tspan></text>
+<rect class="bar-bg" x="128" y="141" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="141" width="117.4" height="13" rx="3"/>
+<text class="ch-val" x="249.4" y="151.5" style="font-weight:600">61.8</text>
+<text class="ch-lbl" x="122" y="172.5" text-anchor="end">LCO-Emb-Omni-7B</text>
+<rect class="bar-bg" x="128" y="162" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="162" width="109.4" height="13" rx="3"/>
+<text class="ch-val" x="241.4" y="172.5" style="font-weight:600">57.6</text>
+<text class="ch-lbl" x="122" y="193.5" text-anchor="end">eBind-Full-1.8B</text>
+<rect class="bar-bg" x="128" y="183" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="183" width="105.5" height="13" rx="3"/>
+<text class="ch-val" x="237.4" y="193.5" style="font-weight:600">55.5</text>
+<text class="ch-lbl" x="122" y="214.5" text-anchor="end">E5-Omni-7B</text>
+<rect class="bar-bg" x="128" y="204" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="204" width="104.5" height="13" rx="3"/>
+<text class="ch-val" x="236.5" y="214.5" style="font-weight:600">55.0</text>
+<text class="ch-lbl" x="122" y="235.5" text-anchor="end">Gemini Embedding 2<tspan class="ch-mk"><tspan class="mk-star-s">⋆</tspan></tspan></text>
+<rect class="bar-bg" x="128" y="225" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="225" width="95.0" height="13" rx="3"/>
+<text class="ch-val" x="227.0" y="235.5" style="font-weight:600">50.0</text>
+<line class="axis" x1="128" x2="318" y1="248" y2="248"/>
+<text class="ch-ax" x="128.0" y="260" text-anchor="middle">0</text>
+<text class="ch-ax" x="223.0" y="260" text-anchor="middle">50</text>
+<text class="ch-ax" x="318.0" y="260" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 212" role="img" aria-label="MVEB 12 任务子集 · V → VA">
+<text class="ch-t" x="0" y="14">MVEB 12 任务子集 · V → VA</text><text class="ch-src" x="360" y="14" text-anchor="end">表 6</text>
+<rect class="bar-o" x="0" y="22" width="10" height="8" rx="2"/><text class="ch-ax" x="14" y="29.5">V 仅画面</text>
+<rect class="bar-q" x="70" y="22" width="10" height="8" rx="2"/><text class="ch-ax" x="84" y="29.5">VA 画面 + 音轨</text>
+<text class="ch-lbl" x="64" y="55.0" text-anchor="end">0.9B</text>
+<rect class="bar-o" x="70" y="40" width="122.8" height="10" rx="2"/>
+<text class="ch-val" x="196.8" y="48.5" style="font-size:10px">55.8</text>
+<rect class="bar-q" x="70" y="52" width="130.0" height="10" rx="2"/>
+<text class="ch-val" x="204.0" y="60.5" style="font-size:10px">59.1</text>
+<text class="ch-delta" x="360" y="55.0" text-anchor="end">+3.3</text>
+<text class="ch-lbl" x="64" y="85.0" text-anchor="end">3B</text>
+<rect class="bar-o" x="70" y="70" width="128.3" height="10" rx="2"/>
+<text class="ch-val" x="202.3" y="78.5" style="font-size:10px">58.3</text>
+<rect class="bar-q" x="70" y="82" width="137.1" height="10" rx="2"/>
+<text class="ch-val" x="211.1" y="90.5" style="font-size:10px">62.3</text>
+<text class="ch-delta" x="360" y="85.0" text-anchor="end">+4.0</text>
+<text class="ch-lbl" x="64" y="115.0" text-anchor="end">5B</text>
+<rect class="bar-o" x="70" y="100" width="130.2" height="10" rx="2"/>
+<text class="ch-val" x="204.2" y="108.5" style="font-size:10px">59.2</text>
+<rect class="bar-q" x="70" y="112" width="142.1" height="10" rx="2"/>
+<text class="ch-val" x="216.1" y="120.5" style="font-size:10px">64.6</text>
+<text class="ch-delta" x="360" y="115.0" text-anchor="end">+5.4</text>
+<text class="ch-lbl" x="64" y="145.0" text-anchor="end">9B</text>
+<rect class="bar-o" x="70" y="130" width="132.2" height="10" rx="2"/>
+<text class="ch-val" x="206.2" y="138.5" style="font-size:10px">60.1</text>
+<rect class="bar-q" x="70" y="142" width="141.0" height="10" rx="2"/>
+<text class="ch-val" x="215.0" y="150.5" style="font-size:10px">64.1</text>
+<text class="ch-delta" x="360" y="145.0" text-anchor="end">+4.0</text>
+<text class="ch-lbl" x="64" y="175.0" text-anchor="end">35B-A3B</text>
+<rect class="bar-o" x="70" y="160" width="134.9" height="10" rx="2"/>
+<text class="ch-val" x="208.9" y="168.5" style="font-size:10px">61.3</text>
+<rect class="bar-q" x="70" y="172" width="144.5" height="10" rx="2"/>
+<text class="ch-val" x="218.5" y="180.5" style="font-size:10px">65.7</text>
+<text class="ch-delta" x="360" y="175.0" text-anchor="end">+4.4</text>
+<line class="axis" x1="70" x2="290" y1="186" y2="186"/>
+<text class="ch-ax" x="70.0" y="198" text-anchor="middle">0</text>
+<text class="ch-ax" x="180.0" y="198" text-anchor="middle">50</text>
+<text class="ch-ax" x="290.0" y="198" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 212" role="img" aria-label="MMEB-v3 5 个音频丰富视频任务">
+<text class="ch-t" x="0" y="14">MMEB-v3 5 个音频丰富视频任务</text><text class="ch-src" x="360" y="14" text-anchor="end">表 6</text>
+<rect class="bar-o" x="0" y="22" width="10" height="8" rx="2"/><text class="ch-ax" x="14" y="29.5">V 仅画面</text>
+<rect class="bar-q" x="70" y="22" width="10" height="8" rx="2"/><text class="ch-ax" x="84" y="29.5">VA 画面 + 音轨</text>
+<text class="ch-lbl" x="64" y="55.0" text-anchor="end">0.9B</text>
+<rect class="bar-o" x="70" y="40" width="132.4" height="10" rx="2"/>
+<text class="ch-val" x="206.4" y="48.5" style="font-size:10px">60.2</text>
+<rect class="bar-q" x="70" y="52" width="140.6" height="10" rx="2"/>
+<text class="ch-val" x="214.6" y="60.5" style="font-size:10px">63.9</text>
+<text class="ch-delta" x="360" y="55.0" text-anchor="end">+3.7</text>
+<text class="ch-lbl" x="64" y="85.0" text-anchor="end">3B</text>
+<rect class="bar-o" x="70" y="70" width="142.3" height="10" rx="2"/>
+<text class="ch-val" x="216.3" y="78.5" style="font-size:10px">64.7</text>
+<rect class="bar-q" x="70" y="82" width="148.9" height="10" rx="2"/>
+<text class="ch-val" x="222.9" y="90.5" style="font-size:10px">67.7</text>
+<text class="ch-delta" x="360" y="85.0" text-anchor="end">+3.0</text>
+<text class="ch-lbl" x="64" y="115.0" text-anchor="end">5B</text>
+<rect class="bar-o" x="70" y="100" width="148.9" height="10" rx="2"/>
+<text class="ch-val" x="222.9" y="108.5" style="font-size:10px">67.7</text>
+<rect class="bar-q" x="70" y="112" width="158.8" height="10" rx="2"/>
+<text class="ch-val" x="232.8" y="120.5" style="font-size:10px">72.2</text>
+<text class="ch-delta" x="360" y="115.0" text-anchor="end">+4.5</text>
+<text class="ch-lbl" x="64" y="145.0" text-anchor="end">9B</text>
+<rect class="bar-o" x="70" y="130" width="153.6" height="10" rx="2"/>
+<text class="ch-val" x="227.6" y="138.5" style="font-size:10px">69.8</text>
+<rect class="bar-q" x="70" y="142" width="162.4" height="10" rx="2"/>
+<text class="ch-val" x="236.4" y="150.5" style="font-size:10px">73.8</text>
+<text class="ch-delta" x="360" y="145.0" text-anchor="end">+4.0</text>
+<text class="ch-lbl" x="64" y="175.0" text-anchor="end">35B-A3B</text>
+<rect class="bar-o" x="70" y="160" width="154.9" height="10" rx="2"/>
+<text class="ch-val" x="228.9" y="168.5" style="font-size:10px">70.4</text>
+<rect class="bar-q" x="70" y="172" width="164.8" height="10" rx="2"/>
+<text class="ch-val" x="238.8" y="180.5" style="font-size:10px">74.9</text>
+<text class="ch-delta" x="360" y="175.0" text-anchor="end">+4.5</text>
+<line class="axis" x1="70" x2="290" y1="186" y2="186"/>
+<text class="ch-ax" x="70.0" y="198" text-anchor="middle">0</text>
+<text class="ch-ax" x="180.0" y="198" text-anchor="middle">50</text>
+<text class="ch-ax" x="290.0" y="198" text-anchor="middle">100</text>
+</svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 251" role="img" aria-label="MTEB 多语种 · 检索 Ret（18 任务）">
+<text class="ch-t" x="0" y="14">MTEB 多语种 · 检索 Ret（18 任务）</text><text class="ch-src" x="360" y="14" text-anchor="end">表 7</text>
+<text class="ch-lbl" x="122" y="46.5" text-anchor="end">Omni-9B</text>
+<rect class="bar-bg" x="128" y="36" width="190" height="13" rx="3"/>
+<rect class="bar-q" x="128" y="36" width="144.0" height="13" rx="3"/>
+<text class="ch-val" x="276.0" y="46.5" style="font-weight:700">75.8</text>
+<text class="ch-lbl" x="122" y="67.5" text-anchor="end">Omni-35B-A3B</text>
+<rect class="bar-bg" x="128" y="57" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="57" width="142.9" height="13" rx="3"/>
+<text class="ch-val" x="274.9" y="67.5" style="font-weight:600">75.2</text>
+<text class="ch-lbl" x="122" y="88.5" text-anchor="end">Omni-5B</text>
+<rect class="bar-bg" x="128" y="78" width="190" height="13" rx="3"/>
+<rect class="bar-qi" x="128" y="78" width="136.8" height="13" rx="3"/>
+<text class="ch-val" x="268.8" y="88.5" style="font-weight:600">72.0</text>
+<text class="ch-lbl" x="122" y="109.5" text-anchor="end">harrier-oss-v1-27B</text>
+<rect class="bar-bg" x="128" y="99" width="190" height="13" rx="3"/>
+<rect class="bar-o2" x="128" y="99" width="148.8" height="13" rx="3"/>
+<text class="ch-val" x="280.8" y="109.5" style="font-weight:600">78.3</text>
+<text class="ch-lbl" x="122" y="130.5" text-anchor="end">KaLM-Emb-Gemma3-12B</text>
+<rect class="bar-bg" x="128" y="120" width="190" height="13" rx="3"/>
+<rect class="bar-o2" x="128" y="120" width="143.8" height="13" rx="3"/>
+<text class="ch-val" x="275.8" y="130.5" style="font-weight:600">75.7</text>
+<text class="ch-lbl" x="122" y="151.5" text-anchor="end">Qwen3-Embedding-8B</text>
+<rect class="bar-bg" x="128" y="141" width="190" height="13" rx="3"/>
+<rect class="bar-o2" x="128" y="141" width="134.7" height="13" rx="3"/>
+<text class="ch-val" x="266.7" y="151.5" style="font-weight:600">70.9</text>
+<text class="ch-lbl" x="122" y="172.5" text-anchor="end">Gemini Embedding 2<tspan class="ch-mk"><tspan class="mk-star-s">⋆</tspan>‡</tspan></text>
+<rect class="bar-bg" x="128" y="162" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="162" width="133.0" height="13" rx="3"/>
+<text class="ch-val" x="265.0" y="172.5" style="font-weight:600">70.0</text>
+<text class="ch-lbl" x="122" y="193.5" text-anchor="end">Qwen3-VL-Emb-8B<tspan class="ch-mk">‡</tspan></text>
+<rect class="bar-bg" x="128" y="183" width="190" height="13" rx="3"/>
+<rect class="bar-o" x="128" y="183" width="131.9" height="13" rx="3"/>
+<text class="ch-val" x="263.9" y="193.5" style="font-weight:600">69.4</text>
+<text class="ch-lbl" x="122" y="214.5" text-anchor="end">llama-embed-nemotron-8B</text>
+<rect class="bar-bg" x="128" y="204" width="190" height="13" rx="3"/>
+<rect class="bar-o2" x="128" y="204" width="130.5" height="13" rx="3"/>
+<text class="ch-val" x="262.5" y="214.5" style="font-weight:600">68.7</text>
+<line class="axis" x1="128" x2="318" y1="227" y2="227"/>
+<text class="ch-ax" x="128.0" y="239" text-anchor="middle">0</text>
+<text class="ch-ax" x="223.0" y="239" text-anchor="middle">50</text>
+<text class="ch-ax" x="318.0" y="239" text-anchor="middle">100</text>
+</svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">WeMM-Embedding-Omni 本组最高尺寸</span><span class="l2">其他 Omni 尺寸</span><span class="l3">多模态 / 全模态基线</span><span class="l5">前代 WeMM-Embedding（MMEB 图）/ 专用文本模型（MTEB 图）</span></div>
+  <p class="tbl-note wide">所有柱从 0 起。记号：‡ 引自他文报告，<span class="mk-star">⋆</span> 闭源 API，∗ MMEB-v2 官方分 + 作者补测，详见本节末“记号说明”。</p>
+
+  <h3 class="prose">MMEB-v3：综合表示</h3>
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>AVG</th>
+<th>Image</th>
+<th>Video</th>
+<th>VisDoc</th>
+<th>Audio</th>
+<th>Text</th>
+<th>Agent</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>190</td><td>37</td><td>18</td><td>24</td><td>11</td><td>53</td><td>47</td></tr>
+<tr class="grp"><td colspan="9">≤ 1B</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano<sup>‡</sup></td><td>1.0B</td><td>38.9</td><td>30.0</td><td>28.1</td><td>67.5</td><td>28.7</td><td>38.9</td><td>38.1</td></tr>
+<tr><td>EmbeddingGemma 2<sup>∗</sup></td><td>0.7B</td><td>43.1</td><td>56.4</td><td>50.7</td><td>67.8</td><td>22.9</td><td>35.1</td><td>30.7</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>58.1</td><td>73.0</td><td>66.5</td><td>78.5</td><td>49.9</td><td>45.6</td><td>48.8</td></tr>
+<tr class="grp"><td colspan="9">2B – 3B</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>2B</td><td>51.0</td><td>74.1</td><td>61.9</td><td>79.2</td><td>0.0</td><td>39.1</td><td>39.3</td></tr>
+<tr><td>WeMM-Embedding</td><td>2B</td><td>55.8</td><td>78.6</td><td>70.8</td><td>80.8</td><td>0.0</td><td>45.3</td><td>44.0</td></tr>
+<tr><td>Ovis-Omni-Embedding</td><td>3B</td><td>58.5</td><td>77.5</td><td>65.0</td><td>78.3</td><td>50.1</td><td>47.1</td><td>45.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>61.8</td><td>78.2</td><td>70.8</td><td>80.8</td><td>54.3</td><td>49.2</td><td>51.7</td></tr>
+<tr class="grp"><td colspan="9">≥ 5B</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>47.3</td><td>70.5</td><td>50.8</td><td>75.4</td><td>43.0</td><td>27.4</td><td>36.7</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>8B</td><td>53.5</td><td>79.0</td><td>67.2</td><td>82.4</td><td>0.0</td><td>42.5</td><td>38.4</td></tr>
+<tr><td>WeMM-Embedding</td><td>9B</td><td>59.3</td><td>81.0</td><td>74.3</td><td class="best">83.3</td><td>0.0</td><td>48.8</td><td>50.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>63.8</td><td>79.4</td><td>72.8</td><td>82.2</td><td>56.6</td><td>52.5</td><td>52.9</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>64.7</td><td class="best">81.1</td><td>74.5</td><td>82.9</td><td class="best">57.0</td><td>52.9</td><td>54.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td class="best">65.4</td><td>80.8</td><td class="best">75.1</td><td>82.7</td><td>54.1</td><td class="best">54.8</td><td class="best">55.2</td></tr>
+</tbody></table>
+</div>
+  <div class="keybox"><span class="k-best">本表该列最高</span><span>暖色行 = WeMM-Embedding-Omni</span></div>
+  <div class="prose">
+    <p>按任务数加权还原 AVG 与表 3 一致。<b>不支持音频的视觉-语言模型在 11 个音频任务上记 0 分</b>，所以 AVG 天然有利于全模态模型。去掉音频后的 179 任务均值：Omni-9B <b>65.2</b>、前代 WeMM-Embedding-9B <b>63.0</b>、Qwen3-VL-Embedding-8B <b>56.8</b><span class="src calc">推算</span>。只看图像 + 视频 + 文档 79 个视觉任务，Omni-9B 80.1，前代 9B 80.2<span class="src calc">推算</span>：视觉基本持平，增益主要来自音频、复杂文本（52.9 vs 48.8）和 Agent（54.1 vs 50.1）<span class="src">表 3</span>。</p>
+    <p>文中另给一个对照：0.9B 在 MMEB-v2 的 78 个视觉任务上平均 73.7，Qwen3-VL-Embedding-2B 为 73.2<span class="src">§4.1</span>。</p>
+  </div>
+  <details class="more wide"><summary>表 3 全表（25 个模型 × 6 类）<span class="hint">含全部基线</span></summary><div class="body">
+  <div class="tbl-wrap tall">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>AVG</th>
+<th>Image</th>
+<th>Video</th>
+<th>VisDoc</th>
+<th>Audio</th>
+<th>Text</th>
+<th>Agent</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>190</td><td>37</td><td>18</td><td>24</td><td>11</td><td>53</td><td>47</td></tr>
+<tr class="grp"><td colspan="9">≤ 1B</td></tr>
+<tr><td>InterestFM-UIR-CAFe<sup>†⋄</sup></td><td>0.9B</td><td>–</td><td>55.4</td><td>35.9</td><td>50.3</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano<sup>‡</sup></td><td>1.0B</td><td>38.9</td><td>30.0</td><td>28.1</td><td>67.5</td><td>28.7</td><td>38.9</td><td>38.1</td></tr>
+<tr><td>EmbeddingGemma 2<sup>∗</sup></td><td>0.7B</td><td>43.1</td><td>56.4</td><td>50.7</td><td>67.8</td><td>22.9</td><td>35.1</td><td>30.7</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>58.1</td><td>73.0</td><td>66.5</td><td>78.5</td><td>49.9</td><td>45.6</td><td>48.8</td></tr>
+<tr class="grp"><td colspan="9">1.6B – 3B</td></tr>
+<tr><td>VLM2Vec-V2</td><td>2B</td><td>37.6</td><td>63.3</td><td>34.7</td><td>63.5</td><td>0.0</td><td>24.5</td><td>28.7</td></tr>
+<tr><td>jina-embeddings-v5-omni-small<sup>‡</sup></td><td>1.6B</td><td>43.0</td><td>43.2</td><td>37.6</td><td>69.9</td><td>29.0</td><td>40.3</td><td>37.7</td></tr>
+<tr><td>Omni-Embed-Nemotron</td><td>3B</td><td>43.6</td><td>43.4</td><td>41.4</td><td>72.3</td><td>36.5</td><td>39.1</td><td>36.5</td></tr>
+<tr><td>E5-Omni</td><td>3B</td><td>44.8</td><td>63.5</td><td>48.9</td><td>73.5</td><td>30.8</td><td>27.2</td><td>36.9</td></tr>
+<tr><td>AuroLA-Omni</td><td>3B</td><td>47.3</td><td>63.8</td><td>48.9</td><td>69.2</td><td>46.8</td><td>35.2</td><td>36.5</td></tr>
+<tr><td>UEmbed</td><td>2B</td><td>48.6</td><td>65.9</td><td>50.0</td><td>77.0</td><td>0.0</td><td>44.2</td><td>36.3</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>2B</td><td>51.0</td><td>74.1</td><td>61.9</td><td>79.2</td><td>0.0</td><td>39.1</td><td>39.3</td></tr>
+<tr><td>WeMM-Embedding</td><td>2B</td><td>55.8</td><td>78.6</td><td>70.8</td><td>80.8</td><td>0.0</td><td>45.3</td><td>44.0</td></tr>
+<tr><td>Ovis-Omni-Embedding</td><td>3B</td><td>58.5</td><td>77.5</td><td>65.0</td><td>78.3</td><td>50.1</td><td>47.1</td><td>45.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>61.8</td><td>78.2</td><td>70.8</td><td>80.8</td><td>54.3</td><td>49.2</td><td>51.7</td></tr>
+<tr class="grp"><td colspan="9">≥ 5B</td></tr>
+<tr><td>WAVE</td><td>7B</td><td>26.0</td><td>41.5</td><td>43.1</td><td>42.8</td><td>31.9</td><td>13.7</td><td>11.3</td></tr>
+<tr><td>GME</td><td>7B</td><td>42.8</td><td>55.2</td><td>38.4</td><td>73.6</td><td>0.0</td><td>37.1</td><td>35.6</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>7B</td><td>43.3</td><td>56.3</td><td>53.0</td><td>69.2</td><td>43.2</td><td>33.0</td><td>27.8</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>47.3</td><td>70.5</td><td>50.8</td><td>75.4</td><td>43.0</td><td>27.4</td><td>36.7</td></tr>
+<tr><td>AuroLA-Omni</td><td>7B</td><td>48.2</td><td>66.3</td><td>52.0</td><td>69.7</td><td>50.5</td><td>36.5</td><td>34.1</td></tr>
+<tr><td>UEmbed</td><td>9B</td><td>52.2</td><td>71.2</td><td>59.0</td><td>79.2</td><td>0.0</td><td>46.6</td><td>39.4</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>8B</td><td>53.5</td><td>79.0</td><td>67.2</td><td>82.4</td><td>0.0</td><td>42.5</td><td>38.4</td></tr>
+<tr><td>WeMM-Embedding</td><td>9B</td><td>59.3</td><td>81.0</td><td>74.3</td><td class="best">83.3</td><td>0.0</td><td>48.8</td><td>50.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>63.8</td><td>79.4</td><td>72.8</td><td>82.2</td><td>56.6</td><td>52.5</td><td>52.9</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>64.7</td><td class="best">81.1</td><td>74.5</td><td>82.9</td><td class="best">57.0</td><td>52.9</td><td>54.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td class="best">65.4</td><td>80.8</td><td class="best">75.1</td><td>82.7</td><td>54.1</td><td class="best">54.8</td><td class="best">55.2</td></tr>
+</tbody></table>
+</div>
+  <p class="tbl-note">† 闭源模型。⋄ 只公开了 MMEB-v2 视觉分，Image 为去掉 MCMR 的 36 任务均值。∗ 官方 MMEB-v2 分 + 作者在 MMEB-v3 新增任务上的补测。‡ 作者用官方任务 adapter 在全部 190 任务上自测。基线来自 MMEB 官方榜与 MMEB-v3 论文。</p>
+  </div></details>
+
+  <h3 class="prose">MAEB 音频 与 MVEB 音视频</h3>
+  <div class="prose">
+    <p><b>MAEB</b>：0.9B 均分 59.7，已超过全部基线，比 Ovis-Omni-Embedding-3B 高 2.4、比 8.8B 的 Conan-Embedding-v3 高 4.1、比 Gemini Embedding 2 高 7.8；9B 最高 67.0<span class="src">表 4 · §4.2.1</span>。7 个任务类型中领先 6 个，检索、零样本分类、聚类领先幅度最大；多标签分类（M-CLS）最高仍是 LAION-CLAP-HTSAT-Fused 的 81.1<span class="src">表 4</span>。</p>
+    <p><b>MVEB</b>：0.9B 得 63.2，高于 Ovis-Omni-Embedding-3B 1.4、LCO-Embedding-Omni-7B 5.6、Gemini Embedding 2 13.2；纯画面的 MVEB-TV 上 0.9B 得 62.1，高于 8B 的 Qwen3-VL-Embedding（60.9）。35B-A3B 达到 71.3 / 68.1<span class="src">表 5 · §4.2.2</span>。</p>
+  </div>
+  <details class="more wide"><summary>表 4 MAEB 全表（7 类型）<span class="hint">18 行</span></summary><div class="body">
+  <div class="tbl-wrap tall">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>Task Avg</th>
+<th>Type Avg</th>
+<th>CLS</th>
+<th>M-CLS</th>
+<th>Clust</th>
+<th>Pair</th>
+<th>Rerank</th>
+<th>Ret</th>
+<th>ZS</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>30</td><td>7 类</td><td>11</td><td>1</td><td>3</td><td>3</td><td>1</td><td>9</td><td>2</td></tr>
+<tr><td>LAION-CLAP-HTSAT-Fused</td><td>0.2B</td><td>33.5</td><td>41.3</td><td>41.2</td><td class="best">81.1</td><td>22.7</td><td>52.0</td><td>61.3</td><td>17.6</td><td>13.2</td></tr>
+<tr><td>LAION-CLAP-General</td><td>0.2B</td><td>35.0</td><td>41.1</td><td>47.9</td><td>80.6</td><td>6.6</td><td>51.9</td><td>66.8</td><td>18.9</td><td>14.9</td></tr>
+<tr><td>EmbeddingGemma 2</td><td>0.7B</td><td>49.3</td><td>48.0</td><td>52.3</td><td>38.8</td><td>2.7</td><td>67.5</td><td>66.5</td><td>53.0</td><td>55.4</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano</td><td>1.0B</td><td>50.1</td><td>55.3</td><td>51.3</td><td>70.8</td><td>6.0</td><td>65.6</td><td>83.2</td><td>50.0</td><td>60.3</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>50.4</td><td>55.6</td><td>52.0</td><td>69.3</td><td>6.1</td><td>65.4</td><td>84.4</td><td>49.8</td><td>62.2</td></tr>
+<tr><td>BidirLM-Omni</td><td>2.5B</td><td>52.4</td><td>54.5</td><td>59.8</td><td>60.9</td><td>6.2</td><td>66.7</td><td>74.8</td><td>47.5</td><td>65.8</td></tr>
+<tr><td>E5-Omni</td><td>3B</td><td>48.0</td><td>51.6</td><td>48.2</td><td>51.5</td><td>1.9</td><td>59.5</td><td>84.5</td><td>51.2</td><td>64.4</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>3B</td><td>52.3</td><td>55.5</td><td>54.5</td><td>74.1</td><td>1.3</td><td>66.7</td><td>75.4</td><td>54.5</td><td>62.2</td></tr>
+<tr><td>Ovis-Omni-Embedding<sup>‡</sup></td><td>3B</td><td>57.3</td><td>61.2</td><td>56.3</td><td>78.7</td><td>17.6</td><td>67.6</td><td>80.7</td><td>61.4</td><td>66.3</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>52.5</td><td>57.1</td><td>52.2</td><td>68.8</td><td>1.8</td><td>65.5</td><td>86.7</td><td>56.1</td><td>68.8</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>7B</td><td>53.5</td><td>57.1</td><td>56.2</td><td>75.7</td><td>1.7</td><td>67.3</td><td>78.7</td><td>55.2</td><td>64.5</td></tr>
+<tr><td>Conan-Embedding-v3<sup>‡</sup></td><td>8.8B</td><td>55.6</td><td>59.3</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>Gemini Embedding 2<sup><span class="mk-star">⋆</span></sup></td><td>–</td><td>51.9</td><td>49.2</td><td>56.1</td><td>27.6</td><td>4.5</td><td>68.6</td><td>81.6</td><td>56.9</td><td>49.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>59.7</td><td>61.4</td><td>60.5</td><td>72.7</td><td>15.7</td><td>67.8</td><td>82.6</td><td>65.4</td><td>64.9</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>62.5</td><td>64.6</td><td>64.7</td><td>77.1</td><td>8.1</td><td>69.4</td><td>87.1</td><td>68.0</td><td>77.6</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>65.3</td><td>67.9</td><td>65.5</td><td>75.8</td><td>26.5</td><td>70.4</td><td class="best">89.2</td><td>69.4</td><td>78.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td class="best">67.0</td><td class="best">69.9</td><td class="best">66.7</td><td>76.3</td><td class="best">32.0</td><td class="best">73.5</td><td>89.0</td><td class="best">70.3</td><td class="best">81.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td>64.6</td><td>67.4</td><td>63.7</td><td>73.6</td><td>24.3</td><td>71.6</td><td>88.5</td><td>69.7</td><td>80.6</td></tr>
+</tbody></table>
+</div>
+  <p class="tbl-note">‡ 引自 [28, 35]。<span class="mk-star">⋆</span> 闭源商用模型，作者经官方 API 测得。CLS 分类；M-CLS 多标签分类；Clust 聚类；Pair 句对分类；Rerank 重排；Ret 任意音频 / 音频-文本检索；ZS 零样本分类。其余基线来自 MAEB 官方榜。</p>
+  </div></details>
+  <details class="more wide"><summary>表 5 MVEB / MVEB-TV 全表<span class="hint">20 行</span></summary><div class="body">
+  <div class="tbl-wrap tall">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>模态</th>
+<th>MVEB</th>
+<th>MVEB-TV</th>
+<th>Ret</th>
+<th>QA</th>
+<th>CLS</th>
+<th>Clust</th>
+<th>Pair</th>
+<th>ZS</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td></td><td>23</td><td>19</td><td>10</td><td>1</td><td>6</td><td>2</td><td>2</td><td>2</td></tr>
+<tr><td>PE-AV-Small</td><td>0.9B</td><td>T, V, A</td><td>52.2</td><td>50.2</td><td>57.6</td><td>27.8</td><td>54.8</td><td>22.9</td><td>75.3</td><td>35.4</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano</td><td>1.0B</td><td>T, V, A</td><td>36.2</td><td>37.0</td><td>27.7</td><td>45.2</td><td>45.3</td><td>15.0</td><td>60.5</td><td>43.4</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>T, V, A</td><td>45.5</td><td>48.4</td><td>38.5</td><td>46.6</td><td>52.4</td><td>18.2</td><td>79.9</td><td>51.7</td></tr>
+<tr><td>eBind-Full</td><td>1.8B</td><td>T, V, A</td><td>55.5</td><td>53.8</td><td>62.3</td><td>31.4</td><td>51.3</td><td>20.1</td><td>75.4</td><td>61.1</td></tr>
+<tr><td>PE-AV-Large</td><td>2.2B</td><td>T, V, A</td><td>54.3</td><td>52.4</td><td>62.0</td><td>29.2</td><td>54.8</td><td>21.7</td><td>75.2</td><td>37.9</td></tr>
+<tr><td>BidirLM-Omni</td><td>2.5B</td><td>T, V, A</td><td>51.2</td><td>52.0</td><td>45.5</td><td>55.8</td><td>61.2</td><td>17.1</td><td>78.7</td><td>53.9</td></tr>
+<tr><td>Omni-Embed-Nemotron</td><td>3B</td><td>T, V, A</td><td>42.8</td><td>35.8</td><td>32.9</td><td>46.6</td><td>54.6</td><td>20.5</td><td>77.7</td><td>42.5</td></tr>
+<tr><td>E5-Omni</td><td>3B</td><td>T, V, A</td><td>48.5</td><td>48.4</td><td>52.2</td><td>45.4</td><td>48.3</td><td>21.4</td><td>77.0</td><td>30.8</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>3B</td><td>T, V, A</td><td>54.6</td><td>54.8</td><td>54.1</td><td>56.4</td><td>56.1</td><td>27.0</td><td>80.7</td><td>52.7</td></tr>
+<tr><td>Ovis-Omni-Embedding<sup>‡</sup></td><td>3B</td><td>T, V, A</td><td>61.8</td><td>–</td><td>63.5</td><td>58.6</td><td>63.6</td><td>25.4</td><td>83.3</td><td>63.9</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>2B</td><td>T, V</td><td>–</td><td>58.1</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>T, V, A</td><td>55.0</td><td>54.1</td><td>59.4</td><td>43.8</td><td>54.7</td><td>21.5</td><td>77.3</td><td>50.2</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>7B</td><td>T, V, A</td><td>57.6</td><td>56.8</td><td>58.7</td><td>57.0</td><td>59.2</td><td>27.3</td><td>79.6</td><td>55.5</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>8B</td><td>T, V</td><td>–</td><td>60.9</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>Gemini Embedding 2<sup><span class="mk-star">⋆</span></sup></td><td>–</td><td>T, V, A</td><td>50.0</td><td>50.4</td><td>43.4</td><td>63.2</td><td>54.1</td><td>27.4</td><td>79.0</td><td>57.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>T, V, A</td><td>63.2</td><td>62.1</td><td>66.8</td><td>66.2</td><td>63.1</td><td>28.4</td><td>78.6</td><td>63.7</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>T, V, A</td><td>67.8</td><td>65.1</td><td>70.9</td><td>73.8</td><td>69.6</td><td class="best">29.3</td><td>82.9</td><td>67.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>T, V, A</td><td>70.1</td><td>66.5</td><td>74.6</td><td>72.6</td><td>72.4</td><td>29.1</td><td class="best">85.1</td><td>65.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>T, V, A</td><td>70.4</td><td>67.5</td><td>74.3</td><td>74.6</td><td class="best">74.1</td><td>29.0</td><td>81.1</td><td>68.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td>T, V, A</td><td class="best">71.3</td><td class="best">68.1</td><td class="best">75.8</td><td class="best">77.8</td><td>73.2</td><td>28.6</td><td>83.0</td><td class="best">70.6</td></tr>
+</tbody></table>
+</div>
+  <p class="tbl-note">‡ 引自 [35]，未报告 MVEB-TV。<span class="mk-star">⋆</span> 闭源商用模型，经官方 API 测得。“模态”指 MVEB 上支持的输入：T 文本、V 视频、A 音频。Ret 检索；QA 视频问答；CLS 分类；Clust 聚类；Pair 句对分类；ZS 零样本分类。</p>
+  </div></details>
+
+  <h3 class="prose" id="av">只看画面 vs 画面 + 原声（同一批测试样本）</h3>
+  <div class="tbl-wrap">
+<table>
+<thead><tr><th>模型</th><th>输入</th><th>MVEB Avg</th><th>Ret</th><th>CLS</th><th>Clust</th><th>ZS</th><th>MMEB-v3 Avg</th><th>Ret</th><th>QA</th><th>MR</th></tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>12</td><td>4</td><td>5</td><td>2</td><td>1</td><td>5</td><td>2</td><td>2</td><td>1</td></tr>
+<tr><td>Omni-0.9B</td><td>V</td><td>55.8</td><td>60.6</td><td>62.0</td><td>28.8</td><td>60.2</td><td>60.2</td><td>46.5</td><td>64.1</td><td>79.8</td></tr>
+<tr class="hl"><td>Omni-0.9B</td><td>VA</td><td class="best">59.1</td><td>71.0</td><td>62.0</td><td class="flag">28.4</td><td class="flag">57.6</td><td class="best">63.9</td><td>53.6</td><td>66.2</td><td>80.0</td></tr>
+<tr><td>Omni-3B</td><td>V</td><td>58.3</td><td>64.5</td><td>65.0</td><td>29.4</td><td>58.2</td><td>64.7</td><td>53.0</td><td>68.3</td><td>81.1</td></tr>
+<tr class="hl"><td>Omni-3B</td><td>VA</td><td class="best">62.3</td><td>72.6</td><td>67.4</td><td class="flag">29.3</td><td>62.4</td><td class="best">67.7</td><td>56.7</td><td>70.8</td><td>83.7</td></tr>
+<tr><td>Omni-5B</td><td>V</td><td>59.2</td><td>66.8</td><td>65.1</td><td>29.6</td><td>58.1</td><td>67.7</td><td>55.7</td><td>72.9</td><td>81.3</td></tr>
+<tr class="hl"><td>Omni-5B</td><td>VA</td><td class="best">64.6</td><td>76.5</td><td>70.5</td><td class="flag">29.1</td><td class="flag">58.0</td><td class="best">72.2</td><td>64.2</td><td>75.3</td><td>81.9</td></tr>
+<tr><td>Omni-9B</td><td>V</td><td>60.1</td><td>66.5</td><td>67.0</td><td>29.7</td><td>60.5</td><td>69.8</td><td>57.6</td><td>75.9</td><td>82.1</td></tr>
+<tr class="hl"><td>Omni-9B</td><td>VA</td><td class="best">64.1</td><td>72.2</td><td>71.9</td><td class="flag">29.0</td><td>63.5</td><td class="best">73.8</td><td>65.2</td><td>77.4</td><td>83.7</td></tr>
+<tr><td>Omni-35B-A3B</td><td>V</td><td>61.3</td><td>69.0</td><td>67.4</td><td>29.8</td><td>62.9</td><td>70.4</td><td>58.6</td><td>77.1</td><td>80.8</td></tr>
+<tr class="hl"><td>Omni-35B-A3B</td><td>VA</td><td class="best">65.7</td><td>77.7</td><td>71.6</td><td class="flag">28.6</td><td class="flag">62.8</td><td class="best">74.9</td><td>67.3</td><td>78.7</td><td>82.5</td></tr>
+</tbody></table>
+</div>
+  <div class="keybox"><span class="k-best">VA 均分</span><span>描红格 = VA 低于 V</span></div>
+  <div class="prose">
+    <p>MVEB 子集是全部 12 个同时提供 V / VA 设置、测试样本完全相同的任务；MMEB-v3 子集是作者给 5 个音频丰富的视频任务补上原始音轨（YouCook2、MSR-VTT 检索；Video-MME、NExTQA 问答；QVHighlight 片段检索）<span class="src">表 6 · §4.2.3</span>。0.9B 的增益几乎全在跨模态检索（60.6 → 71.0）；3B 以上检索和分类一起涨。视频检索涨幅最大：35B-A3B 从 58.6 到 67.3<span class="src">§4.2.3</span>。聚类在 5 个尺寸上都略降（−0.1～−1.2），0.9B 的零样本分类降 2.6<span class="src calc">推算</span>。</p>
+  </div>
+
+  <h3 class="prose">纯文本 MTEB 与图文 MIEB-lite</h3>
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>Type Avg</th>
+<th>Task Avg</th>
+<th>Rerank</th>
+<th>Ret</th>
+<th>CLS</th>
+<th>STS</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>9 类</td><td>131</td><td>6</td><td>18</td><td>43</td><td>16</td></tr>
+<tr class="grp"><td colspan="8">专用文本嵌入模型</td></tr>
+<tr><td>Qwen3-Embedding</td><td>8B</td><td>61.7</td><td>70.6</td><td>65.6</td><td>70.9</td><td>74.0</td><td class="best">81.1</td></tr>
+<tr><td>llama-embed-nemotron</td><td>8B</td><td>61.1</td><td>69.5</td><td>67.8</td><td>68.7</td><td>73.2</td><td>79.4</td></tr>
+<tr><td>KaLM-Embedding-Gemma3</td><td>12B</td><td>62.5</td><td>72.3</td><td>67.3</td><td>75.7</td><td>77.9</td><td>79.0</td></tr>
+<tr><td>harrier-oss-v1</td><td>27B</td><td class="best">64.2</td><td class="best">74.3</td><td>67.3</td><td class="best">78.3</td><td class="best">79.9</td><td>80.0</td></tr>
+<tr><td>gemini-embedding-001<sup><span class="mk-star">⋆</span></sup></td><td>–</td><td>59.6</td><td>68.4</td><td>65.6</td><td>67.7</td><td>71.8</td><td>79.4</td></tr>
+<tr class="grp"><td colspan="8">多模态 / 全模态嵌入模型</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>58.9</td><td>67.0</td><td>65.7</td><td>64.9</td><td>71.3</td><td>78.8</td></tr>
+<tr><td>Qwen3-VL-Embedding<sup>‡</sup></td><td>8B</td><td>58.9</td><td>67.9</td><td>65.7</td><td>69.4</td><td>72.0</td><td>75.4</td></tr>
+<tr><td>Gemini Embedding 2<sup><span class="mk-star">⋆</span>‡</sup></td><td>–</td><td>61.2</td><td>69.9</td><td class="best">69.0</td><td>70.0</td><td>73.1</td><td>79.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>51.2</td><td>57.9</td><td>61.5</td><td>61.0</td><td>57.5</td><td>70.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>57.8</td><td>65.7</td><td>66.5</td><td>72.0</td><td>66.0</td><td>76.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>59.2</td><td>67.2</td><td>67.8</td><td>75.8</td><td>66.9</td><td>76.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td>59.8</td><td>67.7</td><td>68.3</td><td>75.2</td><td>67.6</td><td>77.1</td></tr>
+</tbody></table>
+</div>
+  <div class="prose">
+    <p>9B / 35B-A3B 的 9 类型均分 59.2 / 59.8，是开放权重多模态 / 全模态模型里最高的；多语种检索 9B 75.8，高于 Gemini Embedding 2（70.0）和 8B 专用文本模型<span class="src">表 7 · §4.3</span>。但专用文本模型和 Gemini Embedding 2 的总均分更高，主要赢在分类和 STS；27B 的 harrier-oss-v1 检索 78.3，仍高于 Omni 各尺寸。0.9B 的类型均分 51.2，是表中多模态模型里最低的<span class="src">表 7</span>。</p>
+  </div>
+  <details class="more wide"><summary>表 7 MTEB Multilingual v2 全表（9 类型）<span class="hint">24 行</span></summary><div class="body">
+  <div class="tbl-wrap tall">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>Type Avg</th>
+<th>Task Avg</th>
+<th>Bitext</th>
+<th>CLS</th>
+<th>Clust</th>
+<th>Inst.</th>
+<th>M-CLS</th>
+<th>Pair</th>
+<th>Rerank</th>
+<th>Ret</th>
+<th>STS</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>9 类</td><td>131</td><td>13</td><td>43</td><td>16</td><td>3</td><td>5</td><td>11</td><td>6</td><td>18</td><td>16</td></tr>
+<tr class="grp"><td colspan="13">专用文本嵌入模型</td></tr>
+<tr><td>EmbeddingGemma 1</td><td>0.3B</td><td>54.3</td><td>61.1</td><td>64.4</td><td>60.9</td><td>51.2</td><td>5.6</td><td>24.7</td><td>81.4</td><td>63.2</td><td>62.5</td><td>74.7</td></tr>
+<tr><td>Qwen3-Embedding</td><td>0.6B</td><td>56.0</td><td>64.3</td><td>72.2</td><td>66.8</td><td>52.3</td><td>5.1</td><td>24.6</td><td>80.8</td><td>61.4</td><td>64.6</td><td>76.2</td></tr>
+<tr><td>harrier-oss-v1</td><td>0.6B</td><td>59.0</td><td>69.0</td><td>82.8</td><td>73.9</td><td>54.0</td><td>0.8</td><td>26.4</td><td>82.1</td><td>63.2</td><td>70.8</td><td>77.1</td></tr>
+<tr><td>gemini-embedding-001<sup><span class="mk-star">⋆</span></sup></td><td>–</td><td>59.6</td><td>68.4</td><td>79.3</td><td>71.8</td><td>54.6</td><td>5.2</td><td>29.2</td><td>83.6</td><td>65.6</td><td>67.7</td><td>79.4</td></tr>
+<tr><td>Qwen3-Embedding</td><td>4B</td><td>60.9</td><td>69.4</td><td>79.4</td><td>72.3</td><td>57.2</td><td class="best">11.6</td><td>26.8</td><td>85.1</td><td>65.1</td><td>69.6</td><td>80.9</td></tr>
+<tr><td>llama-embed-nemotron</td><td>8B</td><td>61.1</td><td>69.5</td><td>81.7</td><td>73.2</td><td>54.4</td><td>10.8</td><td>29.9</td><td>84.0</td><td>67.8</td><td>68.7</td><td>79.4</td></tr>
+<tr><td>Qwen3-Embedding</td><td>8B</td><td>61.7</td><td>70.6</td><td>80.9</td><td>74.0</td><td>57.6</td><td>10.1</td><td>28.7</td><td class="best">86.4</td><td>65.6</td><td>70.9</td><td class="best">81.1</td></tr>
+<tr><td>KaLM-Embedding-Gemma3</td><td>12B</td><td>62.5</td><td>72.3</td><td>83.8</td><td>77.9</td><td>55.8</td><td>5.5</td><td>33.0</td><td>84.7</td><td>67.3</td><td>75.7</td><td>79.0</td></tr>
+<tr><td>harrier-oss-v1</td><td>27B</td><td class="best">64.2</td><td class="best">74.3</td><td class="best">86.0</td><td class="best">79.9</td><td class="best">58.9</td><td>5.4</td><td>36.4</td><td>85.4</td><td>67.3</td><td class="best">78.3</td><td>80.0</td></tr>
+<tr class="grp"><td colspan="13">多模态 / 全模态嵌入模型</td></tr>
+<tr><td>Omni-Embed-Nemotron<sup>‡</sup></td><td>3B</td><td>–</td><td>47.6</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>LCO-Embedding-Omni<sup>‡</sup></td><td>3B</td><td>–</td><td>57.6</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>LCO-Embedding-Omni<sup>‡</sup></td><td>7B</td><td>–</td><td>59.3</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+<tr><td>EmbeddingGemma 2</td><td>0.7B</td><td>52.8</td><td>60.5</td><td>65.5</td><td>62.3</td><td>47.6</td><td>-0.6</td><td>25.2</td><td>78.7</td><td>62.3</td><td>60.6</td><td>73.9</td></tr>
+<tr><td>BidirLM-Omni</td><td>2.5B</td><td>55.5</td><td>63.5</td><td>72.3</td><td>65.9</td><td>51.5</td><td>1.0</td><td>26.5</td><td>80.7</td><td>64.7</td><td>61.0</td><td>75.7</td></tr>
+<tr><td>Qwen3-VL-Embedding<sup>‡</sup></td><td>2B</td><td>55.8</td><td>63.9</td><td>69.5</td><td>65.9</td><td>52.5</td><td>3.9</td><td>26.1</td><td>78.5</td><td>64.8</td><td>67.1</td><td>74.3</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano</td><td>1.0B</td><td>57.7</td><td>65.5</td><td>67.7</td><td>69.2</td><td>52.7</td><td>0.0</td><td>41.3</td><td>81.9</td><td>64.6</td><td>63.3</td><td>78.2</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>58.9</td><td>67.0</td><td>69.7</td><td>71.3</td><td>53.4</td><td>1.3</td><td class="best">42.0</td><td>82.9</td><td>65.7</td><td>64.9</td><td>78.8</td></tr>
+<tr><td>Qwen3-VL-Embedding<sup>‡</sup></td><td>8B</td><td>58.9</td><td>67.9</td><td>77.5</td><td>72.0</td><td>55.8</td><td>4.5</td><td>28.6</td><td>81.1</td><td>65.7</td><td>69.4</td><td>75.4</td></tr>
+<tr><td>Gemini Embedding 2<sup><span class="mk-star">⋆</span>‡</sup></td><td>–</td><td>61.2</td><td>69.9</td><td>85.4</td><td>73.1</td><td>55.3</td><td>2.9</td><td>32.2</td><td>83.2</td><td class="best">69.0</td><td>70.0</td><td>79.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>51.2</td><td>57.9</td><td>60.8</td><td>57.5</td><td>48.6</td><td>4.7</td><td>20.2</td><td>76.2</td><td>61.5</td><td>61.0</td><td>70.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>54.8</td><td>62.0</td><td>68.7</td><td>61.9</td><td>51.3</td><td>5.0</td><td>24.9</td><td>77.9</td><td>64.3</td><td>65.5</td><td>74.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>57.8</td><td>65.7</td><td>74.0</td><td>66.0</td><td>54.2</td><td>6.7</td><td>25.6</td><td>79.4</td><td>66.5</td><td>72.0</td><td>76.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>59.2</td><td>67.2</td><td>78.5</td><td>66.9</td><td>55.6</td><td>5.5</td><td>27.1</td><td>79.5</td><td>67.8</td><td>75.8</td><td>76.3</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td>59.8</td><td>67.7</td><td>79.5</td><td>67.6</td><td>56.3</td><td>6.6</td><td>27.8</td><td>79.8</td><td>68.3</td><td>75.2</td><td>77.1</td></tr>
+</tbody></table>
+</div>
+  <p class="tbl-note">‡ Omni-Embed-Nemotron 与 LCO-Embedding-Omni 引自 [18]，其余引自 [27, 40]。<span class="mk-star">⋆</span> 闭源商用模型。Bitext 双语挖掘；CLS 分类；Clust 聚类；Inst. 指令重排；M-CLS 多标签分类；Pair 句对分类；Rerank 重排；Ret 检索；STS 语义相似度。</p>
+  </div></details>
+
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>Type Avg</th>
+<th>Task Avg</th>
+<th>Ret</th>
+<th>M-Ret</th>
+<th>Doc</th>
+<th>QA</th>
+<th>Comp</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>10 类</td><td>51</td><td>11</td><td>2</td><td>6</td><td>5</td><td>6</td></tr>
+<tr><td>EmbeddingGemma 2</td><td>0.7B</td><td>63.5</td><td>57.9</td><td>38.3</td><td>64.6</td><td>67.1</td><td>52.1</td><td>38.6</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>61.1</td><td>55.0</td><td>27.6</td><td>53.7</td><td>74.2</td><td>56.2</td><td>40.5</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>3B</td><td>66.4</td><td>61.0</td><td>36.4</td><td>54.6</td><td>73.3</td><td>69.0</td><td>47.6</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>65.2</td><td>59.6</td><td>38.1</td><td>66.1</td><td class="best">83.1</td><td>69.3</td><td>40.4</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>7B</td><td>68.8</td><td>62.9</td><td>37.6</td><td>62.3</td><td>75.3</td><td>72.6</td><td class="best">50.0</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>62.2</td><td>58.5</td><td>42.1</td><td>48.2</td><td>74.6</td><td>79.1</td><td>39.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>68.8</td><td>64.4</td><td>46.1</td><td>61.8</td><td>79.8</td><td>83.4</td><td>39.9</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>71.8</td><td>67.0</td><td>47.4</td><td>70.2</td><td>81.1</td><td class="best">85.7</td><td>47.2</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>72.9</td><td>68.1</td><td class="best">50.5</td><td>75.2</td><td>82.6</td><td>85.3</td><td>42.0</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td class="best">73.9</td><td class="best">68.9</td><td class="best">50.5</td><td class="best">77.6</td><td>82.7</td><td>85.4</td><td>45.3</td></tr>
+</tbody></table>
+</div>
+  <div class="prose">
+    <p>35B-A3B 类型均分 73.9、任务均分 68.9，比 LCO-Embedding-Omni-7B 高 5.1 / 6.0；10 个类别中领先 7 个，任意检索、多语种检索、视觉问答优势最大<span class="src">表 8 · §4.4</span>。没领先的是图像聚类（jina-small 83.2）、文档理解（E5-Omni-7B 83.1）和组合性 Comp（LCO-7B 50.0）。0.9B 类型均分 62.2，低于 0.7B 的 EmbeddingGemma 2（63.5）<span class="src">表 8</span>。</p>
+  </div>
+  <details class="more wide"><summary>表 8 MIEB-lite 全表（10 类）<span class="hint">13 行</span></summary><div class="body">
+  <div class="tbl-wrap tall">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>Type Avg</th>
+<th>Task Avg</th>
+<th>Ret</th>
+<th>M-Ret</th>
+<th>CLS</th>
+<th>ZS</th>
+<th>Clust</th>
+<th>Doc</th>
+<th>QA</th>
+<th>Comp</th>
+<th>STS-En</th>
+<th>STS-Mul</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>10 类</td><td>51</td><td>11</td><td>2</td><td>8</td><td>7</td><td>2</td><td>6</td><td>5</td><td>6</td><td>2</td><td>2</td></tr>
+<tr><td>EmbeddingGemma 2</td><td>0.7B</td><td>63.5</td><td>57.9</td><td>38.3</td><td>64.6</td><td>72.9</td><td>64.6</td><td>78.7</td><td>67.1</td><td>52.1</td><td>38.6</td><td>81.5</td><td>76.8</td></tr>
+<tr><td>jina-embeddings-v5-omni-nano</td><td>1.0B</td><td>49.4</td><td>44.2</td><td>23.6</td><td>38.7</td><td>63.7</td><td>21.8</td><td>60.5</td><td>74.2</td><td>50.0</td><td>29.6</td><td>77.9</td><td>54.0</td></tr>
+<tr><td>jina-embeddings-v5-omni-small</td><td>1.6B</td><td>61.1</td><td>55.0</td><td>27.6</td><td>53.7</td><td>74.1</td><td>52.8</td><td class="best">83.2</td><td>74.2</td><td>56.2</td><td>40.5</td><td>83.4</td><td>65.1</td></tr>
+<tr><td>BidirLM-Omni</td><td>2.5B</td><td>56.0</td><td>53.1</td><td>31.3</td><td>57.0</td><td>73.8</td><td>51.3</td><td>66.2</td><td>65.1</td><td>55.4</td><td>46.0</td><td>67.9</td><td>45.7</td></tr>
+<tr><td>E5-Omni</td><td>3B</td><td>57.1</td><td>51.4</td><td>33.0</td><td>51.0</td><td>62.3</td><td>40.8</td><td>68.0</td><td>78.3</td><td>60.7</td><td>27.8</td><td>75.8</td><td>73.5</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>3B</td><td>66.4</td><td>61.0</td><td>36.4</td><td>54.6</td><td>72.8</td><td>66.2</td><td>78.7</td><td>73.3</td><td>69.0</td><td>47.6</td><td>85.7</td><td>79.5</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>65.2</td><td>59.6</td><td>38.1</td><td>66.1</td><td>68.3</td><td>55.6</td><td>73.3</td><td class="best">83.1</td><td>69.3</td><td>40.4</td><td>80.5</td><td>77.3</td></tr>
+<tr><td>LCO-Embedding-Omni</td><td>7B</td><td>68.8</td><td>62.9</td><td>37.6</td><td>62.3</td><td>72.5</td><td>68.4</td><td>80.1</td><td>75.3</td><td>72.6</td><td class="best">50.0</td><td>86.2</td><td>82.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>62.2</td><td>58.5</td><td>42.1</td><td>48.2</td><td>71.4</td><td>47.7</td><td>71.1</td><td>74.6</td><td>79.1</td><td>39.2</td><td>83.4</td><td>65.0</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>68.8</td><td>64.4</td><td>46.1</td><td>61.8</td><td>76.7</td><td>61.1</td><td>77.5</td><td>79.8</td><td>83.4</td><td>39.9</td><td>86.4</td><td>75.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>71.8</td><td>67.0</td><td>47.4</td><td>70.2</td><td>77.0</td><td>64.4</td><td>76.3</td><td>81.1</td><td class="best">85.7</td><td>47.2</td><td class="best">88.3</td><td>80.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>72.9</td><td>68.1</td><td class="best">50.5</td><td>75.2</td><td class="best">78.2</td><td>67.2</td><td>76.2</td><td>82.6</td><td>85.3</td><td>42.0</td><td>87.7</td><td>83.6</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td class="best">73.9</td><td class="best">68.9</td><td class="best">50.5</td><td class="best">77.6</td><td>78.0</td><td class="best">68.6</td><td>79.3</td><td>82.7</td><td>85.4</td><td>45.3</td><td>87.4</td><td class="best">84.3</td></tr>
+</tbody></table>
+</div>
+  <p class="tbl-note">基线由官方榜结果文件计算；WeMM-Embedding-Omni 各尺寸用同一套任务指令评测。Ret 任意检索；M-Ret 多语种检索；CLS 图像分类；ZS 零样本分类；Clust 图像聚类；Doc 文档理解；QA 视觉问答；Comp 组合性；STS-En / STS-Mul 英文 / 多语种视觉语义相似度。</p>
+  </div></details>
+
+  <h3 class="prose">闭集决策：Decision Index</h3>
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>范式</th>
+<th>Public Text</th>
+<th>Public Vision</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 基准数</td><td></td><td></td><td>37</td><td>11</td></tr>
+<tr class="grp"><td colspan="5">专用闭集决策模型（joint scoring，单塔）</td></tr>
+<tr><td>LiquidAI d1-Omni</td><td>2B</td><td>Joint Scoring</td><td>49.0</td><td>59.4</td></tr>
+<tr><td>Cloudflare clef-omni</td><td>30B-A3B</td><td>Joint Scoring</td><td>56.5</td><td>63.7</td></tr>
+<tr><td>vLLM-SR d3-flash</td><td>9B</td><td>Joint Scoring</td><td>57.8</td><td>69.9</td></tr>
+<tr><td>Jev 1.14<sup><span class="mk-star">⋆</span></sup></td><td>–</td><td>Joint Scoring</td><td>60.7</td><td>–</td></tr>
+<tr><td>Perplexity Decider Flash v1.3<sup><span class="mk-star">⋆</span></sup></td><td>4B</td><td>Joint Scoring</td><td>63.4</td><td>71.5</td></tr>
+<tr><td>Drex Max v1</td><td>27B</td><td>Joint Scoring</td><td>67.5</td><td>74.1</td></tr>
+<tr><td>vLLM-SR d3-ultra</td><td>27B</td><td>Joint Scoring</td><td class="best">71.6</td><td class="best">75.5</td></tr>
+<tr class="grp"><td colspan="5">Bi-Encoder 双塔</td></tr>
+<tr><td>MetaEncoder v0<sup>†</sup></td><td>30B</td><td>Bi-Encoder</td><td>41.3</td><td>60.5</td></tr>
+<tr><td>MetaEncoder v1</td><td>30B</td><td>Bi-Encoder</td><td>47.6</td><td>61.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>0.9B</td><td>Bi-Encoder</td><td>25.1</td><td>49.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>Bi-Encoder</td><td>36.1</td><td>58.5</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>5B</td><td>Bi-Encoder</td><td>47.6</td><td>68.1</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td>Bi-Encoder</td><td>54.1</td><td>71.4</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>35B-A3B</td><td>Bi-Encoder</td><td>50.8</td><td>70.7</td></tr>
+</tbody></table>
+</div>
+  <div class="prose">
+    <p>5B 已在两个面板上超过 MetaEncoder v0，文本面板与 MetaEncoder v1 持平（47.6），视觉面板高 6.7；9B 视觉面板 71.4，超过单塔的 clef-omni（63.7）和 d3-flash（69.9）<span class="src">表 9 · §4.5</span>。作者自己承认：在复杂推理上，双塔仍落后最强的单塔联合打分模型，因为输入被压成单向量、按相似度打分。他们的论点是系统层面：单塔模型只能给一个上下文窗口里的有限选项打分、不能建索引，“先检索再决策”仍要另配嵌入模型；这里一个 checkpoint 两件事都做<span class="src">§4.5</span>。</p>
+  </div>
+  <p class="tbl-note wide"><span class="mk-star">⋆</span> 闭源商用模型。† 作者用官方 prompt 格式从发布的 checkpoint 自测。其余来自官方榜。</p>
+
+  <h3 class="prose">微信内部业务集（115 任务）</h3>
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>AVG</th>
+<th>Classification</th>
+<th>Search</th>
+<th>Cross-DM</th>
+<th>Article Rel.</th>
+<th>Video Rel.</th>
+<th>VQA</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>87</td><td>29</td><td>38</td><td>5</td><td>4</td><td>8</td><td>3</td></tr>
+<tr><td>Qwen3-VL-Embedding</td><td>8B</td><td>62.0</td><td>45.3</td><td>73.0</td><td>67.3</td><td>70.6</td><td>63.2</td><td>61.0</td></tr>
+<tr><td>Ovis-VL-Embedding</td><td>9B</td><td>63.0</td><td>46.9</td><td>74.6</td><td>60.2</td><td>72.3</td><td>64.0</td><td>62.7</td></tr>
+<tr><td>WeMM-Embedding</td><td>9B</td><td>71.7</td><td>54.4</td><td>84.4</td><td>79.7</td><td>77.6</td><td>66.2</td><td>70.0</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>71.0</td><td>53.1</td><td>84.7</td><td>74.3</td><td>76.9</td><td>65.7</td><td>72.6</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td class="best">73.6</td><td class="best">56.7</td><td class="best">86.1</td><td class="best">81.5</td><td class="best">77.8</td><td class="best">66.6</td><td class="best">78.7</td></tr>
+</tbody></table>
+</div>
+  <div class="tbl-wrap">
+<table>
+<thead><tr>
+<th>模型</th>
+<th>尺寸</th>
+<th>AVG</th>
+<th>Classification</th>
+<th>Audio Search</th>
+<th>Music ID</th>
+<th>Music Match</th>
+<th>Audio QA</th>
+</tr></thead><tbody>
+<tr class="grp"><td># 任务数</td><td></td><td>28</td><td>11</td><td>4</td><td>6</td><td>6</td><td>1</td></tr>
+<tr><td>Ovis-Omni-Embedding</td><td>3B</td><td>33.9</td><td>45.4</td><td>16.4</td><td>19.9</td><td>29.9</td><td>86.1</td></tr>
+<tr><td>E5-Omni</td><td>7B</td><td>40.0</td><td>45.8</td><td>38.7</td><td>26.5</td><td>36.5</td><td>84.9</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>3B</td><td>61.5</td><td>71.7</td><td>74.2</td><td>41.0</td><td>49.0</td><td>95.6</td></tr>
+<tr class="hl"><td>WeMM-Embedding-Omni</td><td>9B</td><td class="best">64.4</td><td class="best">73.3</td><td class="best">78.0</td><td class="best">47.2</td><td class="best">50.4</td><td class="best">98.0</td></tr>
+</tbody></table>
+</div>
+  <div class="prose">
+    <p>视觉-语言 87 任务：3B 得 71.0，比 Qwen3-VL-Embedding-8B 和 Ovis-VL-Embedding-9B 高 8–9 分，与前代 WeMM-Embedding-9B（71.7）接近，Search 和 VQA 上反超；9B 得 73.6，6 个类别都最高<span class="src">表 10</span>。音频 28 任务：3B 得 61.5，比 Ovis-Omni-Embedding-3B 和 E5-Omni-7B 高 21 分以上<span class="src">表 11</span>。基线用发布的 checkpoint 测得；只评了 3B 与 9B<span class="src">§4.6</span>。</p>
+  </div>
+  <p class="tbl-note wide">Cross-DM 跨域内容匹配；Article Rel. / Video Rel. 文章 / 视频相关性；VQA 视觉问答。Audio Search 文本搜录音；Music ID 识别录音或翻唱；Music Match 配乐与画面 / 文本的契合度；Audio QA 音频问答。</p>
+
+  <div class="card mod wide"><h4>记号说明 <span class="tag">表 3–9</span></h4>
+    <dl class="kv">
+      <dt>†</dt><dd>表 3：闭源模型；表 9：作者从发布 checkpoint 自测</dd>
+      <dt>⋄</dt><dd>表 3：只有 MMEB-v2 视觉分，Image 为 36 任务均值（去掉 MCMR）</dd>
+      <dt>∗</dt><dd>表 3：官方 MMEB-v2 分 + 作者对新增 MMEB-v3 任务的补测</dd>
+      <dt>‡</dt><dd>表 3：作者用官方 adapter 自测全部 190 任务；表 4 / 5 / 7：引自其他论文的报告值</dd>
+      <dt><span class="mk-star">⋆</span></dt><dd>闭源商用模型（表 4 / 5 经官方 API 测得）</dd>
+      <dt>–</dt><dd>原表未报告</dd>
+    </dl></div>
+</section>
+
+<!-- ============ 07 新在哪 ============ -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+    <p class="sec-intro">InfoNCE、MRL、CoSENT、Whisper 编码器、Q-Former、MLLM 末端 token 取嵌入都是已有组件，这里不算创新。下面是本文能核对的新做法。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>帧与原声按时间区间交织，进入嵌入模型</h4>
+      <p>每个区间依次放文本时间戳、视频帧 token、该区间的音频 token；音频块长度随区间时长变化，不按帧固定配额，所以帧采得稀时音频仍连续<span class="src">式 2 · §3.2</span>。</p>
+      <p class="why">可核对：同样本 V → VA 对照，5 个尺寸均分全部上涨<span class="src">表 6</span>。</p></div>
+    <div class="card nv"><h4>把闭集决策塞进同一个 bi-encoder</h4>
+      <p>选项列表放进 query 侧形成候选条件化 query，每个选项单独编码、按内积选；训练时单选用 InfoNCE、软标签用 KL，并打乱选项顺序<span class="src">§3.2 · §3.3</span>。</p>
+      <p class="why">可核对：Decision Index 上 9B 超过 30B 双塔 MetaEncoder v1<span class="src">表 9</span>；作者定位为“初步探索”。</p></div>
+    <div class="card nv"><h4>一条序列放多个 &lt;embedding&gt;</h4>
+      <p>利用因果注意力，中间的 <code>&lt;embedding&gt;</code> 自然给出前缀表示；沿长候选按固定间隔插入就得到多向量，Stage 3 用小比例 batch 校准 max-sim 打分<span class="src">§3.2 · §3.3</span>。</p>
+      <p class="why">可核对：0.9B LongEmbed 60.8 → 64.3<span class="src">§4.1</span>；更大尺寸只说“一致提升”，没给数。</p></div>
+    <div class="card nv"><h4>按数据集指派教师的多教师关系蒸馏</h4>
+      <p>从前代的跨尺度蒸馏扩展为“家族大模型 + 模态 / 领域专家”多教师，每个蒸馏数据集只配一个教师，蒸双向的候选分布<span class="src">§3.3 · 式 4</span>。</p>
+      <p class="why">原文没有“单教师 vs 多教师”的消融，效果无法单独核对。</p></div>
+    <div class="card nv"><h4>用自家理解模型从视频里挖音频监督</h4>
+      <p>视频配乐：微调的契合度判别模型多轮打分、只留一致高分；声音事件：dense 标注 + 片段级核验，只留可闻且可在画面定位的片段。两条都不用人工标注<span class="src">§2.1</span>。</p>
+      <p class="why">结果侧可参考 MAEB 检索 / 零样本与内部 Music Match，但没有“去掉这部分数据”的对照。</p></div>
+  </div>
+</section>
+
+<!-- ============ 08 启示 ============ -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDITING DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测、caption 的启示</h2>
+    <p class="sec-intro" style="color:var(--ink-2)">这是嵌入模型，不是编辑模型；可借鉴的是它<b>怎么把一份标注拆成多种监督</b>、<b>怎么用理解模型做无人工过滤</b>、<b>三阶段训练怎么分工</b>，以及<b>评测口径怎么定</b>。每条先写论文怎么做，再给一条<b>迁移建议（不是论文内容）</b>。</p>
+
+    <div class="impl-group">A · caption 与标注复用</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">A1</span>一份 dense caption 拆出多种监督</h4>
+        <p class="paper">用 LLM 把逐字稿和长声学描述改写成简短摘要、自然检索 query、单问 QA；音视频时间线 caption 改写成双向描述对、检索 query、带文本困难干扰项的单问 QA<span class="src">§2.1 · §2.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑对的源图 / 结果图各写一份 dense caption 后，再派生出短指令、详细指令、“改了什么”的差异描述、带干扰项的判断题（“编辑后杯子是红色吗”）。判断题既能当训练数据，也能直接当自动评测探针。</p></div>
+      <div class="impl"><h4><span class="ix">A2</span>不同监督维度配不同指令</h4>
+        <p class="paper">音频监督拆成语义、人声 / 音乐属性、声音事件三层，每层配显式任务指令，避免“内容像”“音色像”“事件像”混成一种相似度<span class="src">§2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 caption 按维度分字段：内容 / 物体、属性、风格与光影、身份保持。用嵌入模型给编辑数据打分或去重时，按维度写不同的指令分别算相似度，不要用一个通用相似度判断“改得对不对”。</p></div>
+      <div class="impl"><h4><span class="ix">A3</span>同源素材就是最好的困难负例</h4>
+        <p class="paper">时序定位任务用同一视频的其他片段、同一录音内的其他区间做困难负例<span class="src">§2.1 · §2.2</span>；Stage 2 专门强调困难负例<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>同一张源图上的不同编辑结果（不同指令、不同强度、失败样本）天然构成指令-结果匹配的困难负例。可以据此搭一个“给定指令，在同源的 N 个结果里选对的那个”的检索式评测，比和随机图比更能区分模型。</p></div>
+    </div>
+
+    <div class="impl-group">B · 数据构造与过滤</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">B1</span>主观质量：专用判别模型 + 多轮一致性</h4>
+        <p class="paper">视频配乐没有标准答案，用专门微调的 WeMM-Video 变体多轮评估契合度，只留多轮<b>一致高分</b>的对<span class="src">§2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>风格化、美学类编辑也没有唯一答案，可先微调一个编辑质量判别 VLM，再换 seed / prompt / 图序多轮打分，只留一致高分的样本，并把一致率写进数据卡。论文没给轮数和阈值，需要自己扫。</p></div>
+      <div class="impl"><h4><span class="ix">B2</span>生成之后反向验证</h4>
+        <p class="paper">多语种语音走“文本生成 → TTS → ASR 回验”，合成的语音要能被识别回原文本才保留<span class="src">§2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>合成编辑对按“指令 → 编辑模型出图 → VLM 反向描述变化 → 与原指令比对”做闭环，描述对不上就丢。和 ASR 回验同理：只留下能从结果反推出指令的样本。</p></div>
+      <div class="impl"><h4><span class="ix">B3</span>“可感知 + 可定位”双重核验</h4>
+        <p class="paper">挖声音事件时，先做带时间戳的 dense 标注，再做片段级核验，只保留事件<b>确实可闻且画面可定位</b>的短区间<span class="src">§2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>从视频帧或用户图里挖“编辑前后”对时，同样做两道检查：变化肉眼可见，而且能落到具体区域（bbox / mask）。只满足一条的（全局色偏、看不清的微小变化）单独归档，不进主训练集。</p></div>
+      <div class="impl"><h4><span class="ix">B4</span>模板化数据先处理假负例</h4>
+        <p class="paper">InfoNCE 配双向 duplicate-aware masking，屏蔽近重复 query 和共享类别 target 造成的假负例；每个 batch 只从单个数据集采样<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>训练指令-图像或编辑奖励嵌入时，“提亮一点”“换成油画风”这类模板指令大量重复，同 batch 内要按指令文本或类别去重屏蔽；batch 按任务类型组织，负例才有区分度。</p></div>
+    </div>
+
+    <div class="impl-group">C · 三阶段训练怎么分工</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>大池对齐，精选子集收尾，reranker 只用在精选集</h4>
+        <p class="paper">Stage 1 用大规模异构对建立对齐；Stage 2 换成语义覆盖均衡、带困难负例、<b>选择性</b>加 reranker 监督的精选子集<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型可按“海量自动构造对预热 → 按编辑类型均衡的精选子集精调”分段；昂贵的 VLM 打分 / 人工复核只花在精选子集上，不必覆盖全量。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>按数据子集指派专家教师</h4>
+        <p class="paper">每个蒸馏数据集只配一个教师：通用数据用家族大模型，特定模态 / 领域用专家；蒸的是候选间的相对分布<span class="src">§3.3 · 式 4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给编辑数据打分时，按子集路由到最合适的专用评审：人像子集用身份一致性模型，文字编辑子集用 OCR 评审，通用子集用通用 VLM；不要把多个评审分数平均。训练评分模型时优先蒸“同组候选的排序”，不蒸绝对分。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>加新能力时回放旧目标，并打乱选项顺序</h4>
+        <p class="paper">Stage 3 混入通用回放 batch，保留 Stage 2 的任务与蒸馏目标；决策 batch 打乱文本选项顺序，减轻位置偏置<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>在通用编辑模型上加新任务（人像精修、风格迁移）时，按原目标回放通用编辑数据；用 VLM 做 A/B 对比评审时交换图序各评一次，记录位置偏置。论文没给回放比例，也没给 Stage 3 前后的通用能力对照，比例要自己扫。</p></div>
+    </div>
+
+    <div class="impl-group">D · 评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>“不支持记 0 分”要和“只算支持的”一起报</h4>
+        <p class="paper">MMEB-v3 对不支持的模态记 0 分计入总平均<span class="src">§4.1</span>；按此口径，视觉-语言模型在 11 个音频任务上都是 0。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测里模型拒绝或做不了的类别（文字编辑、多图参考等）计 0 分，同时报“只算支持类别”的均分，两个数都给。本页对表 3 的 179 任务重算就是这样做的。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>加一种条件，就在同一批样本上配对比</h4>
+        <p class="paper">V 与 VA 只在测试样本完全相同的 12 个任务上比较，并给出逐类结果，聚类的小幅下降也照实列出<span class="src">表 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>验证“加参考图 / 加 mask / 换更长 caption 有没有用”时，固定同一批样本做配对对照，按编辑类型拆开报，不只报总均分；某一类下降要单独标出来。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>公开基准 + 业务分轨内部集</h4>
+        <p class="paper">内部 115 任务分视觉-语言（6 类）和音频（5 类）两轨，报类别均值和总任务均值；基线用发布的 checkpoint 实测<span class="src">§4.6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑内部集按产品场景分轨（人像、风景、商品、文字……），每轨报类别均值 + 任务均值，基线自己用公开权重实测。对外汇报时公开任务定义和打分口径，否则别人无法复核。</p></div>
+      <div class="impl"><h4><span class="ix">D4</span>长 caption 匹配用多向量，选嵌入模型先看组合性</h4>
+        <p class="paper">候选侧每 128 token 插一个 <code>&lt;embedding&gt;</code>，0.9B 长文本检索 60.8 → 64.3<span class="src">§4.1</span>。MIEB-lite 组合性 Comp 一栏 Omni 最高 47.2，低于 LCO-Embedding-Omni-7B 的 50.0<span class="src">表 8</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>拿小嵌入模型检索、去重长编辑 caption 时，按段切多向量做 max-sim，比整段压成一个向量更少丢细节。属性级编辑（颜色、数量、位置）的一致性过滤不能只靠嵌入相似度，组合性分数要先看，再配 VLM 判断。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 局限 ============ -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>数据量与配比几乎全未披露。</b>只有音频“数千万级训练对”一个量级数字；音视频、文本、决策数据只有 “large-scale / modest” 这类形容词，Stage 2 精选子集和 Stage 3 混合比例都没有<span class="src">§2 · §3.3</span>。</li>
+    <li class="key"><b>训练超参和算力为零。</b>学习率、batch、步数、温度 τ<sub>T</sub> / τ<sub>S</sub>、MRL 维度集合、多向量 batch 比例都没给，无法复现配方<span class="src">§3.3</span>。</li>
+    <li class="key"><b>训练配方没有消融。</b>三阶段 vs 两阶段、多教师 vs 单教师、去重掩码、CoSENT、Stage 3 对通用基准的影响都没有对照；作者说决策训练“保持核心表示能力不变”，但没给 Stage 2 / Stage 3 前后对比。只有 V vs VA 和 0.9B 多向量两组对照<span class="src">表 6 · §4.1 · §4.5</span>。</li>
+    <li class="key"><b>微信内部集不可复现。</b>115 个任务来自微信业务，任务定义、数据和打分细节都不公开；只评了 3B 和 9B，基线只有 2–3 个<span class="src">§4.6 · 表 10–11</span>。</li>
+    <li><b>MoE 旗舰没有全面领先，原文没解释。</b>35B-A3B 的 MAEB 64.6（9B 67.0、5B 65.3），MMEB-v3 音频 54.1（9B 57.0），Decision 文本 50.8（9B 54.1），MTEB 检索 75.2（9B 75.8）；它的输出维度也只有 2048，9B 为 4096<span class="src">表 2–4 · 表 7 · 表 9</span>。</li>
+    <li><b>MMEB-v3 总分的口径有利于全模态模型。</b>视觉-语言基线在 11 个音频任务上记 0。去掉音频后 Omni-9B 对前代 9B 的领先从 5.4 缩到约 2.2，视觉 79 任务两者基本持平<span class="src calc">推算</span>。</li>
+    <li><b>“音视频联合一致更好”是均分层面的结论。</b>聚类在 5 个尺寸上都略降，0.9B 零样本分类 60.2 → 57.6，5B / 35B-A3B 零样本分类也略低于 V<span class="src">表 6</span>。</li>
+    <li><b>正文只列胜过的基线。</b>MIEB-lite 上 0.9B（62.2）低于 EmbeddingGemma 2（63.5）和 LCO-Embedding-Omni-3B（66.4），正文只提它超过的 jina-small、BidirLM、E5-Omni-3B；MTEB 上 0.9B 类型均分 51.2，是多模态模型里最低<span class="src">表 7–8 · §4.4</span>。</li>
+    <li><b>基线来源混杂。</b>有官方榜单、他文报告（‡）、作者自测（‡ / ∗ / †）、闭源 API（<span class="mk-star">⋆</span>）；MIEB-lite 上 Omni 用自己的统一指令集，基线来自榜单结果文件<span class="src">表 3–9</span>。</li>
+    <li><b>多向量与 MRL 证据不足。</b>多向量只给了 0.9B 的数字，更大尺寸只说“一致提升”；MRL 低维截断后的精度一个数都没报<span class="src">§4.1 · §3.2</span>。</li>
+    <li><b>闭集决策仍是初步探索。</b>9B 文本面板 54.1，单塔 d3-ultra 71.6；决策训练语料只说“modest”，构成和规模不明<span class="src">表 9 · §2.4</span>。</li>
+    <li><b>细节小出入。</b>引言说 0.9B “超过多数 2B–8B 基线”，§4.1 写作“多数 3B–7B 全模态模型”；PDF 首页日期为 2026-12-10，arXiv v1 提交日期为 2026-12-09。许可证原文未写<span class="src">§1 · §4.1</span>。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 索引 ============ -->
+<section class="sec" id="index">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>本页位置</th><th>内容</th><th>类型 / 来源</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#arch">架构</a></td><td>架构总图：多模态序列化、音频支路、&lt;embedding&gt; 表示提取</td><td>论文原图 · 图 2（原文第 5 页）</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>中文标注示意（折叠）：区间内排列顺序、音频预处理与各尺寸 Δa、MRL</td><td>本页示意 SVG · 依据 §3.1–3.2、式 1–3</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>模型配置；前代对比；三种扩展匹配模式</td><td>转录 / 整理 · 表 2、表 3、§3.2</td></tr>
+        <tr><td><a href="#data">数据</a></td><td>已披露规模表；音频语料类别；构造流程</td><td>整理 · §2.1–2.4、表 1</td></tr>
+        <tr><td><a href="#train">训练</a></td><td>三阶段流程；关系蒸馏公式</td><td>整理 · §3.3、式 4</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>性能与效率总览：MMEB-v3 随激活参数的前沿；六组基准汇总对比</td><td>论文原图 · 图 1（原文第 1 页）</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>MMEB-v3 / MAEB / MVEB / MTEB 检索柱状图；V→VA 配对柱状图</td><td>本页 SVG · 表 3–7</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>MMEB-v3 节选 + 全表；179 任务与 79 视觉任务重算</td><td>转录 · 表 3；推算</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>MAEB、MVEB 全表</td><td>转录 · 表 4、表 5</td></tr>
+        <tr><td><a href="#av">评测</a></td><td>V vs VA 全表</td><td>转录 · 表 6</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>MTEB、MIEB-lite 节选 + 全表</td><td>转录 · 表 7、表 8</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>Decision Index；微信内部视觉-语言 / 音频两轨</td><td>转录 · 表 9、表 10、表 11</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页基于腾讯微信视觉团队论文 <a href="https://arxiv.org/abs/2612.15097" target="_blank" rel="noopener">“WeMM-Embedding-Omni: Pushing the Embedding Frontier Across Modalities, Tasks, and Scales”（arXiv:2612.15097v1，2026-12-09）</a>。所有数字均出自原文正文与表格；标 <span class="src calc">推算</span> 的为本页按原表简单计算；“迁移建议”为本页观点，不是论文内容。论文图片与表格版权归原作者所有，仅用于评述。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

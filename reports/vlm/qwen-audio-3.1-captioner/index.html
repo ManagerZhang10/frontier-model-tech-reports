@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen-Audio-3.1-Captioner 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="Qwen-Audio-3.1-Captioner（阿里 Qwen-Audio 团队）中文深读：长音频的五键 JSON 结构化密集 caption、60 s 窗口交错与“结束窗口只报一次”的跨窗规则、规则校验 + LLM judge 的多头 GRPO reward，以及 caption 质量的整体评测方式。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 跨窗规则示意 */
+  .tw .win1 { fill: color-mix(in srgb, var(--accent-soft) 70%, var(--card)); stroke: var(--line); }
+  .tw .win2 { fill: var(--bg-accent); stroke: var(--line); }
+  .tw .sp { fill: color-mix(in srgb, var(--accent) 30%, var(--card)); stroke: var(--accent); }
+  .tw .bgm { fill: var(--good-soft); stroke: var(--good); stroke-width: 1.4; }
+  .tw .ghost { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+  .tw .ax { stroke: var(--muted); stroke-width: 1; }
+  .tw .tick { stroke: var(--muted); stroke-width: 1; }
+  .tw .bnd { stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 5 4; }
+  .tw .t { fill: var(--ink); font: 700 12px var(--f-body); }
+  .tw .s { fill: var(--ink-2); font: 500 11px var(--f-body); }
+  .tw .m { fill: var(--ink); font: 600 10.5px var(--f-mono); }
+  .tw .mm { fill: var(--muted); font: 600 10px var(--f-mono); }
+
+  /* 图表 */
+  .grid-l { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .zero { stroke: var(--ink-2); stroke-width: 1.2; }
+  .ci-l { stroke-width: 2; }
+  .ci-d { stroke: var(--card); stroke-width: 2; }
+  .ci-up .ci-l { stroke: var(--accent); } .ci-up .ci-d { fill: var(--accent); }
+  .ci-down .ci-l { stroke: var(--warm); } .ci-down .ci-d { fill: var(--warm); }
+  .ci-ns .ci-l { stroke: var(--bar-other2); } .ci-ns .ci-d { fill: var(--bar-other2); }
+  .chart g:hover .ch-lbl, .chart g:hover .ch-val { fill: var(--accent-ink); }
+  .chart-legend .l5::before { background: var(--warm); }
+  .chart-legend .l6::before { background: var(--bar-other2); }
+
+  /* 表格 */
+  td.second { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  tr.sum td { font-weight: 600; }
+  td.sub:first-child { padding-left: 26px; color: var(--ink-2); }
+  .keybox .k-2nd { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  .tbl-wrap table.txt td { white-space: normal; text-align: left; vertical-align: top; min-width: 120px; }
+  .tbl-wrap table.txt td:first-child { white-space: nowrap; font-weight: 700; min-width: 0; }
+
+  /* schema / 公式 */
+  pre.schema, .formula {
+    font: 500 .84rem/1.75 var(--f-mono); background: var(--bg-accent); color: var(--ink-2);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 12px 0; overflow-x: auto; white-space: pre;
+  }
+  pre.schema .k { color: var(--accent-ink); font-weight: 700; }
+  pre.schema .c { color: var(--muted); }
+  .formula { white-space: normal; line-height: 2; }
+  .formula b { color: var(--accent-ink); }
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 14px 0; }
+  .keys .mod { margin: 0; }
+  .keys .mod h4 code { font-size: .92em; }
+  .keys .eg { font: 500 .8rem/1.6 var(--f-mono); color: var(--muted); margin-top: 6px; white-space: normal; }
+  .stage .nd { font-weight: 600; }
+  @media (max-width: 640px) { pre.schema { font-size: .76rem; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM / 音频理解（音频 caption 模型）</div>
+    <h1>Qwen-Audio-3.1-Captioner<span class="sub">Qwen-Audio-3.1-Captioner Technical Report · Qwen-Audio Team, Alibaba Token Foundry, Alibaba Group</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>阿里巴巴 · Qwen-Audio Team / Token Foundry</b></span>
+      <span>arXiv v1 <b>2026-12-09</b></span>
+      <span>arXiv <b>2612.14740</b> [cs.SD]</span>
+      <span>基座 <b>Qwen-Audio-3.1-Base</b></span>
+    </div>
+    <p class="lede">一个<strong>长音频结构化密集 caption</strong> 模型：输入一段录音，输出<strong>一个五键 JSON</strong>。三条带时间戳的轨道分别记录说话人转写（含语种、语调、非语言发声）、音效、背景氛围与音乐，另外两个字段汇总说话人档案和整体场景。长录音按 <strong>60 s 窗口</strong>与 caption 交错放进同一上下文，<strong>跨窗事件只在它结束的窗口报一次</strong>。训练走 CPT → SFT → <strong>GRPO</strong>，reward 由规则校验（DER、tcpWER、重叠语音）和 LLM judge（音效 / 背景语义）多头组成。五个基准的均值 <strong>72.22</strong>，最强基线 Doubao Seed 2.1 Lite 为 62.25<span class="src">表 1</span>。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>在线 Demo：HF Space · ModelScope 创空间</span>
+      <span class="badge">权重是否开放：<span class="nd">原文未披露</span></span>
+      <span class="badge">许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge">参数规模：<span class="nd">原文未披露</span>（MoE 解码器）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></svg>音频-语言模型（本站归入 VLM 分区）</span>
+      <span class="badge">长音频 · 结构化密集 caption</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.14740" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 2612.14740</a>
+      <a href="https://arxiv.org/pdf/2612.14740" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>PDF</a>
+      <a href="https://huggingface.co/spaces/Jerrister/Qwen-Audio-3.1-Captioner" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/></svg>HF Space Demo</a>
+      <a href="https://modelscope.cn/studios/jerr1ster/qwen-audio-3-1-captioner" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>ModelScope 创空间</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构与长音频</a></li>
+      <li><a href="#data">数据与 caption 格式</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑数据的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均摘自原文；<span class="src calc">推算</span> 为本页自行计算。</div>
+  </nav>
+
+  <main>
+
+<!-- 01 GLANCE -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2>
+  <p class="sec-intro">这是一个<b>音频-语言模型</b>（音频进、文本出），本站把它放在 VLM / 多模态理解分区。读者关心的是它的 caption 设计、reward 和评测。</p></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">输出格式</div><div class="stat-num">五键 JSON</div><div class="stat-sub">3 条带时间戳的片段轨道（语音 / 音效 / 背景）+ 2 个全局字段（说话人 / 场景）</div><span class="src">§3.2</span></div>
+    <div class="card stat"><div class="stat-k">时间戳粒度</div><div class="stat-num">160 ms</div><div class="stat-sub">三条轨道共用一个时钟</div><span class="src">§3.2</span></div>
+    <div class="card stat"><div class="stat-k">长音频方案</div><div class="stat-num sm">60 s 窗口 × caption 交错</div><div class="stat-sub">每轮一窗音频、一段局部 caption；末段不足一窗并入前一窗；最后一轮纯文本出全局字段</div><span class="src">§3.3</span></div>
+    <div class="card stat"><div class="stat-k">音频 token 率</div><div class="stat-num">6.25 个/秒</div><div class="stat-sub">100 帧/s log-Mel → 编码器 ×4 下采样 → adapter 每 4 帧拼接；折合每个 160 ms</div><span class="src">§3.1</span><span class="src calc">推算</span></div>
+    <div class="card stat"><div class="stat-k">宣称 vs 实测时长</div><div class="stat-num sm">~40 min / ≤ 4 min</div><div class="stat-sub">图 1 标「up to ~40 minutes · 128 K context」；评测录音最长 4 分钟</div><span class="src">图 1 · §6</span></div>
+    <div class="card stat"><div class="stat-k">训练</div><div class="stat-num sm">CPT → SFT（两段）→ GRPO</div><div class="stat-sub">GRPO 每条录音采 8 个 rollout，reward 为规则 + LLM judge 多头</div><span class="src">§4</span></div>
+    <div class="card stat"><div class="stat-k">五基准均值 Overall</div><div class="stat-num">72.22</div><div class="stat-sub">Doubao Seed 2.1 Lite 62.25；5 个基准汇总分全第一，18 个子指标中 13 个第一</div><span class="src">表 1 · §5.3</span></div>
+    <div class="card stat"><div class="stat-k">最大领先</div><div class="stat-num">+10.60 pp</div><div class="stat-sub">SpotSound-Bench mIoU 45.76 vs 35.16；配对 bootstrap 95% 区间 6.94–14.25</div><span class="src">§5.3</span></div>
+    <div class="card stat"><div class="stat-k">参数 / 权重 / 许可证</div><div class="stat-num sm"><span class="nd">原文未披露</span></div><div class="stat-sub">首页只给 HF Space 与 ModelScope 创空间 Demo，没有权重或代码链接</div><span class="src">p.1</span></div>
+  </div>
+  <p class="footnote wide">日期取 arXiv v1：2026-12-09（arXiv:2612.14740v1 [cs.SD]），本页依据的就是 v1 全文。</p>
+</section>
+
+<!-- 02 TLDR -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五句话看完</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>一个 JSON 装下整段录音</h3><p><code>speech_segments</code> / <code>sound_segments</code> / <code>background_segments</code> 三条轨道各有起止时间，粒度 <b>160 ms</b>；<code>speech_globals</code> 和 <code>global</code> 每段录音只写一次<span class="src">§3.2</span>。语调、情绪用自由文本，语速、音量是字段；短插话可以嵌套在长句里，背景层之间允许重叠<span class="src">§3.2</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>跨窗事件只报一次，起点可以为负</h3><p>录音切成 60 s 窗口，音频和 caption 轮流进同一上下文。跨窗片段只在<b>它结束的那一窗</b>报告，起点相对窗口开头为负，合并时加上窗口偏移即可<span class="src">§3.3</span>。说话人档案和场景放到最后一轮纯文本里写，以整段录音为条件<span class="src">§3.3</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>GRPO：规则校验 + LLM judge，只评有标注的项</h3><p>每条录音采 8 个 rollout。转写、分离、重叠用规则（DER、tcpWER、重叠 recall / precision），音效和背景描述交给 LLM judge 按语义配对<span class="src">§4.3 · 表 4</span>。每个误差项截到 [0, 100]，只对参考能确定的项加权平均；格式无效直接拿最低分<span class="src">式 1</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>五个基准汇总分全第一，最大优势在定位</h3><p>Overall <b>72.22</b> vs 62.25<span class="src">表 1</span>；SpotSound-Bench mIoU 45.76，领先 10.60 pp<span class="src">§5.3</span>。GRPO 相对 SFT：重叠语音 recall 提高 <b>+13.33 / +7.06</b>（AISHELL-4 / AMI），非音乐声音命中率 <b>+13.32</b><span class="src">表 3</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>数据、参数、judge 都是黑箱，评测也偏短</h3><p>训练数据量、来源、配比，参数量，权重和许可证，以及 judge 用的是哪个模型，原文都<span class="nd">未披露</span>。5 个基准里有 3 个是内部集；评测录音最长 4 分钟，远短于图 1 宣称的 ~40 分钟<span class="src">§5.1 · §6</span>。</p></div>
+  </div>
+</section>
+
+<!-- 03 ARCH -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：BEST-RQ 编码器 + adapter + MoE 解码器，靠交错处理长音频</h2>
+  <p class="sec-intro">先看图 1：模型输出什么、怎么处理长音频；再看图 4：架构与逐窗交错生成。图里没有的结构参数，按 §3.1 文字整理在图下方的卡片里。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig1.jpg" alt="论文图 1：Qwen-Audio-3.1-Captioner 总览，六格分别是结构化 JSON、长音频交错输入、多轨时间线、细粒度时间戳、说话人与说法、声音场景与汇总" loading="lazy"></div>
+    <figcaption><b>图 1 · 总览</b>：① 五键 JSON；② 每个 60 s 音频窗口（蓝）和它的 caption（紫）都留在上下文里，图中标注「up to ~40 minutes」「128 K context」；③ 说话人轮次、音效、氛围、音乐各有起止时间；④ 时间戳分辨率 160 ms，跨窗片段的时间换算见下方「跨窗规则」示意；⑤ 语音片段带说话人 ID、角色与性别、转写和说法（语调，以及 [gasps] 这类非语言发声）；⑥ 音效和背景带时间戳，另有说话人档案和整体场景两个汇总字段。<span class="from">来源：论文图 1</span></figcaption>
+  </figure>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig4.jpg" alt="论文图 4：音频经 BEST-RQ 编码器与 adapter 得到每个 60 s 窗口的嵌入，解码器逐窗交错生成局部 caption，最后生成全局摘要" loading="lazy"></div>
+    <figcaption><b>图 4 · 架构与 caption 生成</b>：16 kHz 单声道音频切成 n 个 60 s 窗口（最后一窗长度可以不同），BEST-RQ 编码器和 adapter 把每个窗口映射成各自的嵌入序列 A<sub>i</sub>。片段级 prompt 之后，解码器每读入一个 A<sub>i</sub> 就生成该窗的局部 caption C<sub>i</sub>（语音、音效、背景三条时间轨），C<sub>i</sub> 以 EOS 结束并送入下一步；最后一窗之后给全局级 prompt，生成整段录音的摘要 C<sub>g</sub>（说话人、场景、情绪）。正文补充：caption 指令和输出协议只在首轮给一次，之后每窗只给新音频<span class="src">§3.3</span>。<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>基座：Qwen-Audio-3.1-Base <span class="tag">§3.1</span></h4>
+      <p>预训练好的音频-语言模型：adapter 把 BEST-RQ 音频编码器接到 MoE 语言解码器上。Captioner 在它之上继续训练。原文<b>没有</b>和 Qwen-Audio、Qwen3-Omni-30B-A3B-Captioner 做结构对比。</p></div>
+    <div class="card mod"><h4>编码器与 adapter <span class="tag">§3.1</span></h4>
+      <p>前端把每个窗口的 16 kHz 波形转成 128 维 log-Mel 特征，每秒 100 帧。编码器用 BEST-RQ 式自监督预训练，block-causal 注意力，下采样 ×4。adapter 把每 4 个编码器帧拼接后用两层 FFN 投影，最终每秒 6.25 个音频嵌入，替换解码器输入里的占位 token。</p></div>
+    <div class="card mod"><h4>解码器 <span class="tag">§3.1</span></h4>
+      <p>MoE，线性注意力和全注意力混合，单个 LM head 自回归生成 caption。<span class="nd">层数、专家数、两类注意力的配比原文未披露</span></p></div>
+    <div class="card mod"><h4>和同类的差别（作者自述） <span class="tag">§2 · §3.3</span></h4>
+      <p>Omni-Captioner 是段落级自由文本，没有时间锚；TAC2 把带时间戳 caption 做成可组合函数；<b>LongCap 已经做了</b>「音频块与结构化 caption 交错 + 块相对时间戳」。本文的差别在：一个 schema 同时覆盖说话人转写、音效、背景层和全局字段；跨窗「结束窗口只报一次」；全局字段放到末轮再写。</p></div>
+  </div>
+
+  <h3 class="wide">跨窗规则：在结束的窗口报一次</h3>
+  <div class="card diagram wide">
+    <svg class="tw" viewBox="0 0 920 240" role="img" aria-label="跨窗口片段只在结束窗口报告一次的示意">
+      <rect class="win1" x="130" y="24" width="375" height="150" rx="8"/>
+      <rect class="win2" x="505" y="24" width="375" height="150" rx="8"/>
+      <text class="t" x="142" y="44">窗口 1 · 0–60 s</text>
+      <text class="t" x="517" y="44">窗口 2 · 60–120 s</text>
+      <line class="bnd" x1="505" y1="18" x2="505" y2="186"/>
+      <rect class="sp" x="217.5" y="66" width="106" height="20" rx="5"/>
+      <text class="s" x="332" y="81">在窗口 1 内结束 → 窗口 1 报</text>
+      <rect class="bgm" x="468" y="110" width="100" height="22" rx="5"/>
+      <text class="m" x="518" y="125" text-anchor="middle">背景音乐</text>
+      <text class="s" x="460" y="126" text-anchor="end">窗口 1 不写（还没结束）</text>
+      <text class="s" x="580" y="118">跨窗片段：只在结束的窗口 2 报一次</text>
+      <text class="m" x="580" y="138">start −5.92 s · end 10.08 s（窗口 2 本地）</text>
+      <text class="s" x="580" y="158">合并时 +60 s → 54.08 s – 70.08 s</text>
+      <line class="ax" x1="130" y1="190" x2="880" y2="190"/>
+      <line class="tick" x1="130" y1="186" x2="130" y2="194"/>
+      <line class="tick" x1="468" y1="186" x2="468" y2="194"/>
+      <line class="tick" x1="505" y1="186" x2="505" y2="194"/>
+      <line class="tick" x1="568" y1="186" x2="568" y2="194"/>
+      <line class="tick" x1="880" y1="186" x2="880" y2="194"/>
+      <text class="mm" x="104" y="208" text-anchor="end">全局时间</text>
+      <text class="mm" x="130" y="208" text-anchor="middle">0 s</text>
+      <text class="m" x="465" y="208" text-anchor="end">54.08</text>
+      <text class="m" x="508" y="208">60.00</text>
+      <text class="m" x="568" y="208" text-anchor="middle">70.08</text>
+      <text class="mm" x="880" y="208" text-anchor="middle">120 s</text>
+      <text class="mm" x="104" y="228" text-anchor="end">窗口 2 本地</text>
+      <text class="m" x="465" y="228" text-anchor="end">−5.92</text>
+      <text class="m" x="508" y="228">0.00</text>
+      <text class="m" x="568" y="228" text-anchor="middle">10.08</text>
+    </svg>
+    <div class="cap">示意。背景音乐的数字取自图 1 第 ④ 格；语音片段只演示规则，没有数值。窗口内时间戳一律相对窗口开头，所以无论在录音多深的位置都短且精确；这条约定保证每个事件恰好出现一次，跨边界的事件不被截断<span class="src">§3.3</span>。训练和推理使用同一套窗口、轮次和时间戳约定<span class="src">§3.3</span>。</div>
+  </div>
+</section>
+
+<!-- 04 DATA -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据与 caption 格式：格式写得很细，数据量一个没给</h2>
+  <p class="sec-intro">原文对训练数据只描述了<b>任务类型和课程安排</b>，CPT、SFT、RL 各阶段的规模、来源名、配比和清洗流程都<span class="nd">未披露</span>。能拿到的数字基本都在评测集上。下面按「caption 怎么定义 → 各阶段用什么数据 → 标注字段不齐怎么办 → 已披露规模」展开。</p></div>
+
+  <h3 class="wide">4.1 Caption schema：三条片段轨 + 两个全局字段</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig3.jpg" alt="论文图 3：片段级与全局级 caption 字段示例" loading="lazy"></div>
+    <figcaption><b>图 3</b>：上半部分是一段 12–30 s 的影视片段，语音 S4–S7、音效 N1–N2、背景 B1–B3 共用一条时间线；下半部分是三条片段轨各取一例（S6 / N1 / B3），以及两个全局字段 <code>speech_globals</code>、<code>global</code> 的示例。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+<pre class="schema"><span class="c">// 键结构速记：按图 3 示例整理，不是原文给出的完整键表</span>
+{
+  <span class="k">"speech_segments"</span>: [{ "start": "00:16.32", "end": "00:19.84", "text": "…",
+                        "language": ["American English"],
+                        "para": { "speech_mode", "speed", "volume", "intonation",
+                                  "speaker": ["driver (male)"], "speaker_index": ["SPK_1"] } }],
+  <span class="k">"sound_segments"</span>:      [{ "start_time", "end_time", "tag": ["tire screech"], "description" }],
+  <span class="k">"background_segments"</span>: [{ "start_time", "end_time", "description": ["…"] }],
+  <span class="k">"speech_globals"</span>:      { "speakers": [{ "role", "gender", "voice" }] },
+  <span class="k">"global"</span>:              { "scene": { "format", "topic" }, "emotion": { "overall" } }
+}</pre>
+
+  <div class="keys wide">
+    <div class="card mod"><h4><code>speech_segments</code> <span class="tag">片段级</span><span class="src">§3.2</span></h4>
+      <p>话语边界、转写、说话人 ID；speaker index 只在录音内有效，但全程保持一致。每句带副语言属性：语种或方言、说话方式、语速、音量，外加一段描述语调和情绪的<b>自由文本</b>。</p>
+      <p>笑声、叹气、倒吸气等<b>非语言发声就地标注</b>；与长句重叠的短插话可以<b>嵌套</b>在长句里，不必硬切出一个新片段。</p></div>
+    <div class="card mod"><h4><code>sound_segments</code> <span class="tag">片段级</span><span class="src">§3.2</span></h4>
+      <p>离散声学事件。每个事件带一个或多个类别 tag，加一句声学特征描述，比如起音、衰减、突出程度。</p>
+      <div class="eg">图 3 例：tag ["tire screech"]；description "Sharp, piercing high-frequency screech with an abrupt onset, decaying quickly after about 1.2 s."</div></div>
+    <div class="card mod"><h4><code>background_segments</code> <span class="tag">片段级</span><span class="src">§3.2</span></h4>
+      <p>持续声（氛围、音乐），看作压在前景下面的「层」。层与层可以重叠，比如「对白叠音乐、音乐叠房间底噪」，这种并发不会被合并成一条。</p>
+      <div class="eg">图 3 例：B3 22.08–36.64 s，"Hard-driving rock instrumental … building from soft to loud and then holding steady."</div></div>
+    <div class="card mod"><h4><code>speech_globals</code> <span class="tag ok-tag">全局级</span><span class="src">§3.2</span></h4>
+      <p>每段录音只生成一次。列出说话人，包括角色、人口属性和嗓音特征，并回链到逐句的 speaker index。</p>
+      <div class="eg">图 3 例：{ role: driver, gender: male, voice: "deep, husky; calm, resolute" }</div></div>
+    <div class="card mod"><h4><code>global</code> <span class="tag ok-tag">全局级</span><span class="src">§3.2</span></h4>
+      <p>场景，包括形式、主题、风格，再加上整段录音的情绪走向。</p>
+      <div class="eg">图 3 例：scene { format: "film, in-car", topic: "suspense car chase" }；emotion { overall: "tense, vigilant, resolute" }</div></div>
+    <div class="card mod"><h4>格式细节 <span class="tag">§3.2 · 图 3</span></h4>
+      <ul>
+        <li>键集合固定、输出为纯 JSON：下游可以直接解析、按时间索引、只取某一轨，不需要任何后处理<span class="src">§3.2</span>。</li>
+        <li>图 3 里的时间（16.32 / 19.84 / 21.76 / 23.04 / 22.08 / 36.64 s）都是 0.16 s 的整数倍，和 160 ms 粒度一致<span class="src calc">推算</span>。</li>
+        <li>图 3 示例里，语音轨用 <code>start</code>/<code>end</code>，音效和背景轨用 <code>start_time</code>/<code>end_time</code>，两套键名并存。</li>
+      </ul></div>
+  </div>
+
+  <h3 class="wide">4.2 各阶段用了什么数据</h3>
+  <div class="tbl-wrap wide">
+    <table class="txt">
+      <thead><tr><th>阶段</th><th>原文写到的任务 / 数据类型</th><th>规模</th><th>来源 / 配比</th></tr></thead>
+      <tbody>
+        <tr><td>CPT <span class="src">§4.1</span></td><td>ASR（说了什么）、说话人分离 SD（谁在哪段时间说话）、共享时间轴上的 captioning；部分任务把每位说话人的区间和对应转写配对。混合数据里还有交错 captioning、通用音频理解、音乐和文本任务。</td><td><span class="nd">未披露</span></td><td><span class="nd">未披露</span></td></tr>
+        <tr><td>CPT caption 课程 <span class="src">§4.1</span></td><td>请求的轨道范围和顺序可变：只要语音（话语 + 说话人）；音效 + 背景一起要；三轨同一时间轴全要。部分完整 caption 的指令会指定<b>打乱后的轨道顺序</b>，模型照此改变写出顺序，但每个事件的身份和时间不变。</td><td><span class="nd">未披露</span></td><td><span class="nd">未披露</span></td></tr>
+        <tr><td>SFT 第 1 段 <span class="src">§4.2</span></td><td>每个目标配一条说明「要输出哪些字段、怎么写」的指令。各数据集标的字段不同：语音边界、词、说话人身份之外，可能还有音效 tag、说话方式或音素转写；语速、音量有的用自由文本，有的用固定词表。ASR、分离、通用音频理解、音乐、文本任务也参与。</td><td><span class="nd">未披露</span></td><td><span class="nd">未披露</span></td></tr>
+        <tr><td>SFT 第 2 段 <span class="src">§4.2</span></td><td>统一的 caption 指令，所有数据集输出同一种紧凑格式。样本包括会议与重叠语音、语音混音乐或其他声音、多轨影视和方言录音。</td><td><span class="nd">未披露</span></td><td><span class="nd">未披露</span></td></tr>
+        <tr><td>GRPO <span class="src">§4.3 · 表 4</span></td><td>参考的监督程度不一：有的只标了主语种；有的有说话人时间和转写；更细的还有年龄 / 性别、说话方式 / 语速 / 音量 / 方言、非语言发声、唱段或说唱的歌词、音效、背景。</td><td><span class="nd">未披露</span></td><td><span class="nd">未披露</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">4.3 清洗、过滤、合成、标注</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>训练数据清洗 / 去重 / 去污染 <span class="tag nd-tag">未披露</span></h4>
+      <p>原文没有描述训练数据的任何清洗、去重或与评测集的去污染流程。</p></div>
+    <div class="card mod"><h4>合成数据 <span class="tag nd-tag">未披露</span></h4>
+      <p>没有提到合成音频或模型生成的 caption。唯一的「增强」是 CPT 指令层面的轨道顺序打乱<span class="src">§4.1</span>。</p></div>
+    <div class="card mod"><h4>参考 caption 怎么来 <span class="tag nd-tag">未披露</span></h4>
+      <p>人工、模型还是两者结合，原文都没写。评测侧只提到通用音频理解集的参考「经过复核（reviewed）」，复核方式也没写<span class="src">§5.1</span>。</p></div>
+    <div class="card mod"><h4>标注字段不齐的处理 <span class="tag ok-tag">原文有写</span></h4>
+      <p>SFT 先用「按字段定制」的指令吃下各数据集的原生字段，再统一格式<span class="src">§4.2</span>。RL 只对参考能确定的项打分，例如只标了主语种的录音，语种就是全部内容 reward<span class="src">§4.3</span>。</p></div>
+    <div class="card mod"><h4>输出有效性门 <span class="tag ok-tag">原文有写</span></h4>
+      <p>RL 中不完整、格式错误或时间戳无效的 caption 直接拿最低 reward；任何有效 caption 的总 reward 都更高<span class="src">§4.3</span>。表 4 的「Response validity」检查必需字段、时间合法、轮次完整<span class="src">表 4</span>。</p></div>
+    <div class="card mod"><h4>评测侧过滤 <span class="tag">附录 A</span></h4>
+      <p>会议评测剔除异常输出：重复转写、预测说话人数超过参考 2 倍。每个系统只在自己通过过滤的片段上计分。属性准确率只算可解析的输出。</p></div>
+  </div>
+
+  <h3 class="wide">4.4 已披露规模</h3>
+  <p class="prose">没有给比例，所以不画配比图。训练侧全部空缺，下表列出的都是评测集。</p>
+  <div class="tbl-wrap wide">
+    <table class="txt">
+      <thead><tr><th>集合</th><th>公开 / 内部</th><th>规模</th><th>内容</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>CPT / SFT / RL 训练数据</td><td>—</td><td><span class="nd">原文未披露</span></td><td>小时数、样本数、来源、配比都没有</td><td>§4</td></tr>
+        <tr><td>AISHELL-4</td><td>公开</td><td>202 段</td><td>中文会议；DER 边界容差 0.25 s，cpWER 按中文字计</td><td>附录 A</td></tr>
+        <tr><td>AMI（-SDM）</td><td>公开</td><td>152 段</td><td>英文会议；cpWER 按英文词计</td><td>附录 A</td></tr>
+        <tr><td>SpotSound-Bench</td><td>公开</td><td>400 条正例查询 / 387 条录音</td><td>按文本查询定位声音事件</td><td>§5.1 · 附录 A</td></tr>
+        <tr><td>语音与说话人属性</td><td>内部</td><td>语种 88 · 方言 128 · 性别 50 · 年龄 20 条录音</td><td>四个子集等权平均</td><td>附录 A</td></tr>
+        <tr><td>音效与音乐理解</td><td>内部</td><td>142 个影视片段</td><td>音乐、其他声音、整体场景三项打分</td><td>§5.1</td></tr>
+        <tr><td>通用音频理解</td><td>内部</td><td>50 个影视片段</td><td>语音、局部音效、背景音的参考经过复核</td><td>§5.1</td></tr>
+        <tr><td>GRPO 前后配对子集</td><td>公开集子集</td><td>AISHELL-4 201 段 · AMI 149 段</td><td>两个模型都通过过滤的片段</td><td>表 3</td></tr>
+        <tr><td>评测录音时长</td><td>—</td><td>最长 4 分钟</td><td>作者承认几十分钟尺度的说话人 / 重复声音追踪未验证</td><td>§6</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 05 TRAIN -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING</div><h2>训练配方：CPT 学技能，SFT 统一格式，GRPO 修时间、归属和覆盖</h2>
+  <p class="sec-intro">作者的动机是：SFT 的 token 级目标只衡量「一种参考措辞」的似然，挪动一次说话人轮次的结束点可能抹掉几秒语音，而换一种说法描述音效却可能事件和时间都对，所以要用 caption 级 reward 来补<span class="src">§4.3</span>。</p></div>
+
+  <div class="flow wide">
+    <div class="card stage"><div class="sid">S0</div><h4>起点：Qwen-Audio-3.1-Base</h4>
+      <dl><dt>结构</dt><dd>BEST-RQ 编码器 + adapter + MoE 解码器</dd><dt>规模</dt><dd><span class="nd">未披露</span></dd></dl></div>
+    <div class="card stage"><div class="sid">S1 · CPT</div><h4>继续预训练</h4>
+      <dl><dt>目标</dt><dd>转写、谁在何时说话、识别并定位其他声音</dd><dt>任务</dt><dd>ASR · SD · 共享时间轴 caption · 通用音频 / 音乐 / 文本</dd><dt>课程</dt><dd>轨道范围与顺序可变</dd><dt>数据量</dt><dd><span class="nd">未披露</span></dd></dl></div>
+    <div class="card stage"><div class="sid">S2 · SFT</div><h4>两段监督微调</h4>
+      <dl><dt>第 1 段</dt><dd>按字段定制的指令</dd><dt>第 2 段</dt><dd>统一 caption 指令 + 紧凑格式</dd><dt>超参</dt><dd><span class="nd">未披露</span></dd></dl></div>
+    <div class="card stage"><div class="sid">S3 · GRPO</div><h4>caption 级 reward 的 RL</h4>
+      <dl><dt>采样</dt><dd>8 个 rollout / 录音</dd><dt>reward</dt><dd>规则 + LLM judge 多头</dd><dt>更新</dt><dd>clipped，Aᵢ 作用于所有轮次的生成 token</dd><dt>超参</dt><dd><span class="nd">未披露</span></dd></dl></div>
+  </div>
+  <p class="footnote wide">§4 原文是「We train the decoder in three stages」。编码器和 adapter 在各阶段是否冻结没有明说。</p>
+
+  <h3 class="wide">5.1 GRPO：怎么把多项误差合成一个 reward</h3>
+  <div class="formula wide">
+    同一条录音 + 指令采 <b>8</b> 个 rollout；把每个 rollout 的窗口级片段拼回录音时间轴，连同末轮的说话人档案和场景摘要一起评分<span class="src">§4.3</span>。<br>
+    每项误差 e<sub>ih</sub> 截到 <b>[0, 100]</b>；只在该样本<b>适用</b>的项集合 H<sub>i</sub> 上加权平均：E<sub>i</sub> = Σ<sub>h∈H<sub>i</sub></sub> w<sub>h</sub> e<sub>ih</sub> / Σ<sub>h∈H<sub>i</sub></sub> w<sub>h</sub><span class="src">式 1</span><br>
+    R<sub>i</sub> = 负常数 × E<sub>i</sub> + 额外惩罚；无效 caption 拿最低分，任何有效 caption 的 R<sub>i</sub> 都高于它<span class="src">§4.3</span><br>
+    优势：A<sub>i</sub> = (R<sub>i</sub> − R̄) / (s<sub>R</sub> + ε)，R̄、s<sub>R</sub> 为 8 个总 reward 的均值与标准差<span class="src">式 1</span><br>
+    <span style="color:var(--muted)">w<sub>h</sub>、负常数、惩罚幅度、ε、clip 比例、KL、学习率、步数：<span class="nd">原文未披露</span></span>
+  </div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig5.jpg" alt="论文图 5：重叠语音与音效覆盖两个 reward 示例" loading="lazy"></div>
+    <figcaption><b>图 5</b>：两个示例，各取 8 个 rollout 中的两个。<b>左</b>：两个 rollout 都漏了说话人 A 的 1 秒，DER 相同；高分的漏在 A 独白处，2 s 重叠全部找回，低分的漏在重叠处，只找回 1/2 s。<b>右</b>：「clapping」与「applause」按语义算完全匹配；高分 rollout 两个事件都检出、平均覆盖 75%，低分的把掌声拆成两段只覆盖 1.5/3 s、漏掉敲门声，平均覆盖 25%。组内总 reward 高于均值的被强化。<span class="from">来源：论文图 5</span></figcaption>
+  </figure>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>重叠语音项：补 DER 的盲区 <span class="tag">式 2</span></h4>
+      <p>DER 对「独白时漏 1 秒」和「两人同时说话时漏 1 秒」罚得一样。设 O 为参考中至少两人同时说话的区间并集，Ô 为预测中的同类并集：recall = |O∩Ô| / |O|，precision = |O∩Ô| / |Ô|，e<sub>overlap</sub> = 100[λ(1−recall) + (1−λ)(1−precision)]，λ∈(0,1)<span class="src">§4.3</span>。图 5 左例中第二个 rollout 的 recall 从 100% 掉到 50%，precision 仍是 100%<span class="src">§4.3</span>。</p></div>
+    <div class="card mod"><h4>音效覆盖项：语义 credit × 覆盖时长 <span class="tag">式 3</span></h4>
+      <p>text judge 先把同一轨上时间重叠的描述配对。每个参考事件 j 拿语义 credit c<sub>j</sub>：等价措辞为全分，宽泛或相关为部分分，缺失或矛盾为 0。d<sub>j</sub> 是被覆盖的时长。C 为按事件平均的覆盖，D 为按时长加权的覆盖；e<sub>count</sub> = 100·N<sub>miss</sub>/N，e<sub>recall</sub> = 100·min{1, (1−C) + α(1−D)}<span class="src">§4.3</span>。图 5 右例：C = 75%、D = 80%，对比 C = 25%、D = 30%、e<sub>count</sub> = 50<span class="src">§4.3</span>。</p></div>
+  </div>
+
+  <details class="more wide">
+    <summary>表 4 · GRPO 的 14 个 reward 组件 <span class="hint">展开</span></summary>
+    <div class="body">
+      <p class="tbl-note">「类型」一列是本页按 §4.3 与摘要的描述归类：摘要说规则校验管转写、分离、重叠，LLM judge 管音效与背景描述的语义质量。属性类检查怎样比对（精确匹配还是语义匹配）原文没有细说。有效性对每个回复都检查；内容项只在录音有对应监督时才计入<span class="src">表 4</span>。</p>
+      <div class="tbl-wrap">
+        <table class="txt">
+          <thead><tr><th>组件</th><th>评什么</th><th>类型（本页归类）</th></tr></thead>
+          <tbody>
+            <tr><td>Response validity</td><td>必需字段、时间合法、轮次序列完整</td><td>规则 · 硬门</td></tr>
+            <tr><td>Diarization</td><td>全录音上漏检、误检、错归属的说话人时长（DER）</td><td>规则</td></tr>
+            <tr><td>Attributed transcription</td><td>最佳说话人分配下、带时间约束对齐的词错误（tcpWER）</td><td>规则</td></tr>
+            <tr><td>Overlapping speech</td><td>两人及以上同时说话区间的 recall / precision</td><td>规则</td></tr>
+            <tr><td>Speaker attributes</td><td>对齐后说话人的性别、年龄</td><td>规则（标签比对）</td></tr>
+            <tr><td>Speaking attributes</td><td>相应说话人与区间的说话方式、语速、音量</td><td>规则（标签比对）</td></tr>
+            <tr><td>Nonverbal vocalizations</td><td>按类别和区间匹配的非语言发声 recall / precision</td><td>规则</td></tr>
+            <tr><td>Language and dialect</td><td>录音主语种，或标注区间上的语种 / 方言一致性</td><td>规则（标签比对）</td></tr>
+            <tr><td>Lyric omission</td><td>标注唱段 / 说唱段中时间覆盖或歌词 token recall 不足的比例</td><td>规则</td></tr>
+            <tr><td>Unmatched sound effects</td><td>没有受支持且时间相交的匹配的参考音效比例</td><td>LLM judge 配对 + 时间</td></tr>
+            <tr><td>Sound-effect recall</td><td>参考音效的语义与时间覆盖，含漏掉的时长</td><td>LLM judge 配对 + 时间</td></tr>
+            <tr><td>Sound-effect precision</td><td>矛盾描述，以及匹配音效超出参考的多余时长</td><td>LLM judge 配对 + 时间</td></tr>
+            <tr><td>Unmatched background</td><td>没有匹配的参考背景事件比例</td><td>LLM judge 配对 + 时间</td></tr>
+            <tr><td>Background description</td><td>语义与时间覆盖、矛盾、<b>最长连续遗漏</b>，含背景音乐</td><td>LLM judge 配对 + 时间</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- 06 EVAL -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：2 个公开基准 + 3 个内部基准，全部只喂音频</h2>
+  <p class="sec-intro">Overall 是五个基准分数的<b>不加权平均</b>，最终 checkpoint 也按这个均值挑选<span class="src">§5.1</span>。本模型对 60 s 窗口做 greedy 解码；三个 API 拿到整段录音和同一个结构化 caption prompt；LongCap 合并其 caption 与分离输出<span class="src">§5.2</span>。</p></div>
+
+  <details class="more wide">
+    <summary>五个基准怎么计分 <span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table class="txt">
+          <thead><tr><th>基准</th><th>来源</th><th>计分方式</th></tr></thead>
+          <tbody>
+            <tr><td>会议说话人分离</td><td>公开</td><td>AISHELL-4 / AMI 上的 DER（谁在何时说）与 cpWER（转写并归给正确说话人）；分数 = 100 − 四个误差率的均值，下限 0<span class="src">§5.1</span>。</td></tr>
+            <tr><td>声音事件定位</td><td>公开</td><td>SpotSound-Bench：模型<b>先写 caption，之后才给查询</b>。text judge 只看查询和 caption 里的事件描述，接受同义词和翻译；对匹配区间并集与参考区间并集算 IoU，空匹配、无效 caption、缺判断都记 0。400 条查询的 mIoU，另报单 / 多区间与 R1@0.3、R1@0.5<span class="src">§5.1 · 附录 A</span>。</td></tr>
+            <tr><td>语音与说话人属性</td><td>内部</td><td>语种、中文方言、性别、年龄组四个子集，在可解析输出上算准确率后等权平均。性别和年龄在各说话人字段间投票，缺失或平票记错<span class="src">§5.1 · 附录 A</span>。</td></tr>
+            <tr><td>音效与音乐理解</td><td>内部</td><td>每个参考事件取与之时间重叠的 caption 片段中最高的语义等级：0 无关、1 弱相关、3 相似、5 具体匹配，无重叠记 0。音乐、其他声音分别平均，再加一项场景等级（描述 + format / topic / style 标签）；分数 = 20 × 三项均值<span class="src">附录 A</span>。</td></tr>
+            <tr><td>通用音频理解</td><td>内部</td><td>语音分 = 100 − 中文 CER 与英文 WER 的均值；局部音效 F1（完全或相关的语义匹配都算分）；背景分 = 关于声学特征、随时间变化、事件顺序的问答平均得分 ×100，不完整给部分分，明确矛盾给负分；三者等权<span class="src">§5.1 · 附录 A</span>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">原文没写 SpotSound 的 text judge、0/1/3/5 等级的打分者、背景问答的评分者分别是哪个模型。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">6.1 五个基准汇总分（横轴 0–100）</h3>
+  <div class="chart-legend wide"><span class="l1">Qwen-Audio-3.1-Captioner（本模型）</span><span class="l3">四个 caption 基线</span></div>
+  <div class="chart-grid wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="Overall（五基准均值）"><text class="ch-t" x="0" y="15">Overall（五基准均值）</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：62.25</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="90.3" height="14" rx="3"/><text class="ch-val" x="212.3" y="55">62.25</text></g><g><title>Gemini-3.7-Flash：61.37</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="89.0" height="14" rx="3"/><text class="ch-val" x="211.0" y="79">61.37</text></g><g><title>Qwen3.8-Omni-Flash：57.79</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="83.8" height="14" rx="3"/><text class="ch-val" x="205.8" y="103">57.79</text></g><g><title>LongCap-35B-A3B：57.71</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="83.7" height="14" rx="3"/><text class="ch-val" x="205.7" y="127">57.71</text></g><g><title>Qwen-Audio-3.1-Captioner：72.22</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="104.7" height="14" rx="3"/><text class="ch-val" x="226.7" y="151">72.22</text></g></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="会议说话人分离 · 公开"><text class="ch-t" x="0" y="15">会议说话人分离 · 公开</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：65.22</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="94.6" height="14" rx="3"/><text class="ch-val" x="216.6" y="55">65.22</text></g><g><title>Gemini-3.7-Flash：68.62</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="99.5" height="14" rx="3"/><text class="ch-val" x="221.5" y="79">68.62</text></g><g><title>Qwen3.8-Omni-Flash：72.09</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="104.5" height="14" rx="3"/><text class="ch-val" x="226.5" y="103">72.09</text></g><g><title>LongCap-35B-A3B：84.77</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="122.9" height="14" rx="3"/><text class="ch-val" x="244.9" y="127">84.77</text></g><g><title>Qwen-Audio-3.1-Captioner：85.96</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="124.6" height="14" rx="3"/><text class="ch-val" x="246.6" y="151">85.96</text></g></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="SpotSound-Bench mIoU · 公开"><text class="ch-t" x="0" y="15">SpotSound-Bench mIoU · 公开</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：35.16</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="51.0" height="14" rx="3"/><text class="ch-val" x="173.0" y="55">35.16</text></g><g><title>Gemini-3.7-Flash：26.71</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="38.7" height="14" rx="3"/><text class="ch-val" x="160.7" y="79">26.71</text></g><g><title>Qwen3.8-Omni-Flash：22.42</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="32.5" height="14" rx="3"/><text class="ch-val" x="154.5" y="103">22.42</text></g><g><title>LongCap-35B-A3B：33.85</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="49.1" height="14" rx="3"/><text class="ch-val" x="171.1" y="127">33.85</text></g><g><title>Qwen-Audio-3.1-Captioner：45.76</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="66.4" height="14" rx="3"/><text class="ch-val" x="188.4" y="151">45.76</text></g></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="语音与说话人属性 · 内部"><text class="ch-t" x="0" y="15">语音与说话人属性 · 内部</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：80.92</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="117.3" height="14" rx="3"/><text class="ch-val" x="239.3" y="55">80.92</text></g><g><title>Gemini-3.7-Flash：81.71</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="118.5" height="14" rx="3"/><text class="ch-val" x="240.5" y="79">81.71</text></g><g><title>Qwen3.8-Omni-Flash：78.40</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="113.7" height="14" rx="3"/><text class="ch-val" x="235.7" y="103">78.40</text></g><g><title>LongCap-35B-A3B：69.44</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="100.7" height="14" rx="3"/><text class="ch-val" x="222.7" y="127">69.44</text></g><g><title>Qwen-Audio-3.1-Captioner：88.53</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="128.4" height="14" rx="3"/><text class="ch-val" x="250.4" y="151">88.53</text></g></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="音效与音乐理解 · 内部"><text class="ch-t" x="0" y="15">音效与音乐理解 · 内部</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：60.61</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="87.9" height="14" rx="3"/><text class="ch-val" x="209.9" y="55">60.61</text></g><g><title>Gemini-3.7-Flash：67.97</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="98.6" height="14" rx="3"/><text class="ch-val" x="220.6" y="79">67.97</text></g><g><title>Qwen3.8-Omni-Flash：59.74</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="86.6" height="14" rx="3"/><text class="ch-val" x="208.6" y="103">59.74</text></g><g><title>LongCap-35B-A3B：42.64</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="61.8" height="14" rx="3"/><text class="ch-val" x="183.8" y="127">42.64</text></g><g><title>Qwen-Audio-3.1-Captioner：70.87</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="102.8" height="14" rx="3"/><text class="ch-val" x="224.8" y="151">70.87</text></g></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 300 182" role="img" aria-label="通用音频理解 · 内部"><text class="ch-t" x="0" y="15">通用音频理解 · 内部</text><text class="ch-src" x="300" y="15" text-anchor="end">表 1</text><line class="grid-l" x1="118.0" y1="38" x2="118.0" y2="160"/><text class="ch-ax" x="118.0" y="172" text-anchor="middle">0</text><line class="grid-l" x1="190.5" y1="38" x2="190.5" y2="160"/><text class="ch-ax" x="190.5" y="172" text-anchor="middle">50</text><line class="grid-l" x1="263.0" y1="38" x2="263.0" y2="160"/><text class="ch-ax" x="263.0" y="172" text-anchor="middle">100</text><g><title>Doubao Seed 2.1 Lite：69.33</title><text class="ch-lbl" x="112" y="55" text-anchor="end">Seed 2.1 Lite</text><rect class="bar-o" x="118" y="44" width="100.5" height="14" rx="3"/><text class="ch-val" x="222.5" y="55">69.33</text></g><g><title>Gemini-3.7-Flash：61.82</title><text class="ch-lbl" x="112" y="79" text-anchor="end">Gemini-3.7-Flash</text><rect class="bar-o" x="118" y="68" width="89.6" height="14" rx="3"/><text class="ch-val" x="211.6" y="79">61.82</text></g><g><title>Qwen3.8-Omni-Flash：56.29</title><text class="ch-lbl" x="112" y="103" text-anchor="end">Qwen3.8-Omni-Flash</text><rect class="bar-o" x="118" y="92" width="81.6" height="14" rx="3"/><text class="ch-val" x="203.6" y="103">56.29</text></g><g><title>LongCap-35B-A3B：57.87</title><text class="ch-lbl" x="112" y="127" text-anchor="end">LongCap-35B-A3B</text><rect class="bar-o" x="118" y="116" width="83.9" height="14" rx="3"/><text class="ch-val" x="205.9" y="127">57.87</text></g><g><title>Qwen-Audio-3.1-Captioner：69.98</title><text class="ch-lbl" x="112" y="151" text-anchor="end"><tspan font-weight="700">本模型</tspan></text><rect class="bar-q" x="118" y="140" width="101.5" height="14" rx="3"/><text class="ch-val" x="223.5" y="151">69.98</text></g></svg></div>
+  </div>
+  <p class="tbl-note wide">数值来自表 1，悬停可看系统全名。完整的 18 个子指标见下表。</p>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig2.jpg" alt="论文图 2：五个系统在 13 个子指标上的相对分数雷达图" loading="lazy"></div>
+    <figcaption><b>图 2 · 子指标雷达图</b>：五个系统在 13 个子指标上的相对分数，覆盖会议说话人分离与转写（AISHELL-4、AMI 的 DER / cpWER）、语种 / 方言 / 性别 / 年龄组识别、语音转写、音效检测、声音描述、背景描述、声音事件定位（SpotSound-Bench mIoU）。每条轴以该指标最好的模型为 100；DER 和 cpWER 先换成 100 − 误差再归一化<span class="src">§5.1</span>。图例里的 Overall 就是表 1 的五基准均值。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <h3 class="wide">6.2 表 1：五个只用音频的 caption 基准</h3>
+  <div class="tbl-wrap wide tall">
+    <table>
+      <thead><tr><th>基准 / 指标</th><th>来源</th><th>Seed 2.1 Lite</th><th>Gemini-3.7-Flash</th><th>Qwen3.8-Omni-Flash</th><th>LongCap-35B-A3B</th><th class="q">本模型</th></tr></thead>
+      <tbody>
+        <tr class="sum"><td>Meeting Speaker Diarization ↑</td><td>Public</td><td>65.22</td><td>68.62</td><td>72.09</td><td class="second">84.77</td><td class="q best">85.96</td></tr>
+        <tr><td class="sub">AISHELL-4 DER (%) ↓</td><td></td><td>21.63</td><td>17.37</td><td>14.35</td><td class="second">7.46</td><td class="q best">5.52</td></tr>
+        <tr><td class="sub">AISHELL-4 cpWER (%) ↓</td><td></td><td>25.58</td><td>30.06</td><td>25.41</td><td class="second">18.00</td><td class="q best">15.74</td></tr>
+        <tr><td class="sub">AMI DER (%) ↓</td><td></td><td>46.37</td><td>36.81</td><td>33.09</td><td class="second">14.54</td><td class="q best">13.32</td></tr>
+        <tr><td class="sub">AMI cpWER (%) ↓</td><td></td><td>45.53</td><td>41.29</td><td>38.80</td><td class="best">20.91</td><td class="q second">21.57</td></tr>
+        <tr class="sum"><td>SpotSound-Bench mIoU (%) ↑</td><td>Public</td><td class="second">35.16</td><td>26.71</td><td>22.42</td><td>33.85</td><td class="q best">45.76</td></tr>
+        <tr><td class="sub">Single interval, mIoU (%) ↑</td><td></td><td class="second">37.70</td><td>27.98</td><td>24.87</td><td>33.92</td><td class="q best">47.73</td></tr>
+        <tr><td class="sub">Multiple intervals, mIoU (%) ↑</td><td></td><td>30.88</td><td>24.58</td><td>18.30</td><td class="second">33.74</td><td class="q best">42.45</td></tr>
+        <tr><td class="sub">R1@0.3 (%) ↑</td><td></td><td class="second">48.25</td><td>38.00</td><td>29.25</td><td>46.50</td><td class="q best">61.50</td></tr>
+        <tr><td class="sub">R1@0.5 (%) ↑</td><td></td><td class="second">35.25</td><td>24.50</td><td>22.00</td><td class="second">35.25</td><td class="q best">49.25</td></tr>
+        <tr class="sum"><td>Speech &amp; Speaker Attribute Identification ↑</td><td>Internal</td><td>80.92</td><td class="second">81.71</td><td>78.40</td><td>69.44</td><td class="q best">88.53</td></tr>
+        <tr><td class="sub">Language accuracy (%) ↑</td><td></td><td>94.32</td><td class="best">98.86</td><td>94.32</td><td>94.32</td><td class="q second">96.59</td></tr>
+        <tr><td class="sub">Dialect accuracy (%) ↑</td><td></td><td>61.42</td><td>51.97</td><td class="second">69.29</td><td>48.44</td><td class="q best">69.53</td></tr>
+        <tr><td class="sub">Gender accuracy (%) ↑</td><td></td><td>97.96</td><td>96.00</td><td>90.00</td><td class="best">100.00</td><td class="q second">98.00</td></tr>
+        <tr><td class="sub">Age accuracy (%) ↑</td><td></td><td>70.00</td><td class="second">80.00</td><td>60.00</td><td>35.00</td><td class="q best">90.00</td></tr>
+        <tr class="sum"><td>Sound Effects &amp; Music Understanding ↑</td><td>Internal</td><td>60.61</td><td class="second">67.97</td><td>59.74</td><td>42.64</td><td class="q best">70.87</td></tr>
+        <tr><td class="sub">Music grade ↑</td><td></td><td>3.120</td><td class="second">4.012</td><td>3.000</td><td>3.656</td><td class="q best">4.251</td></tr>
+        <tr><td class="sub">Other-sound grade ↑</td><td></td><td class="second">2.679</td><td>2.377</td><td>2.317</td><td>1.456</td><td class="q best">3.403</td></tr>
+        <tr><td class="sub">Overall-scene grade ↑</td><td></td><td>3.292</td><td class="best">3.807</td><td class="second">3.645</td><td>1.284</td><td class="q">2.977</td></tr>
+        <tr class="sum"><td>General Audio Understanding ↑</td><td>Internal</td><td class="second">69.33</td><td>61.82</td><td>56.29</td><td>57.87</td><td class="q best">69.98</td></tr>
+        <tr><td class="sub">Speech score ↑</td><td></td><td class="best">89.07</td><td>86.93</td><td>78.52</td><td>87.05</td><td class="q second">88.16</td></tr>
+        <tr><td class="sub">Local-effects F1 (%) ↑</td><td></td><td class="second">63.66</td><td>50.22</td><td>44.60</td><td>39.62</td><td class="q best">65.02</td></tr>
+        <tr><td class="sub">Background score ↑</td><td></td><td class="second">55.27</td><td>48.32</td><td>45.76</td><td>46.93</td><td class="q best">56.77</td></tr>
+        <tr class="hl"><td>Overall ↑</td><td></td><td class="second">62.25</td><td>61.37</td><td>57.79</td><td>57.71</td><td class="q best">72.22</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">每行最佳（原文加粗）</span><span class="k-2nd">每行次佳（原文下划线，并列同名次）</span><span class="k-q">本模型列</span><span>↑ 越高越好 · ↓ 越低越好</span><span>Public / Internal = 公开 / 内部基准</span></div>
+  <p class="tbl-note wide">表 1 没有 * / † 一类记号；原文的标记只有加粗、下划线和箭头。Seed 2.1 Lite 即 Doubao Seed 2.1 Lite。</p>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>赢在哪 <span class="tag ok-tag">表 1 · §5.3</span></h4>
+      <ul>
+        <li>五个基准汇总分全部第一，18 个子指标中 13 个第一<span class="src">§5.3</span>。</li>
+        <li>两个语料上 DER 都最低，AISHELL-4 cpWER 最低；方言 69.53%、年龄 90.00% 最高<span class="src">§5.3</span>。</li>
+        <li>SpotSound 领先 Doubao Seed 2.1 Lite 10.60 pp，配对区间 6.94–14.25；所有系统在多区间查询上都更低<span class="src">§5.3</span>。</li>
+        <li>音乐等级 4.251、其他声音等级 3.403 最高；局部音效 F1 65.02%、背景分 56.77 最高<span class="src">§5.3</span>。</li>
+      </ul></div>
+    <div class="card mod"><h4>没赢的 5 个子指标 <span class="tag nd-tag">表 1</span></h4>
+      <ul>
+        <li>AMI cpWER 21.57，LongCap 20.91 更低。</li>
+        <li>语种准确率 96.59，Gemini 98.86；性别准确率 98.00，LongCap 100.00。</li>
+        <li><b>整体场景等级 2.977</b>，低于三个 API（3.292 / 3.807 / 3.645），五个系统中排第 4。</li>
+        <li>语音分 88.16，Seed 89.07。通用音频理解汇总分只领先 0.65（69.98 vs 69.33），原文没有给这一项的区间<span class="src">§5.3</span>。</li>
+      </ul></div>
+  </div>
+
+  <h3 class="wide">6.3 表 2：和两个语音专用模型比会议分离</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>基准 / 指标</th><th>MOSS-Transcribe-Diarize 0.9B</th><th>VibeVoice-ASR 7B</th><th class="q">本模型</th></tr></thead>
+      <tbody>
+        <tr class="sum"><td>Meeting Speaker Diarization ↑</td><td class="second">85.45</td><td>79.35</td><td class="q best">85.96</td></tr>
+        <tr><td class="sub">AISHELL-4 DER (%) ↓</td><td class="best">5.46</td><td>10.13</td><td class="q second">5.52</td></tr>
+        <tr><td class="sub">AISHELL-4 cpWER (%) ↓</td><td class="best">15.22</td><td>24.10</td><td class="q second">15.74</td></tr>
+        <tr><td class="sub">AMI-SDM DER (%) ↓</td><td class="second">16.85</td><td>20.31</td><td class="q best">13.32</td></tr>
+        <tr><td class="sub">AMI-SDM cpWER (%) ↓</td><td class="best">20.67</td><td>28.06</td><td class="q second">21.57</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">汇总分 = 100 − 四个误差率均值<span class="src">表 2</span>。本模型总分最高，AMI-SDM DER 比 MOSS 低 3.53 pp；两个 cpWER 都是 MOSS 最低<span class="src">§5.3</span>。这里拿来比的是 caption 的语音轨。</p>
+
+  <h3 class="wide">6.4 表 3：GRPO 相对 SFT 带来了什么</h3>
+  <p class="prose">同一批录音、同一指令、greedy 解码，比较最终 SFT checkpoint 和继续做完整 caption 级 reward GRPO 后的模型<span class="src">§5.4</span>。会议部分只用两个模型都通过过滤的片段（AISHELL-4 201 段、AMI 149 段）<span class="src">表 3</span>。</p>
+  <div class="card chart-cell wide" style="padding:14px 16px">
+    <div class="chart-legend"><span class="l1">95% 区间不含 0，提升</span><span class="l5">95% 区间不含 0，下降</span><span class="l6">95% 区间含 0</span></div>
+<svg class="chart" viewBox="0 0 720 346" role="img" aria-label="GRPO 相对 SFT 的变化及 95% 区间"><line class="grid-l" x1="262.0" y1="26" x2="262.0" y2="310"/><text class="ch-ax" x="262.0" y="326" text-anchor="middle">-5</text><line class="zero" x1="349.6" y1="26" x2="349.6" y2="310"/><text class="ch-ax" x="349.6" y="326" text-anchor="middle">0</text><line class="grid-l" x1="437.2" y1="26" x2="437.2" y2="310"/><text class="ch-ax" x="437.2" y="326" text-anchor="middle">+5</text><line class="grid-l" x1="524.8" y1="26" x2="524.8" y2="310"/><text class="ch-ax" x="524.8" y="326" text-anchor="middle">+10</text><line class="grid-l" x1="612.4" y1="26" x2="612.4" y2="310"/><text class="ch-ax" x="612.4" y="326" text-anchor="middle">+15</text><line class="grid-l" x1="700.0" y1="26" x2="700.0" y2="310"/><text class="ch-ax" x="700.0" y="326" text-anchor="middle">+20</text><text class="ch-ax" x="700" y="340" text-anchor="end">变化（百分点），SFT + GRPO − SFT only</text><text class="ch-src" x="0" y="14">表 3 · 配对 bootstrap 95% 区间</text><g class="ci-up"><title>AISHELL-4 · 重叠 recall：+13.33 pp，95% 区间 [+11.55, +15.72]</title><rect x="0" y="24" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="38" text-anchor="end">AISHELL-4 · 重叠 recall</text><text class="ch-val" x="248" y="53" text-anchor="end">+13.33  [+11.55, +15.72]</text><line class="ci-l" x1="552.0" y1="42" x2="625.0" y2="42"/><line class="ci-l" x1="552.0" y1="36" x2="552.0" y2="48"/><line class="ci-l" x1="625.0" y1="36" x2="625.0" y2="48"/><circle class="ci-d" cx="583.1" cy="42" r="5.5"/></g><g class="ci-ns"><title>AISHELL-4 · 重叠 precision：−0.60 pp，95% 区间 [−3.22, +2.42]</title><rect x="0" y="64" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="78" text-anchor="end">AISHELL-4 · 重叠 precision</text><text class="ch-val" x="248" y="93" text-anchor="end">−0.60  [−3.22, +2.42]</text><line class="ci-l" x1="293.2" y1="82" x2="392.0" y2="82"/><line class="ci-l" x1="293.2" y1="76" x2="293.2" y2="88"/><line class="ci-l" x1="392.0" y1="76" x2="392.0" y2="88"/><circle class="ci-d" cx="339.1" cy="82" r="5.5"/></g><g class="ci-up"><title>AMI · 重叠 recall：+7.06 pp，95% 区间 [+5.24, +8.81]</title><rect x="0" y="104" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="118" text-anchor="end">AMI · 重叠 recall</text><text class="ch-val" x="248" y="133" text-anchor="end">+7.06  [+5.24, +8.81]</text><line class="ci-l" x1="441.4" y1="122" x2="504.0" y2="122"/><line class="ci-l" x1="441.4" y1="116" x2="441.4" y2="128"/><line class="ci-l" x1="504.0" y1="116" x2="504.0" y2="128"/><circle class="ci-d" cx="473.3" cy="122" r="5.5"/></g><g class="ci-down"><title>AMI · 重叠 precision：−0.54 pp，95% 区间 [−0.90, −0.14]</title><rect x="0" y="144" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="158" text-anchor="end">AMI · 重叠 precision</text><text class="ch-val" x="248" y="173" text-anchor="end">−0.54  [−0.90, −0.14]</text><line class="ci-l" x1="333.8" y1="162" x2="347.1" y2="162"/><line class="ci-l" x1="333.8" y1="156" x2="333.8" y2="168"/><line class="ci-l" x1="347.1" y1="156" x2="347.1" y2="168"/><circle class="ci-d" cx="340.1" cy="162" r="5.5"/></g><g class="ci-ns"><title>影视 · Music hit rate：+2.70 pp，95% 区间 [−1.40, +7.22]</title><rect x="0" y="184" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="198" text-anchor="end">影视 · Music hit rate</text><text class="ch-val" x="248" y="213" text-anchor="end">+2.70  [−1.40, +7.22]</text><line class="ci-l" x1="325.1" y1="202" x2="476.1" y2="202"/><line class="ci-l" x1="325.1" y1="196" x2="325.1" y2="208"/><line class="ci-l" x1="476.1" y1="196" x2="476.1" y2="208"/><circle class="ci-d" cx="396.9" cy="202" r="5.5"/></g><g class="ci-up"><title>影视 · Other-sound hit rate：+13.32 pp，95% 区间 [+9.85, +17.35]</title><rect x="0" y="224" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="238" text-anchor="end">影视 · Other-sound hit rate</text><text class="ch-val" x="248" y="253" text-anchor="end">+13.32  [+9.85, +17.35]</text><line class="ci-l" x1="522.2" y1="242" x2="653.6" y2="242"/><line class="ci-l" x1="522.2" y1="236" x2="522.2" y2="248"/><line class="ci-l" x1="653.6" y1="236" x2="653.6" y2="248"/><circle class="ci-d" cx="583.0" cy="242" r="5.5"/></g><g class="ci-up"><title>SpotSound-Bench · mIoU：+2.76 pp，95% 区间 [+0.14, +5.32]</title><rect x="0" y="264" width="720" height="40" fill="transparent"/><text class="ch-lbl" x="248" y="278" text-anchor="end">SpotSound-Bench · mIoU</text><text class="ch-val" x="248" y="293" text-anchor="end">+2.76  [+0.14, +5.32]</text><line class="ci-l" x1="352.1" y1="282" x2="442.8" y2="282"/><line class="ci-l" x1="352.1" y1="276" x2="352.1" y2="288"/><line class="ci-l" x1="442.8" y1="276" x2="442.8" y2="288"/><circle class="ci-d" cx="398.0" cy="282" r="5.5"/></g></svg>
+  </div>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>指标</th><th>SFT only</th><th>SFT + GRPO</th><th>变化 (pp)</th><th>95% 区间</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="5">AISHELL-4 · 201 段会议</td></tr>
+        <tr><td>DER ↓</td><td>6.84</td><td class="best">5.52</td><td>−1.32</td><td>–</td></tr>
+        <tr><td>Overlap recall ↑</td><td>63.47</td><td class="best">76.80</td><td>+13.33</td><td>[11.55, 15.72]</td></tr>
+        <tr><td>Overlap precision ↑</td><td class="best">62.99</td><td>62.39</td><td>−0.60</td><td>[−3.22, 2.42]</td></tr>
+        <tr class="grp"><td colspan="5">AMI · 149 段会议</td></tr>
+        <tr><td>DER ↓</td><td>17.76</td><td class="best">13.42</td><td>−4.34</td><td>–</td></tr>
+        <tr><td>Overlap recall ↑</td><td>54.33</td><td class="best">61.40</td><td>+7.06</td><td>[5.24, 8.81]</td></tr>
+        <tr><td>Overlap precision ↑</td><td class="best">92.75</td><td>92.21</td><td>−0.54</td><td>[−0.90, −0.14]</td></tr>
+        <tr class="grp"><td colspan="5">音效与音乐理解</td></tr>
+        <tr><td>Music hit rate ↑</td><td>89.96</td><td class="best">92.66</td><td>+2.70</td><td>[−1.40, 7.22]</td></tr>
+        <tr><td>Other-sound hit rate ↑</td><td>58.39</td><td class="best">71.71</td><td>+13.32</td><td>[9.85, 17.35]</td></tr>
+        <tr class="grp"><td colspan="5">声音事件定位</td></tr>
+        <tr><td>SpotSound-Bench mIoU ↑</td><td>43.00</td><td class="best">45.76</td><td>+2.76</td><td>[0.14, 5.32]</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">「–」表示原文没有给区间。命中（hit）的定义：预测片段与参考事件时间重叠，且语义等级 ≥ 3/5<span class="src">§5.4</span>。正文补充：配对子集上 cpWER 由 16.52% → 15.74%（AISHELL-4）、24.39% → 21.65%（AMI）<span class="src">§5.4</span>。AMI 的 DER 13.42、cpWER 21.65 和表 1 的 13.32 / 21.57 口径不同（149 段配对子集 vs 各系统各自过滤后的 152 段）。</p>
+</section>
+
+<!-- 07 NOVEL -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+  <p class="sec-intro">只列能在原文里核对的点。交错式长音频 caption 本身不新：LongCap 已经这样做过<span class="src">§2</span>。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>一个 schema 同时管「谁、说了什么、怎么说、还有什么声音、何时、整体如何」</h4>
+      <p>三条独立边界的片段轨共用一个 160 ms 时钟，外加两个全局字段。副语言属性里既有固定字段（语速、音量），也有自由文本（语调、情绪）。短插话可以嵌套，背景层允许并发<span class="src">§3.2</span>。</p>
+      <p class="why">对比：Omni-Captioner 是段落级自由文本，TAC2 / LongCap 的时间戳 caption 没有把说话人转写、副语言和背景层并进同一份输出<span class="src">§2</span>。</p></div>
+    <div class="card nv"><h4>跨窗去重约定：结束窗口报一次 + 负起点；全局字段推迟到末轮</h4>
+      <p>每个事件恰好出现一次，跨边界不截断，合并只需加偏移；说话人档案和场景在末轮纯文本里以整段录音为条件生成；训练和推理用同一套协议<span class="src">§3.3</span>。</p>
+      <p class="why">这是一条输出协议层面的设计。原文没有和「独立窗口」或「跨窗事件拆成两段」做消融对比。</p></div>
+    <div class="card nv"><h4>按标注可得性路由的多头 GRPO reward</h4>
+      <p>14 个组件分别处理转写、分离、重叠、属性、非语言发声、歌词、音效、背景。每条样本只在自己有监督的项上加权平均，格式无效拿最低分，且最低分始终低于任何有效输出<span class="src">§4.3 · 表 4</span>。</p>
+      <p class="why">这样，只有部分标注（比如只标了语种）的数据也能进 RL。</p></div>
+    <div class="card nv"><h4>专门盯平均指标盲区的 reward 项</h4>
+      <p>重叠语音 recall / precision 补 DER 的盲区（式 2）；背景描述测<b>最长连续遗漏</b>；音效同时算按事件平均和按时长加权的覆盖（式 3）<span class="src">§4.3</span>。GRPO 后重叠 recall +13.33 / +7.06，非音乐声音命中率 +13.32<span class="src">表 3</span>。</p></div>
+    <div class="card nv"><h4>把 caption 当索引来评定位能力</h4>
+      <p>SpotSound-Bench 上先生成 caption，之后才给查询；judge 只看查询和 caption 文本，从匹配到的片段区间算 IoU<span class="src">§5.1 · 附录 A</span>。这测的是 caption 本身能不能回答事后才出现的定位问题。</p></div>
+  </div>
+</section>
+
+<!-- 08 IMPL -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">这篇本身就是 caption 模型，和编辑数据最相关的是四块：<b>schema 设计、跨块去重、多头 reward、caption 质量评测</b>。每条先写论文怎么做（带出处），再写一条可迁移的做法。<b>标「迁移建议」的部分是本页观点，不是论文内容。</b></p>
+
+    <div class="impl-group">Caption schema</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>按「层」分轨，片段级和全局级分开</h4>
+        <p class="paper">论文：三条片段轨各有独立边界、共用一个时钟；两个全局字段每段录音只写一次；键集合固定，下游可直接解析、按时间索引、只取一轨<span class="src">§3.2 · 图 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据的 caption 拆成 subjects / objects / background / global（光线、色调、风格、构图）几段固定键 JSON，片段级条目带 bbox 或 mask id，相当于图像里的「时间戳」。src 和 tgt 用同一个 schema 各写一份，编辑指令可以从字段 diff 推出来，评测也能逐字段核对是不是只改了该改的。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>固定字段和自由文本并存，各配各的 judge</h4>
+        <p class="paper">论文：语速、音量是字段，语调和情绪是自由文本<span class="src">§3.2</span>；各数据集里语速、音量有的用自由文本，有的用固定词表，SFT 先按字段定制指令再统一<span class="src">§4.2</span>。reward 对属性做标签比对，对音效 / 背景描述用 LLM judge<span class="src">表 4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>能规则校验的属性（数量、颜色类别、朝向、有无文字）一律用固定词表，只有氛围、质感、风格才用自由文本。这样 reward 的分工很清楚：固定词表字段走规则 judge，自由文本走 VLM judge。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>跨块对象只在一个块里报一次</h4>
+        <p class="paper">论文：跨窗片段只在它结束的窗口报一次，起点相对该窗为负，合并时加偏移；每个事件恰好出现一次，跨边界不截断<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>高分辨率图切 tile 逐块 caption，或视频编辑数据按 clip 打标时，事先规定跨块对象只由一个块负责，比如 bbox 右下角所在的块或按扫描顺序最后看到它的块。坐标允许超出本块（出现负值），合并时加上块偏移。这样不用事后做跨块去重或 NMS，也不会把一个对象切成两半。</p></div>
+      <div class="impl"><h4><span class="ix">C4</span>全局字段放到最后，看完全部再写</h4>
+        <p class="paper">论文：说话人档案和场景 / 情绪在最后一轮纯文本里生成，以整段录音为条件，不依赖任何单个窗口<span class="src">§3.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>分块 caption 完成后再加一轮，只看前面所有块的 caption（可再加一张缩略图），生成整图的风格、光线、场景字段。任何单块里都不写全局字段，避免某个角落的局部光线被当成整图风格。</p></div>
+      <div class="impl"><h4><span class="ix">C5</span>定位粒度和模型的 token 分辨率对齐</h4>
+        <p class="paper">论文：时间戳粒度 160 ms<span class="src">§3.2</span>，音频嵌入 6.25 个/秒<span class="src">§3.1</span>，两者正好一一对应（<span class="src calc">推算</span>，原文没有明说二者的关系）；图 3 的示例时间都是 0.16 s 的整数倍。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>bbox 坐标量化到所用视觉编码器的 patch 步长（比如 14 px 或 16 px 的倍数），不给模型标出它分辨不了的伪精度。比较不同模型时，定位误差也按同一网格计。</p></div>
+    </div>
+
+    <div class="impl-group">数据构建</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>标注规范不一：先按字段声明，再统一</h4>
+        <p class="paper">论文：SFT 第 1 段给每个目标配一条说明「输出哪些字段、怎么写」的指令，第 2 段才统一成同一指令和紧凑格式<span class="src">§4.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多来源编辑数据（不同供应商、不同标注规范）先保留各自字段，用指令明确声明「这条只有 bbox 和类别，没有属性」，后期再统一到总 schema。硬给缺失字段补默认值，容易让模型学会编造。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>字段范围和顺序做成课程</h4>
+        <p class="paper">论文：CPT 里有只要语音、只要音效 + 背景、三轨全要的指令；部分完整 caption 要求按打乱的轨道顺序写，事件身份和时间不变<span class="src">§4.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>训练结构化图像 captioner 时，随机让指令只要其中几段，或者打乱键的顺序，让每个字段都能单独调用。比如检索管线只要背景字段时，不必生成整份 caption。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>部分标注也能进 RL：只给有标注的项打分</h4>
+        <p class="paper">论文：只标了主语种的录音，语种就是全部内容 reward；有说话人时间和转写时才评词的归属与时间<span class="src">§4.3</span>；误差项只在适用集合 H<sub>i</sub> 上加权平均<span class="src">式 1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 RL / 偏好数据不必每条都全维度标注。某条只人工标了「人脸身份是否保持」，就只用这一项算 reward；按可用项加权平均后，再在组内算相对优势。</p></div>
+    </div>
+
+    <div class="impl-group">Reward / judge</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">J1</span>能算的交给规则，语义交给 LLM judge，judge 先配对再打分</h4>
+        <p class="paper">论文：转写、分离、重叠用规则（DER、tcpWER、重叠 recall / precision）；音效与背景描述的语义质量交给 LLM judge。judge 先把同一轨上时间重叠的描述配对，再给 credit：等价为全分，宽泛或相关为部分分，缺失或矛盾为 0<span class="src">§4.3 · 表 4</span>。judge 具体用哪个模型，原文未写。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 judge 同样拆头。规则头管 JSON 合法性、mask 外像素或感知差异、bbox IoU、OCR 文字正误、人脸身份相似度；VLM 头管指令是否完成、属性是否正确。让 VLM judge 先按 bbox 重叠把预测和参考配对再打分，不要让它对整图自由发挥。</p></div>
+      <div class="impl"><h4><span class="ix">J2</span>格式无效 = 全组最低，且永远低于任何有效输出</h4>
+        <p class="paper">论文：不完整、格式错误、时间戳无效的 caption 得最低 reward；任何有效 caption 的总 reward 都高于它<span class="src">§4.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>caption 或 judge 模型做 RL 时，把 schema 校验（键齐全、bbox 在图内、x1 &lt; x2）做成硬门，失败就给全组最低分。比在 reward 里加一项「格式分」更不容易被内容分抵消。</p></div>
+      <div class="impl"><h4><span class="ix">J3</span>专门盯平均指标的盲区</h4>
+        <p class="paper">论文：DER 对独白和重叠里漏 1 秒罚得一样，所以单独加重叠 recall / precision；背景即使整体覆盖率高，也可能漏掉一长段，所以 reward 还测<b>最长连续遗漏</b><span class="src">§4.3 · 图 5</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑保真评测里，mask 外的平均差异小不等于没问题。补一项「mask 外最大连通变化区域的面积」，专抓局部糊块。caption 评测里，多实例遮挡区域的属性绑定单独计分，不和整体准确率混在一起。</p></div>
+      <div class="impl"><h4><span class="ix">J4</span>覆盖率同时按「个数」和「面积 / 时长」算</h4>
+        <p class="paper">论文：C 按事件平均，D 按时长加权；e<sub>count</sub> 数漏报事件，e<sub>recall</sub> 合并 (1−C) 与 α(1−D)<span class="src">式 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>图像 caption 的覆盖率也算两种并分开报告：按对象平均（小物体和大物体同权）和按面积加权（大区域主导）。只描述大片背景的 caption 在第二种上分数高，在第一种上会露馅。</p></div>
+    </div>
+
+    <div class="impl-group">Caption 质量的整体评测</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>把 caption 当索引评：先写 caption，后出问题</h4>
+        <p class="paper">论文：SpotSound-Bench 上模型先写 caption，之后才给查询；text judge 只看查询和 caption 的事件描述，接受同义和翻译；空匹配、无效 caption、缺判断记 0，所有查询都计入均值<span class="src">§5.1 · 附录 A</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>评编辑数据的 caption 够不够用：先让 captioner 写 caption，再从真实编辑指令里抽目标（「左边那只杯子」），让 judge 只凭 caption 文本定位或作答。答不出来，说明 caption 漏掉了编辑会用到的对象。这比 BLEU 或 CLIP 分数更贴近编辑数据的实际用途。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>非等距语义等级 0/1/3/5，按重叠取最高</h4>
+        <p class="paper">论文：每个参考事件取与之时间重叠的 caption 片段中最高的等级（0 无关、1 弱相关、3 相似、5 具体匹配），无重叠记 0；分数 = 20 × 三项均值<span class="src">附录 A</span>。GRPO 对比时用「等级 ≥ 3 算命中」报命中率<span class="src">§5.4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>caption 质量打分（人工或 VLM）用非等距的 0/1/3/5，把「相关但不准」和「准确具体」拉开。每个参考对象只取与它 bbox 重叠的预测中的最高分，再额外报一个「≥ 3 命中率」，方便非评测同学看。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>配对 bootstrap，按源头整组重采样</h4>
+        <p class="paper">论文：会议指标按源会议、影视按片段、SpotSound 按录音重采样，每次抽样保留两个系统的输出和该单元下的全部评测项<span class="src">附录 A</span>。Music hit rate +2.70 的区间含 0，作者在正文里如实写明<span class="src">§5.4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型 A/B 按 src 图（或按拍摄者、相册）整组重采样，同一张图的所有编辑一起进出，报配对差值的 95% 区间。区间含 0 的提升不进结论。</p></div>
+      <div class="impl"><h4><span class="ix">E4</span>judge 身份和选模集要写清</h4>
+        <p class="paper">论文：训练用的 LLM judge、评测用的 text judge、0/1/3/5 的打分者都没写是哪个模型；最终 checkpoint 按五基准均值挑选<span class="src">§5.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>自建 caption / 编辑评测时，记下 judge 的模型名、版本和 prompt；训练 reward 的 judge 和评测 judge 用不同模型，至少用不同 prompt；再留一份不参与选 checkpoint 的保留集。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>训练数据完全不透明。</b>CPT / SFT / RL 的数据量、来源、配比、清洗方式，以及参考 caption 的生产方式（人工还是模型）都没写<span class="src">§4</span>。</li>
+    <li class="key"><b>参数量、是否开放权重、许可证都没写。</b>首页只有 HF Space 和 ModelScope 创空间两个 Demo 链接<span class="src">p.1</span>。</li>
+    <li class="key"><b>宣称能力和评测范围脱节。</b>图 1 标「up to ~40 minutes · 128 K context」，但评测录音最长 4 分钟；作者在结论里也承认，几十分钟尺度上能否可靠追踪重复出现的说话人和声音还没验证<span class="src">图 1 · §6</span>。</li>
+    <li><b>5 个基准里 3 个是内部集</b>（占 Overall 权重的 60%<span class="src calc">推算</span>），无法复现。内部集还偏小：通用音频理解只有 50 个片段，年龄子集只有 20 条录音，若全部可解析，每条约合 5 个百分点<span class="src calc">推算</span><span class="src">附录 A</span>。</li>
+    <li><b>各系统在各自过滤后的子集上计分。</b>会议评测剔除异常输出，属性准确率只算可解析输出<span class="src">附录 A</span>。把方言准确率换算回条数，Seed / Gemini / Qwen3.8 的分母像是 127，本模型和 LongCap 是 128<span class="src calc">推算</span>；各系统分别被剔除了多少，原文没有报。</li>
+    <li><b>评测集兼做选模集。</b>最终 checkpoint 按五基准均值挑选<span class="src">§5.1</span>，没有独立的保留集。</li>
+    <li><b>judge 未披露。</b>训练里的 LLM judge、SpotSound 的 text judge、0/1/3/5 等级的打分者都没写模型。如果训练和评测用的是同一个 judge，GRPO 的部分收益可能来自迎合 judge 的偏好；原文给的信息不足以排除这一点。</li>
+    <li><b>消融几乎没有。</b>只有 SFT 和 SFT + GRPO 的整体对比<span class="src">表 3</span>。逐个 reward 头、交错 vs 独立窗口、「结束窗口报一次」、CPT 打乱轨道顺序都没有消融；GRPO 的 w<sub>h</sub>、λ、α、负常数、ε、KL、学习率、步数全部未给<span class="src">§4.3</span>。</li>
+    <li><b>基线设置不对称。</b>三个 API 拿整段录音和同一个结构化 prompt（prompt 原文未附），LongCap 是拼接它的 caption 与分离输出，本模型用自家的 60 s 窗口协议<span class="src">§5.2</span>。这些基线都不是针对这套 JSON schema 训练的。</li>
+    <li><b>不是全胜。</b>AMI cpWER 输给 LongCap，两项 cpWER 都输给 MOSS；整体场景等级 2.977 在五个系统中排第 4；通用音频理解只领先 0.65，没有区间<span class="src">表 1 · 表 2</span>。</li>
+    <li><b>同一指标在两处数字不同。</b>AMI DER 在表 1 / 表 2 是 13.32、在表 3 是 13.42；AMI cpWER 在表 1 是 21.57、在 §5.4 正文是 21.65。后者用的是两个模型都通过过滤的 149 段子集，引用时不要混用<span class="src">表 1 · 表 3 · §5.4</span>。</li>
+  </ul>
+</section>
+
+<!-- 10 INDEX -->
+<section class="sec" id="figs">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>编号</th><th>页码</th><th>内容</th><th>本页位置</th></tr></thead>
+      <tbody>
+        <tr><td>图 1</td><td>p.1</td><td>总览：五键 JSON、60 s 窗口交错、多轨时间线、160 ms 时间戳、说话人与说法、声音场景与汇总字段</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 2</td><td>p.2</td><td>五个系统在 13 个子指标上的雷达图，各轴以最好的模型 = 100 归一化</td><td><a href="#eval">评测</a> · 6.1</td></tr>
+        <tr><td>图 3</td><td>p.3</td><td>片段级与全局级 caption 字段示例</td><td><a href="#data">数据与 caption 格式</a> · 4.1</td></tr>
+        <tr><td>图 4</td><td>p.5</td><td>架构与 caption 生成：BEST-RQ 编码器、adapter、逐窗交错的局部 caption 与全局摘要</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 5</td><td>p.8</td><td>重叠语音与音效覆盖的 reward 示例</td><td><a href="#train">训练配方</a> · 5.1</td></tr>
+        <tr><td>表 1</td><td>p.11</td><td>五个只用音频的 caption 基准，对比四个 caption 基线</td><td><a href="#eval">评测</a> · 6.1–6.2</td></tr>
+        <tr><td>表 2</td><td>p.11</td><td>与 MOSS-Transcribe-Diarize、VibeVoice-ASR 比会议分离</td><td><a href="#eval">评测</a> · 6.3</td></tr>
+        <tr><td>表 3</td><td>p.12</td><td>GRPO 前后的说话人活动与声音事件指标，含配对 95% 区间</td><td><a href="#eval">评测</a> · 6.4</td></tr>
+        <tr><td>表 4</td><td>p.17</td><td>GRPO reward 的 14 个组件（附录 B）</td><td><a href="#train">训练配方</a>（折叠）</td></tr>
+        <tr><td>式 1–3</td><td>p.8–9</td><td>多项误差加权与组内优势；重叠语音误差；音效覆盖误差</td><td><a href="#train">训练配方</a> · 5.1</td></tr>
+        <tr><td>示意</td><td>–</td><td>本页自绘：跨窗片段只在结束的窗口报一次（按图 1 ④ 与 §3.3 绘制）</td><td><a href="#arch">架构</a> · 跨窗规则</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 <a href="https://arxiv.org/abs/2612.14740" target="_blank" rel="noopener">Qwen-Audio-3.1-Captioner Technical Report（arXiv:2612.14740）</a>，v1 发布于 2026-12-09，本页依据 v1 全文核对。文中数字均来自原文，标 <span class="src calc">推算</span> 的为本页自行计算；「迁移建议」是本页观点，不是论文内容。论文图片版权归原作者所有。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

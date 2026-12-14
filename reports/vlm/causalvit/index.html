@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CausalViT 深读 · 原生因果视觉编码器 + PatchSelector · 前沿模型技术报告</title>
+<meta name="description" content="KlingAI Research CausalViT 中文深读：3:1 KDA + MoTA 因果混合骨干、20B 图文 + 5B 图像 / 1M 小时视频两阶段预训练、冻结编码器公平对比、PatchSelector 与 D2S-OPD，以及对图像编辑数据 / 评测 / caption 的启示。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 本页特有：小图表 */
+  figure.fig.tall img { max-width: 880px; margin: 0 auto; }
+  .grid-l { stroke: var(--line); stroke-width: 1; }
+  .col-h { fill: var(--warm); }
+  table.wrap-tbl td { white-space: normal; text-align: left; min-width: 140px; }
+  .grid2.four { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+  @media (max-width: 640px) { .grid2.four { grid-template-columns: 1fr; } }
+  td.second { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+  .keybox .k-2nd { text-decoration: underline; text-underline-offset: 3px; }
+  .chart-cell.full { grid-column: 1 / -1; }
+  .flow .stage .note { font-size: .8rem; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+  @media (max-width: 960px) { .chart-cell.full { grid-column: auto; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM（视觉编码器 · 图像 / 长视频）</div>
+    <h1>CausalViT<span class="sub">A Native Causal Vision Encoder at Million-Token Scale · 附 PatchSelector 与 D2S-OPD</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>KlingAI Research（快手可灵）</b></span>
+      <span>发布 <b>2026-12-07</b>（arXiv v1）</span>
+      <span>论文 <b>arXiv:2612.11463</b></span>
+      <span>类别 <b>视觉编码器（非生成式）</b></span>
+    </div>
+    <p class="lede">把 ViT 改成<b>帧内双向、帧间严格因果</b>的 3:1 混合骨干：三层 KDA 线性注意力把长程历史压进固定大小状态，一层 MoTA 只看近 8 帧的 3×3 邻域，历史显存与视频长度无关。零样本检索超过 SigLIP 2；在“冻结编码器、只换编码器”的对比里，图像理解与长视频也超过 SigLIP 2 / MoonViT-V2；再配一个只看视觉特征的 token 选择器 PatchSelector，下游 LLM 少吃 60–75% 视觉 token，精度基本不掉。</p>
+    <div class="badges">
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>开源：<span class="nd">原文未披露</span>（只给项目主页）</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>参数量：<span class="nd">原文未披露</span>（24 block，用 Qwen3.5-0.8B-LM 初始化）</span>
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>VLM · 视觉编码器</span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg>3:1 KDA + MoTA 因果混合</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.11463" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://arxiv.org/pdf/2612.11463v1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>PDF（v1）</a>
+      <a href="https://causalvit.github.io/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>项目主页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑数据的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#index">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均出自原文 v1；<span class="src">表 N</span>/<span class="src">§N</span> 为出处，<span class="src calc">推算</span> 为本页计算。</div>
+  </nav>
+
+<main>
+
+<!-- ============ 01 速览 ============ -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><span class="stat-k">骨干结构</span><span class="stat-num">24 block</span><span class="stat-sub">6 组 ×（3 层 KDA + 1 层 MoTA），3:1 混合</span><span class="src">§2.1 · 图 3</span></div>
+    <div class="card stat"><span class="stat-k">初始化</span><span class="stat-num sm">Qwen3.5-0.8B-LM</span><span class="stat-sub">直接用语言模型权重初始化视觉骨干（3 GDN + 1 Attention 布局）</span><span class="src">§2.1 · §3.1</span></div>
+    <div class="card stat"><span class="stat-k">Stage 1 数据</span><span class="stat-num">20B 图文对</span><span class="stat-sub">中英混合：网页对 + 重写 caption + OCR 向样本</span><span class="src">§3.1</span></div>
+    <div class="card stat"><span class="stat-k">Stage 2 数据</span><span class="stat-num sm">5B 图像 + 1M 小时视频</span><span class="stat-sub">每条配 caption 或 QA</span><span class="src">§3.2</span></div>
+    <div class="card stat"><span class="stat-k">MoTA 窗口</span><span class="stat-num">W=8 · 3×3</span><span class="stat-sub">每个 query 最多 72 个历史候选；历史 KV 恒定</span><span class="src">§2.3</span></div>
+    <div class="card stat"><span class="stat-k">输入分辨率</span><span class="stat-num sm">16–81,920 patch</span><span class="stat-sub">14×14 patch；视频帧上限 1,024 patch，静态图上限 81,920</span><span class="src">§3.2</span></div>
+    <div class="card stat"><span class="stat-k">图像理解（冻结编码器）</span><span class="stat-num">43.55</span><span class="stat-sub">接 Qwen3-0.6B，6 基准平均；次名 MoonViT-V2 40.15</span><span class="src">表 2</span></div>
+    <div class="card stat"><span class="stat-k">视频理解（冻结编码器）</span><span class="stat-num">43.50</span><span class="stat-sub">接 Qwen3.5-0.8B-LM，3 基准 Mean；MoonViT-V2 39.53</span><span class="src">表 3</span></div>
+    <div class="card stat"><span class="stat-k">PatchSelector</span><span class="stat-num sm">删 75% token，−0.38</span><span class="stat-sub">0.8B 解码器保留 25% 视觉 token 的 Mean 变化</span><span class="src">表 4</span></div>
+    <div class="card stat"><span class="stat-k">LLM prefill 加速</span><span class="stat-num">2.23×</span><span class="stat-sub">大规模 LLM、256K 上下文、保留 40% token</span><span class="src">§6.3</span></div>
+    <div class="card stat"><span class="stat-k">单层 KDA vs DSA @4M</span><span class="stat-num sm">1.67 s vs 94.6 s</span><span class="stat-sub">56.6×；峰值显存 16.6 vs 76.1 GiB</span><span class="src">§5.1 · 图 5</span></div>
+    <div class="card stat"><span class="stat-k">开源 / 许可 / 参数量</span><span class="stat-num sm"><span class="nd">原文未披露</span></span><span class="stat-sub">v1 只给了项目主页链接</span><span class="src">首页</span></div>
+  </div>
+</section>
+
+<!-- ============ 02 TL;DR ============ -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五条要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>因果 ViT，历史显存与视频长度无关</h3><p>帧内双向、帧间只看过去。KDA（借自 Moonshot 的 Kimi Linear）用固定大小递归状态带长程历史，MoTA 只看近 8 帧 3×3 邻域；单层 MoTA 计算 ≤ T·P·(P+72)，随帧数线性<span class="src">§2.3 式 6</span>。单层 KDA 在 4M token 上比 DSA 快 <b>56.6×</b><span class="src">§5.1</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>检索、图像理解、长视频三类任务都领先</h3><p>XM3600 中英检索 T→I <b>68.52</b> vs SigLIP 2 54.51<span class="src">表 1</span>；冻结后接 Qwen3-0.6B，图像 6 基准平均 <b>43.55</b> vs 40.15<span class="src">表 2</span>；接 Qwen3.5-0.8B-LM 看视频，Mean <b>43.50</b> vs 39.53<span class="src">表 3</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>时间建模有用，且不伤单图</h3><p>同一 Stage 1 起点、同数据同 LLM，只差“因果视频 vs 逐帧”：视频三基准平均 <b>+1.11</b>，图像三基准平均 <b>+0.75</b>；但 Video-MME −0.50<span class="src">表 9</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>PatchSelector：删 60–75% token，精度基本不变</h3><p>不看问题、只看视觉特征，用 caption 似然做奖励、GRPO 训练。0.8B 保留 25%：Mean <b>−0.38</b><span class="src">表 4</span>；4B 做 D2S-OPD 后保留 40%：<b>−0.22</b><span class="src">表 5</span>；不再训练直接用到大 LLM，保留 40%：<b>+0.38</b>，prefill <b>2.23×</b><span class="src">表 6 · §6.3</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>复现信息不全</h3><p>参数量、开源、许可证都没写；Stage 2 训练、表 6、表 9 都依赖一个<b>未具名的“large-scale LLM”</b>；数据来源与配比、Stage 2 超参、奖励常数均未披露<span class="src">§3 · §4 · §6</span>。</p></div>
+  </div>
+</section>
+
+<!-- ============ 03 架构 ============ -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：3 层 KDA + 1 层 MoTA，重复 6 次</h2>
+    <p class="sec-intro">图像和视频走同一条视觉通路。静态图就是“只有一帧、历史为空”的视频；视频逐帧编码，帧内所有 patch 双向互看，跨帧只能看过去<span class="src">§2.1</span>。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig1.jpg" width="1161" height="540" alt="论文图 1：(a) 逐帧 ViT 每帧独立编码；(b) 全局时空注意力所有帧互看，含未来帧；(c) CausalViT 帧内双向、帧间因果，KDA 递归状态 S 沿时间传递，MoTA 看近几帧局部邻域，未来帧屏蔽；底部为 Patch Emb → (KDA×3 + MoTA)×6 → Causal Tokens" loading="lazy"></div>
+    <figcaption><b>三种时空编码范式。</b>(a) 逐帧 ViT：每帧独立编码，没有时间上下文；(b) 全局时空注意力：所有帧（含未来帧）互看，代价 O((TP)²)；(c) CausalViT：帧内双向、帧间因果。KDA 层用固定大小的递归状态 S<sub>t</sub>（逐通道衰减）携带长程上下文，MoTA 层看当前帧全部 patch 加最近几帧的有界局部邻域，未来帧屏蔽。底部为混合骨干：Patch Emb →（KDA ×3 + MoTA）×6 → 因果 token。<span class="from">来源：论文图 1</span></figcaption>
+  </figure>
+  <p class="prose">取 W = 8、k = 3 时，每个 query 至多 72 个历史候选；门控只调制历史 logits，当前帧与历史候选共用一次 joint softmax。分辨率固定时计算随帧数 T 线性增长，历史 KV 缓存恒为 O(W·P·d)，与视频长度无关<span class="src">§2.3 式 3–6</span>。MoTA 位于第 4、8、12、16、20、24 层<span class="src">§6.4.3</span>。</p>
+
+  <h3 class="prose">和两种常见范式的区别</h3>
+  <div class="tbl-wrap wide">
+    <table class="wrap-tbl">
+      <thead><tr><th>范式</th><th style="text-align:left">时间上下文</th><th style="text-align:left">能否看到未来帧</th><th style="text-align:left">代价</th></tr></thead>
+      <tbody>
+        <tr><td>逐帧 / 短片段 ViT（SigLIP 2、PE、MoonViT、Qwen2.5-VL 视觉塔）</td><td style="text-align:left">只看单帧或短局部片段，长程推理推给 LLM</td><td style="text-align:left">—</td><td style="text-align:left">按帧 / 片段独立</td></tr>
+        <tr><td>全局时空注意力（ViViT、TimeSformer 一类）</td><td style="text-align:left">有，所有帧互看</td><td style="text-align:left">能（非因果）</td><td style="text-align:left">O((TP)²)</td></tr>
+        <tr class="hl"><td>CausalViT</td><td style="text-align:left">KDA 递归状态 + MoTA 近 8 帧</td><td style="text-align:left">不能（帧间严格因果）</td><td style="text-align:left">计算随 T 线性；历史显存恒定</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">来源：图 1、§1、§2.1、式 6。T = 帧数，P = 每帧 patch 数。</p>
+
+  <figure class="fig card wide tall">
+    <div class="img-pad"><img src="figures/pfig3.jpg" width="1326" height="1352" alt="论文图 3：左为 24 block 骨干，6 组 ×（3 个 GDN→KDA block + 1 个 Attn→MoTA block），输入端 Patch embedding 加 Time embedding；右上为 MoTA 结构，右下为 KDA 结构；橙色为 Stage 2 新增部分" loading="lazy"></div>
+    <figcaption><b>CausalViT 混合因果架构。</b>左：24 个 block 分 6 组，每组 3 个线性注意力 block（GDN → KDA）加 1 个帧注意力 block（Attn → MoTA）；每个 block 为 RMSNorm → 注意力 → 残差 → RMSNorm → SwiGLU → 残差，Patch embedding 后加时间编码。右上：MoTA，当前帧与历史两支分别算 QK 分数，历史支路乘门控 1 + η·tanh 后与当前帧共用 joint softmax（W = 8，3×3）。右下：KDA 的 q、k、v、α、β 分支。橙色为 Stage 2 新增的时间扩展：连续时间编码、KDA 中零初始化的通道衰减残差 W<sub>δ</sub>、MoTA 的门控历史分支——即下面三张卡片说的三处改动。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+  <h3 class="prose">相对 Stage 1 图像编码器的三处改动</h3>
+  <div class="grid2 four wide">
+    <div class="card mod"><h4>GDN → KDA <span class="tag">借用 Kimi Linear</span></h4>
+      <p>Kimi Delta Attention 出自 Moonshot AI 的 Kimi Linear<span class="src">[26]</span>，本文借用。它把 GDN 每个 head 共享的<b>标量遗忘门</b>换成<b>逐通道衰减向量</b> α ∈ (0,1)<sup>d<sub>k</sub></sup>，让场景这类慢变信息和局部运动这类快变信息各有保留时长，状态大小不变<span class="src">§2.2 式 1</span>。</p>
+      <p><b>函数保持转换：</b>复制 GDN 全部参数，新增一个零初始化的通道残差 δ（图 3 的 W<sub>δ</sub>），第 0 步与 GDN 完全等价，不扰动已学到的图像表示<span class="src">式 2</span>。保留 GDN 无上界的 softplus 衰减，数值问题交给 kernel<span class="src">§5.2.2</span>。</p></div>
+    <div class="card mod"><h4>帧内注意力 → MoTA <span class="tag">受 MoDA 启发</span></h4>
+      <p>候选集 = 当前帧全部 patch ∪ 前 min(W,t) 帧对齐位置的 k×k 邻域。历史 logits 乘一个按“时间差 + 空间偏移”索引、随 query 变化的门控 g = 1 + η<sub>hist</sub>·tanh(·)，当前帧 logits 不调制，然后一次 joint softmax<span class="src">式 3–4</span>。</p>
+      <p>joint softmax 可精确拆成“帧内 / 历史”两支，用 log-sum-exp 合并<span class="src">式 5</span>，所以帧内用原版 FlashAttention，历史用自写 TileLang kernel；历史为空时退化为普通帧内注意力。</p></div>
+    <div class="card mod"><h4>连续时间编码 <span class="tag ok-tag">本文</span></h4>
+      <p>对帧序号 f<sub>t</sub>、已过秒数 τ<sub>t</sub>、与上一帧的采样间隔 Δ<sub>t</sub> 分别做 Fourier + 归一化对数特征，经仿射层加到该帧所有 patch 嵌入上<span class="src">§2.4 式 7</span>。</p>
+      <p>只依赖 (u<sub>0</sub>, u<sub>t−1</sub>, u<sub>t</sub>)，严格因果，能处理不规则采样；没有时间戳（含静态图）时把时间通道清零，保留帧序特征。</p></div>
+    <div class="card mod"><h4>沿用的部分</h4>
+      <p>NaViT 式原生分辨率输入（保持宽高比）<span class="src">§2.1 [17]</span>；Stage 1 的 GDN 与帧内注意力来自 Qwen3.5-0.8B-LM 的层布局<span class="src">§2.1</span>；KDA 序列并行沿用 FLA 的状态传递实现<span class="src">§5.3 [47]</span>。</p></div>
+  </div>
+
+  <h3 class="prose">MoTA 真的在用历史吗：注意力分配</h3>
+  <div class="ratio wide">
+    <div class="rlab"><span>最终 checkpoint，31 段有完整 8 帧历史的 SSV2；每段视频内对各层取平均，视频等权</span><span class="src">图 S1</span></div>
+    <div class="rbar"><span class="a" style="width:77.2%">当前帧 77.2%</span><span class="b" style="width:22.8%">历史 8 帧 22.8%</span></div>
+  </div>
+  <div class="chart-grid wide">
+    <div class="chart-cell span2"><svg class="chart" viewBox="0 0 520 210" role="img" aria-label="历史注意力按帧距离的占比">
+      <text class="ch-t" x="0" y="14">历史各帧占全部注意力的比例（%）</text><text class="ch-src" x="520" y="14" text-anchor="end">图 S1</text>
+      <line class="grid-l" x1="48" x2="510" y1="50" y2="50"/><line class="grid-l" x1="48" x2="510" y1="90" y2="90"/><line class="grid-l" x1="48" x2="510" y1="130" y2="130"/>
+      <line class="axis" x1="48" x2="510" y1="170" y2="170"/>
+      <text class="ch-ax" x="40" y="173" text-anchor="end">0</text><text class="ch-ax" x="40" y="133" text-anchor="end">2</text><text class="ch-ax" x="40" y="93" text-anchor="end">4</text><text class="ch-ax" x="40" y="53" text-anchor="end">6</text>
+      <rect class="col-h" x="62" y="114" width="36" height="56" rx="3"/><text class="ch-val" x="80" y="109" text-anchor="middle">2.8</text><text class="ch-ax" x="80" y="186" text-anchor="middle">t−8</text>
+      <rect class="col-h" x="118" y="138" width="36" height="32" rx="3"/><text class="ch-val" x="136" y="133" text-anchor="middle">1.6</text><text class="ch-ax" x="136" y="186" text-anchor="middle">t−7</text>
+      <rect class="col-h" x="174" y="130" width="36" height="40" rx="3"/><text class="ch-val" x="192" y="125" text-anchor="middle">2.0</text><text class="ch-ax" x="192" y="186" text-anchor="middle">t−6</text>
+      <rect class="col-h" x="230" y="134" width="36" height="36" rx="3"/><text class="ch-val" x="248" y="129" text-anchor="middle">1.8</text><text class="ch-ax" x="248" y="186" text-anchor="middle">t−5</text>
+      <rect class="col-h" x="286" y="122" width="36" height="48" rx="3"/><text class="ch-val" x="304" y="117" text-anchor="middle">2.4</text><text class="ch-ax" x="304" y="186" text-anchor="middle">t−4</text>
+      <rect class="col-h" x="342" y="120" width="36" height="50" rx="3"/><text class="ch-val" x="360" y="115" text-anchor="middle">2.5</text><text class="ch-ax" x="360" y="186" text-anchor="middle">t−3</text>
+      <rect class="col-h" x="398" y="94" width="36" height="76" rx="3"/><text class="ch-val" x="416" y="89" text-anchor="middle">3.8</text><text class="ch-ax" x="416" y="186" text-anchor="middle">t−2</text>
+      <rect class="col-h" x="454" y="56" width="36" height="114" rx="3"/><text class="ch-val" x="472" y="51" text-anchor="middle">5.7</text><text class="ch-ax" x="472" y="186" text-anchor="middle">t−1</text>
+      <text class="ch-ax" x="48" y="204">纵轴从 0 起；当前帧 t 为 77.2%，未画入；各值在原图中独立四舍五入</text>
+    </svg></div>
+    <div class="card mod" style="margin:0"><h4>窗口为什么取 W=8、3×3 <span class="src">§6.4.3 · 图 11</span></h4>
+      <ul>
+        <li>7×7 诊断模型：3×3 只占 7×7 面积的 18.4%，却拿到 32.1% 的历史注意力；高于均匀分布的部分几乎全在 3×3 内。</li>
+        <li>32 帧诊断模型：最近 8 帧拿到全部注意力的 12.0%（历史分支共 36.9%），即用 25% 的时间位置拿到 32.5% 的历史注意力。</li>
+        <li>W=8 相对 W=32：每个 query 的历史候选上限 288 → 72，缓存与计算小 4×。</li>
+      </ul>
+      <p style="font-size:.86rem;color:var(--muted)">依据是注意力分布，不是下游精度对比。</p></div>
+  </div>
+
+  <details class="more wide">
+    <summary>推理时干预：去掉历史 / 时间信息后特征变多少<span class="hint">附录 表 S1 · 64 段 SSV2</span></summary>
+    <div class="body">
+      <p>固定最后一帧不变，对前面的上下文做干预，测该帧合并特征的相对 L2 变化 D<sub>u</sub>。作者明确：这是<b>特征敏感度</b>，不代表下游收益<span class="src">附录 A.1</span>。</p>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>干预</th><th>平均 D<sub>u</sub></th><th>95% CI</th></tr></thead>
+        <tbody>
+          <tr><td>去掉 MoTA 历史（KDA 递归仍在）</td><td>0.669</td><td>[0.623, 0.713]</td></tr>
+          <tr><td>每帧重置 KDA 状态（保留卷积分支）</td><td>0.786</td><td>[0.746, 0.831]</td></tr>
+          <tr><td>去掉时间编码</td><td>0.852</td><td>[0.813, 0.899]</td></tr>
+          <tr><td>打乱历史帧顺序</td><td>0.602</td><td>[0.552, 0.651]</td></tr>
+          <tr><td>时间间隔 ×0.5</td><td>0.662</td><td>[0.617, 0.710]</td></tr>
+          <tr><td>时间间隔 ×2</td><td>0.683</td><td>[0.639, 0.729]</td></tr>
+        </tbody>
+      </table></div>
+      <p class="tbl-note">同一诊断集上，57.6% 的合并 token 能在上一帧 3×3 邻域找到余弦 &gt; 0.95 的匹配；相邻帧相似度比跨视频对照高 0.200<span class="src">附录 A.1</span>。这是 PatchSelector 的动机。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">PatchSelector：编码器之后、projector 之前的可选 token 选择器</h3>
+  <p class="prose">CausalViT 仍对全部帧做完整编码；PatchSelector 只缩短进入下游 LLM 的视觉序列<span class="src">§4.1</span>。它<b>只看视觉特征</b>，不看问题、caption 或 LM 注意力图，所以压缩结果可以跨追问缓存，也能给共享同一编码器特征空间的不同 LLM 复用<span class="src">§4</span>。</p>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig4.jpg" width="1326" height="668" alt="论文图 4：(a) 推理时冻结 CausalViT 特征经 PatchSelector 按预算做分块 Top-K，保留的 token 送 projector 和 LM；(b) 选择器用 GRPO 训练；(c) D2S-OPD 用冻结的稠密输入教师蒸馏稀疏输入学生" loading="lazy"></div>
+    <figcaption><b>PatchSelector 与 D2S-OPD 总览。</b>(a) 推理：冻结 CausalViT（2×2 合并）的特征 Z<sub>F</sub> 只按视觉线索 z<sub>i</sub>、Δz<sub>i</sub>、r<sub>i,d</sub> 打分，在预算 ρ ∈ {10%, 25%, 40%} 下做分块 Top-K（图中为 40% 示例），按时序 gather 后送 projector 和 LM。(b) 选择器训练：用校准的 Bernoulli mask 采样子集，冻结的 projector + LM 算 caption NLL，奖励 = 质量 q(M) + 预算项 B<sub>ρ</sub>（以全量 Z<sub>F</sub> / 空输入为参照），GRPO 只更新 θ<sub>sel</sub>。(c) D2S-OPD：冻结的教师 LM 吃 100% token，学生 LM 吃选出的 ρ token 并自己生成回答，两者在同一前缀上算反向 KL，只更新学生 φ。<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+  <div class="pipe wide">
+    <div class="pipe-row"><div class="lbl">推理</div>
+      <div class="chip">冻结 CausalViT 输出，2×2 空间合并后的特征 Z<sub>F</sub><span class="src">图 4</span></div>
+      <div class="chip m">打分线索：token 本身 z、与上一帧同位置之差 Δz、与 8 个邻居的对比 r 及有效位；共享 MLP + 3 个预算头（10% / 25% / 40%）<span class="src">式 9–10</span></div>
+      <div class="chip o">K = max(1, ⌊ρN⌋)，按时间块长度分配配额后块内 Top-K，按时序 gather 后送 projector<span class="src">式 11</span></div></div>
+    <div class="pipe-row"><div class="lbl">训练选择器</div>
+      <div class="chip">每个预算采 G 个 Bernoulli mask，按块校准使平均保留率 = ρ<span class="src">式 15</span></div>
+      <div class="chip m">冻结 projector + LM 计算 caption NLL：保留子集 / 全量 / 空输入三种<span class="src">式 12</span></div>
+      <div class="chip o">奖励 = 视觉加权 caption 质量 + 质量门控的预算项；GRPO 组内归一化，只更新选择器<span class="src">式 14、16</span></div></div>
+    <div class="pipe-row"><div class="lbl">D2S-OPD</div>
+      <div class="chip">学生 LM 用选出的 Z<sub>M</sub> 自己生成回答（on-policy）</div>
+      <div class="chip m">教师（同一 checkpoint，冻结）用全量 Z<sub>F</sub> 评同一前缀</div>
+      <div class="chip o">逐位置全词表反向 KL，只更新学生 LM 主干<span class="src">式 17</span></div></div>
+  </div>
+  <div class="legend-dots wide"><span>输入</span><span class="m">处理</span><span class="o">输出 / 更新</span></div>
+
+  <details class="more wide">
+    <summary>工程实现：halo 共享 MoTA kernel、数值稳定、上下文并行<span class="hint">§5.2–5.3 · 图 6</span></summary>
+    <div class="body">
+      <figure class="fig card wide">
+        <div class="img-pad"><img src="figures/pfig6.jpg" width="1326" height="712" alt="论文图 6：(a) 4×8 query tile 共享 6×10 历史 halo，K/V 加载少 4.8×；(b) GQA G=4 下 K/V 放片上 SRAM，128×64 score tile，有效比例 9/64；(c) 历史支路在线 softmax 与当前帧 FlashAttention 精确 LSE 合并，以及两支的反向" loading="lazy"></div>
+        <figcaption><b>halo 共享的 MoTA 训练 kernel。</b>(a) 一个 4×8 = 32 个 query 的 tile，每个 query 看历史帧的 3×3 邻域；合起来只需加载 6×10 = 60 个不重复的 K/V，而不是 32×9 = 288 个，K/V 加载少 4.8×。(b) 4 个 query head 共享一个 K/V head（GQA，G = 4），K/V 放在片上 SRAM，拼成 128×64 的 score tile（60 个 halo 位置补到 64 列），有效比例 9/64。(c) 历史支路（t−1 … t−W）经门控与掩码后做 FP32 在线 softmax 流式更新，当前帧走原版 FlashAttention，两支按 log-sum-exp 精确合并；反向时当前帧直接用未修改的 FA 反向（输入合并后的 O 与 ℓ），历史支路用 TileLang 反向、从保存的统计量重算概率。推理版改用 4×4 tile + 6×6 halo，再拆成 2×2 子块，有效比例提到 9/16<span class="src">§5.2.1</span>。<span class="from">来源：论文图 6</span></figcaption>
+      </figure>
+      <ul>
+        <li><b>训练反向：</b>帧内支路直接用原版 FlashAttention 反向；把合并后的输出 O 和全局 LSE 传给它，使其重建的概率对应联合候选集；历史支路的共享 K/V 梯度以 FP32 累加，不显式生成注意力矩阵<span class="src">§5.2.1</span>。</li>
+        <li><b>KDA 数值：</b>无上界 softplus 衰减可能溢出，用对角子块自适应中点重缩放 + 极端衰减下的精确逐对回退；段间转移摘要保持高精度并做无偏舍入<span class="src">§5.2.2</span>。</li>
+        <li><b>上下文并行：</b>分片边界同时对齐整帧与 KDA chunk，原子组 Δf = C<sub>chunk</sub> / gcd(P<sub>patch</sub>, C<sub>chunk</sub>)；KDA 用 FLA 的状态 all-gather，MoTA 只经 P2P 交换至多 W<sub>hist</sub> 帧的边界 K/V，两类层共用分片、层间零重排<span class="src">§5.3 式 19 · 图 7</span>。</li>
+        <li><b>显存：</b>先做 projector 反向并释放 LLM 梯度，再做视觉骨干反向，KDA 中间量用完即释放；256K 上下文下视觉反向峰值显存约降 10 GB<span class="src">§5.3</span>。</li>
+        <li><b>负载均衡：</b>每个 LLM 数据并行副本配多个 ViT-DP 实例，按解析 FLOPs 切分保持顺序的连续样本组；长视频再用 CP 切到多卡<span class="src">§5.3</span>。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 04 数据 ============ -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：两阶段语料 + 下游适配</h2>
+    <p class="sec-intro">规模给得清楚，构成给得很少：三处主数据都只有总量和类别，没有来源占比、过滤阈值或 caption 生成模型。</p></div>
+
+  <div class="pipe-head wide"><span></span><span>原始来源</span><span>清洗 / 标注</span><span>进入训练</span></div>
+  <div class="pipe wide">
+    <div class="pipe-row"><div class="lbl">Stage 1 图文</div>
+      <div class="chip">中英混合：网页图文对、重写 caption 的图、OCR 向样本<span class="src">§3.1</span></div>
+      <div class="chip m">用 SigLIP 2 给收集到的图文对打分；对挑出的低分图<b>重新生成 caption</b><span class="src">§3.1</span></div>
+      <div class="chip o">保留的原始对 + 重写对 = <b>20B</b> 图文对；约训一遍（≈12B + ≈9B 已见样本）<span class="src">§3.1</span></div></div>
+    <div class="pipe-row"><div class="lbl">Stage 2 图像 + 视频</div>
+      <div class="chip"><b>5B</b> 图像 + <b>1M 小时</b>视频<span class="src">§3.2</span></div>
+      <div class="chip m">图像、视频都配 caption 或 QA，覆盖通用场景、富文本图像、空间关系、理科与数学、动作与事件五类<span class="src">§3.2</span></div>
+      <div class="chip o">图像-视频联合训练；多模态 LM 损失只在回答 token 上计算<span class="src">式 8</span></div></div>
+    <div class="pipe-row"><div class="lbl">下游适配（评测用）</div>
+      <div class="chip">各编码器用<b>完全相同</b>的适配数据<span class="src">表 2 题注 · §6.2</span></div>
+      <div class="chip m">对齐阶段只训 projector：图像 0.5B token，视频 1B token<span class="src">§6.1 · §6.2</span></div>
+      <div class="chip o">多模态微调训 projector + LM：图像 2B token，视频 6B token<span class="src">§6.1 · §6.2</span></div></div>
+    <div class="pipe-row"><div class="lbl">PatchSelector</div>
+      <div class="chip">视频 + caption；caption 只作训练监督，不进入选择器<span class="src">§4.2</span></div>
+      <div class="chip m">冻结 LM 在“保留 / 全量 / 空输入”下算 caption NLL<span class="src">式 12</span></div>
+      <div class="chip o">训练集规模 <span class="nd">原文未披露</span></div></div>
+  </div>
+  <div class="legend-dots wide"><span>来源</span><span class="m">清洗 / 标注</span><span class="o">产出</span></div>
+
+  <h3 class="prose">已披露规模</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>数据</th><th>规模</th><th style="text-align:left">原文写了什么</th><th style="text-align:left">原文未披露</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>Stage 1 图文语料</td><td>20B 对</td><td style="text-align:left;white-space:normal">中英；网页对 + 重写 caption + OCR 向样本；SigLIP 2 打分后低分图重写</td><td style="text-align:left;white-space:normal"><span class="nd">各来源占比、语种比例、打分阈值、重写模型、重写占比</span></td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>Stage 1 已见样本</td><td>≈12B + ≈9B</td><td style="text-align:left;white-space:normal">两个子阶段，合计约一遍 20B 语料</td><td style="text-align:left;white-space:normal">—</td><td><span class="src">§3.1</span></td></tr>
+        <tr><td>Stage 2 图像</td><td>5B</td><td style="text-align:left;white-space:normal">配 caption 或 QA</td><td style="text-align:left;white-space:normal"><span class="nd">caption / QA 生成方式、与 Stage 1 是否重叠</span></td><td><span class="src">§3.2</span></td></tr>
+        <tr><td>Stage 2 视频</td><td>1M 小时</td><td style="text-align:left;white-space:normal">配 caption 或 QA；五类内容</td><td style="text-align:left;white-space:normal"><span class="nd">片段时长分布、抽帧率、图像 / 视频采样比例、五类配比</span></td><td><span class="src">§3.2</span></td></tr>
+        <tr><td>图像理解适配</td><td>0.5B + 2B token</td><td style="text-align:left;white-space:normal">所有编码器相同的图文数据</td><td style="text-align:left;white-space:normal"><span class="nd">数据构成</span></td><td><span class="src">§6.1</span></td></tr>
+        <tr><td>视频理解适配</td><td>1B + 6B token</td><td style="text-align:left;white-space:normal">相同的视频-图像-文本数据</td><td style="text-align:left;white-space:normal"><span class="nd">数据构成</span></td><td><span class="src">§6.2</span></td></tr>
+        <tr><td>PatchSelector / D2S-OPD</td><td><span class="nd">未披露</span></td><td style="text-align:left;white-space:normal">选择器用 caption 监督；D2S-OPD 用 prompt + 学生自生成回答</td><td style="text-align:left;white-space:normal"><span class="nd">样本数、数据来源</span></td><td><span class="src">§4.2 · §4.4</span></td></tr>
+        <tr><td>特征诊断集</td><td>64 段 SSV2</td><td style="text-align:left;white-space:normal">注意力分配用其中 31 段有完整 8 帧历史的视频</td><td style="text-align:left;white-space:normal">—</td><td><span class="src">附录 A · 图 S1</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">原文没有给任何数据配比的百分比，本页不画配比条。</p>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>分辨率预算按像素面积定 <span class="tag">§3.1 · §3.2</span></h4>
+      <p>保持宽高比，14×14 patch。Stage 1 每图像素面积限定在 <b>3,136–200,704</b>（16–1,024 patch，相当于 56²–448²），作者称覆盖了绝大多数预训练语料，同时平衡 batch 计算。Stage 2 视频帧沿用这一上限；静态图放宽到 <b>3,136–16,056,320</b>（16–81,920 patch）。</p></div>
+    <div class="card mod"><h4>caption 怎么来 <span class="tag nd-tag">大部分未披露</span></h4>
+      <p>Stage 1：原始网页 caption + 对低分图重写的 caption，两者都留<span class="src">§3.1</span>。Stage 2：图像和视频“配 caption 或 QA”<span class="src">§3.2</span>。重写用哪个模型、提示词、长度分布、是否人工校验，原文都没写。</p></div>
+  </div>
+</section>
+
+<!-- ============ 05 训练 ============ -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：先学图像语义，再打开时间</h2>
+    <p class="sec-intro">两阶段视觉预训练产出一个冻结编码器；PatchSelector 和 D2S-OPD 是可选的下游部分<span class="src">图 2 · §3</span>。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig2.jpg" width="1326" height="738" alt="论文图 2：Stage 1 图像预训练（SigLIP + SuperClass，20B 图文对）→ convert → Stage 2 图像 + 视频（KDA + MoTA，接大规模 LLM，5B 图像 + 1M 小时视频）→ freeze → 下游适配（冻结 CausalViT，可选 PatchSelector，projector，LM）" loading="lazy"></div>
+    <figcaption><b>两阶段预训练与下游适配。</b>Stage 1 只用图像：GDN + 帧注意力的 CausalViT 在 20B 图文对上训练，全局池化后同时接 SigLIP 与 SuperClass 两个损失。转换（convert）后进入 Stage 2：KDA + MoTA 骨干在 5B 图像 + 1M 小时视频（配 caption 与 QA）上，经 projector 接大规模 LLM，用多模态 LM 损失训练。下游适配时冻结 CausalViT，经可选的 PatchSelector（或直接旁路）和 projector 接下游 LM。火焰 = 参与训练，雪花 = 冻结。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <div class="flow wide">
+    <div class="card stage"><span class="sid">STAGE 1 · P1</span><h4>图文语义预训练</h4>
+      <dl><dt>结构</dt><dd>GDN + 帧内注意力，只在单图内</dd><dt>损失</dt><dd>SigLIP + SuperClass，等权</dd><dt>已见</dt><dd>≈12B 图文对</dd><dt>峰值 LR</dt><dd>5×10⁻⁴</dd><dt>batch</dt><dd>32K</dd></dl>
+      <p class="note">Muon + Moonlight update-RMS 缩放；logit scale 上限 30<span class="src">§3.1</span></p></div>
+    <div class="card stage"><span class="sid">STAGE 1 · P2</span><h4>降 LR 续训</h4>
+      <dl><dt>起点</dt><dd>P1 checkpoint</dd><dt>已见</dt><dd>≈9B 图文对</dd><dt>峰值 LR</dt><dd>1×10⁻⁴</dd><dt>batch</dt><dd>32K</dd></dl>
+      <p class="note">两段合计约一遍 20B 语料；检索评测用这一 checkpoint<span class="src">§3.1 · §6.1</span></p></div>
+    <div class="card stage"><span class="sid">STAGE 2 · 对齐</span><h4>只训新加的时间模块</h4>
+      <dl><dt>冻结</dt><dd>Stage 1 骨干 + 大规模 LLM</dd><dt>训练</dt><dd>KDA 衰减残差、MoTA 历史门控、连续时间编码、projector</dd><dt>数据</dt><dd>5B 图 + 1M 小时视频</dd></dl>
+      <p class="note">LR、步数、batch：<span class="nd">原文未披露</span><span class="src">§3.2</span></p></div>
+    <div class="card stage"><span class="sid">STAGE 2 · 联合</span><h4>端到端解冻</h4>
+      <dl><dt>训练</dt><dd>编码器 + projector + LLM 全部</dd><dt>损失</dt><dd>多模态 LM NLL，只算回答 token</dd></dl>
+      <p class="note">训完摘掉 LLM，导出冻结的 CausalViT。LLM 名称与规模 <span class="nd">原文未披露</span><span class="src">§3.2</span></p></div>
+  </div>
+
+  <div class="post-flow wide">
+    <div class="card stage"><span class="sid">下游适配</span><h4>冻结编码器 + 新 projector + LM</h4>
+      <ul><li>对齐：只训 projector（图像 0.5B / 视频 1B token）</li><li>微调：projector + LM（图像 2B / 视频 6B token）</li><li>图像接 Qwen3-0.6B，视频接 Qwen3.5-0.8B-LM<span class="src">§6.1–6.2</span></li></ul></div>
+    <div class="card stage"><span class="sid">选择器 · GRPO</span><h4>PatchSelector 训一次</h4>
+      <ul><li>冻结 Stage 2 CausalViT、projector 和 §6.2 适配后的 Qwen3.5-0.8B-LM</li><li>三个预算头等权；组内零方差直接跳过</li><li>组大小 G 与奖励常数（λ<sub>gap</sub>、γ、w<sub>min</sub>/w<sub>max</sub>、κ、q<sub>0</sub>、λ<sub>q</sub>、η…）<span class="nd">原文未给数值</span><span class="src">§4.3 · §6.3</span></li></ul></div>
+    <div class="card stage"><span class="sid">D2S-OPD</span><h4>让解码器适应稀疏输入</h4>
+      <ul><li>教师与学生从同一 Qwen3.5-4B-LM checkpoint 初始化；教师冻结、吃全量 token</li><li>学生吃选出的 token，自己生成回答；全词表反向 KL</li><li>只更新学生 LM 主干；CausalViT、projector、PatchSelector、词嵌入 / 输出层都冻结<span class="src">§4.4</span></li></ul></div>
+  </div>
+
+  <h3 class="prose">两个目标函数在做什么</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>SigLIP + SuperClass <span class="tag">沿用 Seed1.5-VL 做法</span></h4>
+      <p>对全局池化后的视觉表示同时做两种监督：SigLIP 是图文嵌入的成对 sigmoid 对齐；SuperClass 预测<b>去重后的 caption 词表</b>，目标用平滑的在线 IDF 加权，压低常见词，突出判别性概念与文字类细节<span class="src">§3.1</span>。</p></div>
+    <div class="card mod"><h4>logit scale 上限取 30 <span class="tag">图 10</span></h4>
+      <p>上限 20：后半程负样本对余弦回升；上限 100：正样本对对齐持续变差、正负间隔缩小；30 两头兼顾。作者说这是平衡几何趋势，不是最大化单一指标<span class="src">§6.4.1</span>。只有曲线，没有对应检索数字。</p></div>
+  </div>
+
+  <h3 class="prose">Stage 1 配方消融（零样本检索 Recall@1，%）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>消融</th><th>Flickr T→I</th><th>Flickr I→T</th><th>COCO T→I</th><th>COCO I→T</th><th>XM3600 T→I</th><th>XM3600 I→T</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="7">初始化 · 6k 步 · AdamW · 峰值 LR 5×10⁻⁴ · 表 7</td></tr>
+        <tr><td>随机初始化</td><td>5.00</td><td>35.90</td><td>1.49</td><td>17.42</td><td>3.58</td><td>21.01</td></tr>
+        <tr class="hl"><td>Qwen3.5-0.8B-LM 初始化</td><td class="best">10.10</td><td class="best">44.60</td><td class="best">4.48</td><td class="best">23.86</td><td class="best">6.80</td><td class="best">34.60</td></tr>
+        <tr class="grp"><td colspan="7">优化器 · 15k 步 · Qwen3.5 初始化 · 峰值 LR 5×10⁻⁴ · 表 8</td></tr>
+        <tr><td>AdamW</td><td>28.72</td><td>75.80</td><td>13.97</td><td>45.92</td><td>24.66</td><td>54.67</td></tr>
+        <tr class="hl"><td>Muon（Moonlight 缩放）</td><td class="best">50.86</td><td class="best">84.80</td><td class="best">26.10</td><td class="best">55.52</td><td class="best">39.61</td><td class="best">62.56</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">Muon 在 15k 步时 Flickr T→I +22.14、XM3600 T→I +14.95<span class="src">§6.4.1</span>。两组消融都只跑到 6k / 15k 步；正式训练两段共见过约 12B + 9B 个图文对。</p>
+
+  <p class="footnote wide">原文未给出：warm-up、weight decay、Stage 1 总步数、Stage 2 任一超参、硬件与算力、D2S-OPD 的步数与学习率。</p>
+</section>
+
+<!-- ============ 06 评测 ============ -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：冻结编码器、只换编码器</h2>
+    <p class="sec-intro">对比对象：检索比 SigLIP、SigLIP 2；图像理解比 KeyeViT-2.0、SigLIP 2、MoonViT-V2；视频比 SigLIP 2、MoonViT-V2、Stage 1 CausalViT，外加官方 Qwen3.5-0.8B 原生多模态 checkpoint 作参照<span class="src">§6.1–6.2</span>。基线的具体尺寸 / 变体原文未写。</p></div>
+
+  <h3 class="prose">协议要点</h3>
+  <div class="cats wide">
+    <div class="card cat"><b>RET</b>检索用 Stage 1 最终 checkpoint 自带的视觉 + 文本编码器，零样本，不做下游微调</div>
+    <div class="card cat"><b>IMG</b>编码器全程冻结，接 Qwen3-0.6B；对齐 0.5B token → 微调 2B token，数据相同</div>
+    <div class="card cat"><b>VID</b>编码器冻结，新 projector + Qwen3.5-0.8B-LM；1B → 6B token，数据相同</div>
+    <div class="card cat"><b>DEC</b>视频评测用全量视觉输入、non-thinking 解码</div>
+    <div class="card cat"><b>REF</b>Qwen3.5-0.8B 原生行用官方 checkpoint 与其自带 ViT，训练流程不同，只作参照</div>
+    <div class="card cat"><b>Δ</b>表 4–6、表 9 的差值都在四舍五入前计算</div>
+    <div class="card cat"><b>PS</b>选择器只在 0.8B 上训练一次，4B 与大 LLM 直接复用</div>
+    <div class="card cat"><b>MARK</b>原文粗体 = 最佳、下划线 = 次佳；本页用 ● 与下划线复刻</div>
+  </div>
+
+  <h3 class="prose">三类任务的主指标（横轴均从 0 起）</h3>
+  <div class="chart-grid wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 360 184" role="img" aria-label="XM3600 中英检索 Recall@1">
+      <text class="ch-t" x="0" y="14">XM3600 中英检索 R@1</text><text class="ch-src" x="360" y="14" text-anchor="end">表 1</text>
+      <text class="ch-lbl" x="122" y="47" text-anchor="end">CausalViT · T→I</text><rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/><rect class="bar-q" x="128" y="36" width="130.2" height="14" rx="3"/><text class="ch-val" x="262" y="47" style="font-weight:700">68.52</text>
+      <text class="ch-lbl" x="122" y="69" text-anchor="end">CausalViT · I→T</text><rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/><rect class="bar-q" x="128" y="58" width="144.9" height="14" rx="3"/><text class="ch-val" x="277" y="69" style="font-weight:700">76.24</text>
+      <text class="ch-lbl" x="122" y="91" text-anchor="end">SigLIP 2 · T→I</text><rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="80" width="103.6" height="14" rx="3"/><text class="ch-val" x="236" y="91">54.51</text>
+      <text class="ch-lbl" x="122" y="113" text-anchor="end">SigLIP 2 · I→T</text><rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="102" width="122.2" height="14" rx="3"/><text class="ch-val" x="254" y="113">64.33</text>
+      <text class="ch-lbl" x="122" y="135" text-anchor="end">SigLIP · T→I</text><rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="124" width="58.4" height="14" rx="3"/><text class="ch-val" x="190" y="135">30.74</text>
+      <text class="ch-lbl" x="122" y="157" text-anchor="end">SigLIP · I→T</text><rect class="bar-bg" x="128" y="146" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="146" width="74.3" height="14" rx="3"/><text class="ch-val" x="206" y="157">39.08</text>
+      <line class="axis" x1="128" x2="318" y1="168" y2="168"/><text class="ch-ax" x="128" y="180" text-anchor="middle">0</text><text class="ch-ax" x="223" y="180" text-anchor="middle">50</text><text class="ch-ax" x="318" y="180" text-anchor="middle">100</text>
+    </svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 360 140" role="img" aria-label="图像理解 6 基准平均，Qwen3-0.6B">
+      <text class="ch-t" x="0" y="14">图像理解 6 基准平均 · Qwen3-0.6B</text><text class="ch-src" x="360" y="14" text-anchor="end">表 2</text>
+      <text class="ch-lbl" x="122" y="47" text-anchor="end">CausalViT</text><rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/><rect class="bar-q" x="128" y="36" width="165.5" height="14" rx="3"/><text class="ch-val" x="297" y="47" style="font-weight:700">43.55</text>
+      <text class="ch-lbl" x="122" y="69" text-anchor="end">MoonViT-V2</text><rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="58" width="152.6" height="14" rx="3"/><text class="ch-val" x="284" y="69">40.15</text>
+      <text class="ch-lbl" x="122" y="91" text-anchor="end">SigLIP 2</text><rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="80" width="143.3" height="14" rx="3"/><text class="ch-val" x="275" y="91">37.71</text>
+      <text class="ch-lbl" x="122" y="113" text-anchor="end">KeyeViT-2.0</text><rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="102" width="139.6" height="14" rx="3"/><text class="ch-val" x="271" y="113">36.74</text>
+      <line class="axis" x1="128" x2="318" y1="124" y2="124"/><text class="ch-ax" x="128" y="136" text-anchor="middle">0</text><text class="ch-ax" x="223" y="136" text-anchor="middle">25</text><text class="ch-ax" x="318" y="136" text-anchor="middle">50</text>
+    </svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 360 162" role="img" aria-label="视频理解 3 基准 Mean，Qwen3.5-0.8B-LM">
+      <text class="ch-t" x="0" y="14">视频 3 基准 Mean · Qwen3.5-0.8B-LM</text><text class="ch-src" x="360" y="14" text-anchor="end">表 3</text>
+      <text class="ch-lbl" x="122" y="47" text-anchor="end">CausalViT Stage 2</text><rect class="bar-bg" x="128" y="36" width="190" height="14" rx="3"/><rect class="bar-q" x="128" y="36" width="165.3" height="14" rx="3"/><text class="ch-val" x="297" y="47" style="font-weight:700">43.50</text>
+      <text class="ch-lbl" x="122" y="69" text-anchor="end">CausalViT Stage 1</text><rect class="bar-bg" x="128" y="58" width="190" height="14" rx="3"/><rect class="bar-qi" x="128" y="58" width="161.0" height="14" rx="3"/><text class="ch-val" x="293" y="69">42.37</text>
+      <text class="ch-lbl" x="122" y="91" text-anchor="end">Qwen3.5-0.8B 原生</text><rect class="bar-bg" x="128" y="80" width="190" height="14" rx="3"/><rect class="bar-o2" x="128" y="80" width="156.2" height="14" rx="3"/><text class="ch-val" x="288" y="91">41.11</text>
+      <text class="ch-lbl" x="122" y="113" text-anchor="end">MoonViT-V2</text><rect class="bar-bg" x="128" y="102" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="102" width="150.2" height="14" rx="3"/><text class="ch-val" x="282" y="113">39.53</text>
+      <text class="ch-lbl" x="122" y="135" text-anchor="end">SigLIP 2</text><rect class="bar-bg" x="128" y="124" width="190" height="14" rx="3"/><rect class="bar-o" x="128" y="124" width="147.9" height="14" rx="3"/><text class="ch-val" x="280" y="135">38.91</text>
+      <line class="axis" x1="128" x2="318" y1="146" y2="146"/><text class="ch-ax" x="128" y="158" text-anchor="middle">0</text><text class="ch-ax" x="223" y="158" text-anchor="middle">25</text><text class="ch-ax" x="318" y="158" text-anchor="middle">50</text>
+    </svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">CausalViT</span><span class="l2">CausalViT Stage 1（逐帧）</span><span class="l3">冻结的其他编码器</span><span class="l4">官方原生 checkpoint（不同协议，仅参照）</span></div>
+
+  <h3 class="prose">表 1 · 零样本图文检索（Recall@1，%）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>编码器</th><th>Flickr30K T→I</th><th>Flickr30K I→T</th><th>COCO T→I</th><th>COCO I→T</th><th>XM3600 T→I</th><th>XM3600 I→T</th></tr></thead>
+      <tbody>
+        <tr><td>SigLIP</td><td>83.04</td><td>94.30</td><td>54.31</td><td class="second">72.38</td><td>30.74</td><td>39.08</td></tr>
+        <tr><td>SigLIP 2</td><td class="second">83.40</td><td class="second">94.50</td><td class="second">56.19</td><td>72.04</td><td class="second">54.51</td><td class="second">64.33</td></tr>
+        <tr class="hl"><td>CausalViT（Stage 1）</td><td class="best">85.74</td><td class="best">95.70</td><td class="best">59.56</td><td class="best">78.04</td><td class="best">68.52</td><td class="best">76.24</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">COCO / Flickr30K 用 Karpathy 测试划分；XM3600 为英文与中文结果平均。相对 SigLIP 2：Flickr30K +2.34 / +1.20，COCO +3.37 / +6.00，XM3600 +14.01 / +11.91<span class="src">§6.1</span>。</p>
+  <div class="keybox wide"><span class="k-best">最佳</span><span class="k-2nd">次佳</span></div>
+
+  <h3 class="prose">表 2 · 图像理解（冻结编码器 + Qwen3-0.6B）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>编码器</th><th>OCRBench</th><th>RealWorldQA</th><th>MMStar</th><th>AI2D</th><th>TextVQA</th><th>SimpleVQA</th><th>Avg.</th></tr></thead>
+      <tbody>
+        <tr><td>KeyeViT-2.0</td><td>41.10</td><td>44.84</td><td>36.67</td><td class="second">30.93</td><td>44.72</td><td>22.16</td><td>36.74</td></tr>
+        <tr><td>SigLIP 2</td><td>45.70</td><td>45.88</td><td>33.40</td><td>29.34</td><td class="second">48.00</td><td class="second">23.96</td><td>37.71</td></tr>
+        <tr><td>MoonViT-V2</td><td class="second">52.40</td><td class="second">48.37</td><td class="best">38.73</td><td class="best">33.13</td><td>45.70</td><td>22.58</td><td class="second">40.15</td></tr>
+        <tr class="hl"><td>CausalViT（Stage 1）</td><td class="best">56.80</td><td class="best">50.33</td><td class="second">38.00</td><td>30.44</td><td class="best">58.62</td><td class="best">27.10</td><td class="best">43.55</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">6 项里 4 项第一；平均比最强基线高 +3.40。TextVQA 比 SigLIP 2 高 +10.62，OCRBench 比 MoonViT-V2 高 +4.40<span class="src">§6.1</span>。MMStar、AI2D 落后 MoonViT-V2，AI2D 只排第三。</p>
+
+  <h3 class="prose">表 3 · 视频理解（冻结编码器 + Qwen3.5-0.8B-LM）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>配置</th><th>Video-MME</th><th>MMVU</th><th>LVBench</th><th>Mean</th></tr></thead>
+      <tbody>
+        <tr><td>Qwen3.5-0.8B（原生，自带 ViT）</td><td>48.33</td><td class="best">36.00</td><td>38.99</td><td>41.11</td></tr>
+        <tr class="grp"><td colspan="5">语言模型：Qwen3.5-0.8B-LM（视觉编码器冻结）</td></tr>
+        <tr><td>SigLIP 2</td><td>47.33</td><td>32.60</td><td>36.80</td><td>38.91</td></tr>
+        <tr><td>MoonViT-V2</td><td>47.93</td><td>32.70</td><td>37.96</td><td>39.53</td></tr>
+        <tr><td>CausalViT（Stage 1，逐帧）</td><td class="second">51.48</td><td>34.70</td><td class="second">40.93</td><td class="second">42.37</td></tr>
+        <tr class="hl"><td>CausalViT（Stage 2，因果视频）</td><td class="best">51.93</td><td class="second">35.91</td><td class="best">42.67</td><td class="best">43.50</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">Stage 2 比 Stage 1 +1.13、比 MoonViT-V2 +3.97、比 SigLIP 2 +4.59、比原生 Qwen3.5-0.8B +2.39；最大差距在长视频 LVBench（42.67 vs MoonViT-V2 37.96）<span class="src">§6.2</span>。注意 Stage 1 逐帧版已经领先其他编码器 2.8 分以上<span class="src calc">推算</span>，大部分优势在 Stage 1 就已形成。</p>
+
+  <h3 class="prose" id="ps-eval">PatchSelector：删 token 后掉多少</h3>
+  <div class="chart-grid wide">
+    <div class="chart-cell full"><svg class="chart" viewBox="0 0 720 262" role="img" aria-label="PatchSelector 各保留比例下相对 100% 输入的 Mean 下降">
+      <text class="ch-t" x="0" y="14">相对各自 100% 输入的 Mean 下降（点，越短越好，横轴从 0 起）</text><text class="ch-src" x="720" y="14" text-anchor="end">表 4 · 表 5</text>
+      <text class="ch-t" x="0" y="63">保留 10%</text>
+      <text class="ch-lbl" x="170" y="45" text-anchor="end">0.8B（表 4）</text><rect class="bar-bg" x="176" y="34" width="500" height="14" rx="3"/><rect class="bar-q" x="176" y="34" width="139" height="14" rx="3"/><text class="ch-val" x="321" y="45">−1.39</text>
+      <text class="ch-lbl" x="170" y="63" text-anchor="end">4B 未适配</text><rect class="bar-bg" x="176" y="52" width="500" height="14" rx="3"/><rect class="bar-o" x="176" y="52" width="485" height="14" rx="3"/><text class="ch-val" x="667" y="63">−4.85</text>
+      <text class="ch-lbl" x="170" y="81" text-anchor="end">4B + D2S-OPD</text><rect class="bar-bg" x="176" y="70" width="500" height="14" rx="3"/><rect class="bar-qi" x="176" y="70" width="336" height="14" rx="3"/><text class="ch-val" x="518" y="81">−3.36</text>
+      <text class="ch-t" x="0" y="129">保留 25%</text>
+      <text class="ch-lbl" x="170" y="111" text-anchor="end">0.8B（表 4）</text><rect class="bar-bg" x="176" y="100" width="500" height="14" rx="3"/><rect class="bar-q" x="176" y="100" width="38" height="14" rx="3"/><text class="ch-val" x="220" y="111" style="font-weight:700">−0.38 ★</text>
+      <text class="ch-lbl" x="170" y="129" text-anchor="end">4B 未适配</text><rect class="bar-bg" x="176" y="118" width="500" height="14" rx="3"/><rect class="bar-o" x="176" y="118" width="216" height="14" rx="3"/><text class="ch-val" x="398" y="129">−2.16</text>
+      <text class="ch-lbl" x="170" y="147" text-anchor="end">4B + D2S-OPD</text><rect class="bar-bg" x="176" y="136" width="500" height="14" rx="3"/><rect class="bar-qi" x="176" y="136" width="137" height="14" rx="3"/><text class="ch-val" x="319" y="147">−1.37</text>
+      <text class="ch-t" x="0" y="195">保留 40%</text>
+      <text class="ch-lbl" x="170" y="177" text-anchor="end">0.8B（表 4）</text><rect class="bar-bg" x="176" y="166" width="500" height="14" rx="3"/><rect class="bar-q" x="176" y="166" width="100" height="14" rx="3"/><text class="ch-val" x="282" y="177">−1.00</text>
+      <text class="ch-lbl" x="170" y="195" text-anchor="end">4B 未适配</text><rect class="bar-bg" x="176" y="184" width="500" height="14" rx="3"/><rect class="bar-o" x="176" y="184" width="201" height="14" rx="3"/><text class="ch-val" x="383" y="195">−2.01</text>
+      <text class="ch-lbl" x="170" y="213" text-anchor="end">4B + D2S-OPD</text><rect class="bar-bg" x="176" y="202" width="500" height="14" rx="3"/><rect class="bar-qi" x="176" y="202" width="22" height="14" rx="3"/><text class="ch-val" x="204" y="213" style="font-weight:700">−0.22 ★</text>
+      <line class="axis" x1="176" x2="676" y1="228" y2="228"/>
+      <text class="ch-ax" x="176" y="242" text-anchor="middle">0</text><text class="ch-ax" x="276" y="242" text-anchor="middle">1</text><text class="ch-ax" x="376" y="242" text-anchor="middle">2</text><text class="ch-ax" x="476" y="242" text-anchor="middle">3</text><text class="ch-ax" x="576" y="242" text-anchor="middle">4</text><text class="ch-ax" x="676" y="242" text-anchor="middle">5</text>
+      <text class="ch-ax" x="176" y="258">参照：0.8B 为 43.50；4B 未适配为 57.36；4B + D2S-OPD 为 57.85（各自 100% 行）</text>
+    </svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">CausalViT + Qwen3.5-0.8B-LM</span><span class="l3">+ Qwen3.5-4B-LM，直接复用 0.8B 训的选择器</span><span class="l2">+ Qwen3.5-4B-LM，做过 D2S-OPD</span></div>
+  <ul class="prose">
+    <li><b>0.8B 上 25% 最好：</b>Mean 43.13 vs 43.50；Video-MME −1.86，MMVU、LVBench 反而小涨。三个预算头各学一套排序，所以 40%（−1.00）不比 25% 好<span class="src">§6.3</span>。</li>
+    <li><b>直接搬到 4B 掉得多：</b>25% / 40% 的 Mean 55.20 / 55.34 vs 57.36，LVBench 掉 3.87–3.99<span class="src">表 5</span>。</li>
+    <li><b>D2S-OPD 补回来：</b>40% 从 55.34 提到 57.63，距自身 100%（57.85）仅 −0.22；而且适配后的 100% 和 40% 都超过未适配的 100%（+0.49 / +0.27）<span class="src">§6.3</span>。</li>
+  </ul>
+
+  <details class="more wide">
+    <summary>表 4 + 表 5 完整分数<span class="hint">Video-MME / MMVU / LVBench / Mean / Δ Mean</span></summary>
+    <div class="body">
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>设置</th><th>保留</th><th>Video-MME</th><th>MMVU</th><th>LVBench</th><th>Mean</th><th>Δ Mean</th></tr></thead>
+        <tbody>
+          <tr class="grp"><td colspan="7">CausalViT + Qwen3.5-0.8B-LM · 表 4</td></tr>
+          <tr><td>0.8B</td><td>100%</td><td>51.93</td><td>35.91</td><td>42.67</td><td>43.50</td><td>—</td></tr>
+          <tr><td>0.8B</td><td>10%</td><td>48.96</td><td>35.30</td><td>42.09</td><td>42.12</td><td>−1.39</td></tr>
+          <tr class="hl"><td>0.8B</td><td>25%</td><td>50.07</td><td>36.00</td><td>43.31</td><td>43.13</td><td>−0.38</td></tr>
+          <tr><td>0.8B</td><td>40%</td><td>50.14</td><td>34.70</td><td>42.67</td><td>42.50</td><td>−1.00</td></tr>
+          <tr class="grp"><td colspan="7">CausalViT + Qwen3.5-4B-LM · 表 5</td></tr>
+          <tr><td>D2S-OPD 前</td><td>100%</td><td>63.77</td><td>55.50</td><td>52.80</td><td>57.36</td><td>—</td></tr>
+          <tr><td>D2S-OPD 前</td><td>10%</td><td>60.52</td><td>51.90</td><td>45.10</td><td>52.51</td><td>−4.85</td></tr>
+          <tr><td>D2S-OPD 前</td><td>25%</td><td>63.67</td><td>53.00</td><td>48.93</td><td>55.20</td><td>−2.16</td></tr>
+          <tr><td>D2S-OPD 前</td><td>40%</td><td>64.22</td><td>53.00</td><td>48.81</td><td>55.34</td><td>−2.01</td></tr>
+          <tr><td>D2S-OPD 后</td><td>100%</td><td>66.41</td><td>54.20</td><td>52.94</td><td>57.85</td><td>—</td></tr>
+          <tr><td>D2S-OPD 后</td><td>10%</td><td>62.81</td><td>50.70</td><td>49.97</td><td>54.49</td><td>−3.36</td></tr>
+          <tr><td>D2S-OPD 后</td><td>25%</td><td>64.15</td><td>53.90</td><td>51.39</td><td>56.48</td><td>−1.37</td></tr>
+          <tr class="hl"><td>D2S-OPD 后</td><td>40%</td><td>64.67</td><td>55.40</td><td>52.81</td><td>57.63</td><td>−0.22</td></tr>
+        </tbody>
+      </table></div>
+      <p class="tbl-note">Δ Mean 相对同一 checkpoint 的 100% 行，四舍五入前计算。</p>
+    </div>
+  </details>
+
+  <h3 class="prose">表 6 · 不再训练，直接用到大规模 LLM（保留 40%）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>输入</th><th>Video-MME</th><th>Video-MME v2</th><th>LVBench</th><th>MMVU</th><th>Video-MMMU</th><th>Mean</th></tr></thead>
+      <tbody>
+        <tr><td>Full</td><td>88.44</td><td>61.25</td><td>77.86</td><td>76.00</td><td>84.11</td><td>77.53</td></tr>
+        <tr class="hl"><td>PS 40%</td><td>89.11</td><td>62.19</td><td>76.82</td><td>76.90</td><td>84.56</td><td>77.92</td></tr>
+        <tr><td>Δ</td><td class="up">+0.67</td><td class="up">+0.94</td><td class="down">−1.03</td><td class="up">+0.90</td><td class="up">+0.44</td><td class="up">+0.38</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">选择器和解码器都不再训练；5 项里 4 项上涨。256K 设置下保留 40% token，LLM prefill 加速 <b>2.23×</b><span class="src">§6.3</span>。原文写的是“matched questions 上的准确率”，未说明匹配规则与题量；LLM 未具名，分数不能与表 3–5 横比。</p>
+
+  <h3 class="prose">表 9 · 受控消融：因果视频 vs 逐帧</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>编码器</th><th>Video-MME</th><th>Video-MMMU</th><th>LVBench</th><th>视频 Avg.</th><th>OCRBench</th><th>MathVista (mini)</th><th>MMMU (dev–val)</th><th>图像 Avg.</th></tr></thead>
+      <tbody>
+        <tr><td>逐帧</td><td>45.78</td><td>43.33</td><td>25.31</td><td>38.14</td><td>58.70</td><td>59.60</td><td>58.29</td><td>58.86</td></tr>
+        <tr class="hl"><td>因果视频</td><td>45.28</td><td>44.89</td><td>27.57</td><td class="best">39.25</td><td>58.84</td><td>59.32</td><td>60.67</td><td class="best">59.61</td></tr>
+        <tr><td>Δ</td><td class="down">−0.50</td><td class="up">+1.56</td><td class="up">+2.26</td><td class="up">+1.11</td><td class="up">+0.14</td><td class="down">−0.28</td><td class="up">+2.38</td><td class="up">+0.75</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">两个编码器都从同一 Stage 1 checkpoint 出发，与同一个大规模 LLM、同一个多模态 LM 目标联合训练；唯一差别是是否打开 KDA 跨帧状态、MoTA 历史和连续时间编码<span class="src">§6.4.2</span>。Avg. 为组内未加权平均。</p>
+
+  <h3 class="prose" id="eff">效率 · 单层 KDA vs DSA（8K–4M token）</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig5.jpg" width="1312" height="380" alt="论文图 5：单层 KDA 与 DSA 在 8K 到 4M token 上的 (a) 前向延迟（对数纵轴）、(b) 峰值显存（4M 时 KDA 16.6 GiB、DSA 76.1 GiB）、(c) DSA/KDA 延迟比（4M 时 56.6×）" loading="lazy"></div>
+    <figcaption><b>单层 KDA 与 DSA 的扩展性。</b>(a) 前向延迟（对数纵轴）；(b) 峰值显存（含输入输出激活），4M token 时 KDA 16.6 GiB、DSA 76.1 GiB；(c) DSA / KDA 延迟比，4M token 时 56.6×。<span class="from">来源：论文图 5</span></figcaption>
+  </figure>
+  <p class="tbl-note wide">测法：单层前向，encoder hidden size，BF16，batch 1，8K–4M 视觉 token（合并 / 选择前）；4M token 时延迟 1.67 s vs 94.6 s。所测 DSA 实现在选择前对全部 key 打分；作者说明比值只描述所测的这两层<span class="src">§5.1</span>。</p>
+</section>
+
+<!-- ============ 07 新在哪 ============ -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+    <p class="sec-intro">只列可以对照原文核对的点。halo kernel、上下文并行、显存优化属工程实现，不列入。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>把“帧间因果”做进可独立导出的视觉编码器</h4>
+      <p>帧内双向、帧间严格因果的 3:1 混合骨干，训完摘掉 LLM、冻结后迁移给别的解码器<span class="src">§2.1 · §3.2</span>。KDA 本身借自 Kimi Linear，新意在把它和 MoTA 组合成 ViT 替代品。</p>
+      <p class="why">证据：受控对比视频 +1.11、图像 +0.75<span class="src">表 9</span>；冻结迁移到 Qwen3.5-0.8B-LM 领先其他编码器<span class="src">表 3</span>。</p></div>
+    <div class="card nv"><h4>MoTA：当前帧全局 + 近 W 帧局部邻域的门控 joint softmax</h4>
+      <p>受 MoDA 跨源 KV 混合启发，沿时间方向展开；可精确拆成两支再用 LSE 合并，因此能直接复用原版 FlashAttention 及其反向<span class="src">式 3–5 · §5.2.1</span>。</p>
+      <p class="why">窗口 W=8、3×3 由注意力分布分析给出<span class="src">§6.4.3</span>。</p></div>
+    <div class="card nv"><h4>函数保持的 GDN→KDA 转换 + 用 LLM 权重初始化视觉骨干</h4>
+      <p>零初始化的通道残差让 Stage 2 起点与 Stage 1 图像编码器逐点等价<span class="src">式 2</span>；Stage 1 直接用 Qwen3.5-0.8B-LM 初始化 24 个 block，不另做 MIM 预训练<span class="src">§3.1</span>。</p>
+      <p class="why">6k 步时 6 项检索指标全部高于随机初始化（如 XM3600 I→T 34.60 vs 21.01）<span class="src">表 7</span>。</p></div>
+    <div class="card nv"><h4>与问题无关、可缓存的多预算 token 选择器</h4>
+      <p>沿用 Re2Re 与 caption 奖励式选择的思路<span class="src">[32] [43]</span>，新在只用视觉线索（z、Δz、8 邻域对比），三个预算头共享特征提取，配视觉加权的 caption 似然奖励和质量门控预算奖励，用 GRPO 训练<span class="src">§4.1–4.3</span>。</p>
+      <p class="why">一次训练，跨 0.8B / 4B / 大规模 LLM 复用<span class="src">表 4–6</span>。</p></div>
+    <div class="card nv"><h4>D2S-OPD：同一 checkpoint 的稠密输入教师 → 稀疏输入学生</h4>
+      <p>基于 on-policy distillation<span class="src">[1]</span>：学生用稀疏 token 自生成回答，教师在相同前缀上用全量 token 打分，最小化全词表反向 KL<span class="src">式 17</span>。</p>
+      <p class="why">4B 上保留 40% 的差距从 −2.01 缩到 −0.22<span class="src">表 5</span>。</p></div>
+  </div>
+</section>
+
+<!-- ============ 08 启示 ============ -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDITING DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测、caption 的启示</h2>
+    <p class="sec-intro" style="color:var(--ink-2)">CausalViT 是理解侧的视觉编码器，不是编辑模型。可借鉴的地方在它的<b>caption 清洗方式、caption 似然奖励、冻结编码器的公平对比协议</b>和<b>token 预算</b>上。每条先写论文怎么做，再给一条<b>迁移建议（不是论文内容）</b>。</p>
+
+    <div class="impl-group">A · caption 与数据过滤</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">A1</span>只给低分样本重写，原文与重写都保留</h4>
+        <p class="paper">Stage 1 用 SigLIP 2 给图文对打分，只对挑出的低分图重新生成 caption；保留的原始对和重写对一起构成 20B 语料<span class="src">§3.1</span>。阈值、重写模型、重写占比未披露。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑三元组（原图、指令、结果图）先用现成判别模型打“指令-编辑一致性”分，只重写低分样本的指令；原指令与重写指令都留下并标注来源字段，之后可以按来源做配比消融。</p></div>
+      <div class="impl"><h4><span class="ix">A2</span>比较“有图 / 无图”的 NLL，找出真正依赖图像的词</h4>
+        <p class="paper">caption 奖励给每个 token 加权，权重取“去掉视觉输入后 NLL 的增量”[ℓ(∅) − ℓ(F)]₊ 在局部窗口上的平滑，裁剪到 [w<sub>min</sub>, w<sub>max</sub>] 并归一到均值 1<span class="src">§4.2 式 13</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>对编辑指令或 caption 各做一次“有图 / 无图”的 VLM 前向，按 token NLL 差找出视觉敏感词。差值接近 0 的描述（套话、能从文本猜出的内容）降权或标为疑似幻觉；评“指令是否执行”时只对敏感词对应的属性打分。</p></div>
+      <div class="impl"><h4><span class="ix">A3</span>以空输入和全输入为两端，把似然归一化到 0–1</h4>
+        <p class="paper">质量 q(M) 把保留子集的加权 caption loss 归一到“全量输入 = 1、空输入 = 0”之间，分母设正下限保稳定<span class="src">§4.2 式 12</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>衡量编辑后非编辑区域是否保真时，用同一冻结 VLM 计算原图 caption 在“原图 / 编辑图 / 空图”上的似然，归一化成 0–1 的保真分；上线前先和人评做相关性校准。</p></div>
+      <div class="impl"><h4><span class="ix">A4</span>IDF 加权：压低常见词，突出判别性概念</h4>
+        <p class="paper">SuperClass 预测去重后的 caption 词表，目标用平滑的在线 IDF 加权，压低常见词，强调判别性概念与文字类细节<span class="src">§3.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>统计编辑指令库的词表覆盖时按 IDF 加权，单独算出“变好看 / enhance”这类低信息指令的占比；写 caption 时优先保留高 IDF 的属性词和图中文字。</p></div>
+    </div>
+
+    <div class="impl-group">B · 数据构建与配比</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">B1</span>分辨率预算按像素面积定，不按短边</h4>
+        <p class="paper">保持宽高比，像素面积限定在 3,136–200,704（16–1,024 个 14×14 patch），覆盖绝大多数语料并平衡 batch 计算；Stage 2 静态图上限放到 81,920 patch<span class="src">§3.1 · §3.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据按像素面积分桶记录样本数；训练按面积上限缩放而不是固定短边，评测把高分辨率桶单列报告。</p></div>
+      <div class="impl"><h4><span class="ix">B2</span>加视频时继续训图像，防止单图能力回退</h4>
+        <p class="paper">Stage 2 图像与视频联合训练，用来保住细粒度空间与 OCR 感知；受控对比中图像三基准平均 +0.75，OCRBench +0.14<span class="src">§3.2 · 表 9</span>。图像 / 视频采样比例未披露。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>扩多帧一致性 / 视频编辑数据时保留单图编辑数据混训，并固定一组单图编辑基准作回退监控。</p></div>
+      <div class="impl"><h4><span class="ix">B3</span>用特征级的相邻帧相似度量冗余</h4>
+        <p class="paper">57.6% 的合并 token 能在上一帧 3×3 邻域找到余弦 &gt; 0.95 的匹配；相邻帧相似度比跨视频对照高 0.200<span class="src">附录 A.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>从视频抽帧造编辑对时，用编码器特征的“上一帧邻域最大余弦”估计冗余；冗余高的片段稀疏抽帧，避免近重复样本占掉预算。</p></div>
+    </div>
+
+    <div class="impl-group">C · 评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>只换一个组件，其余全部固定</h4>
+        <p class="paper">比较编码器时编码器冻结，所有候选接同一 LLM、用同样的适配数据与 token 数（0.5B + 2B / 1B + 6B）；官方原生 checkpoint 单列一行作参照<span class="src">§6.1 · §6.2 · 表 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>比较编辑模型的条件编码器、caption 器或打分器时同样只换一个组件；外部官方模型单列为“不同协议参照”，不进排名。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>Δ 写清参照行，在原始精度上计算</h4>
+        <p class="paper">表 4–6、表 9 的 Δ 都在四舍五入前计算；表 5 的 Δ 对应各自 checkpoint 的 100% 行，作者另外单独报告相对“未适配 100%”的 +0.49 / +0.27<span class="src">表 5 · §6.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测报告差值时写明参照（基线模型，还是同模型的满配设置），用未取整的分数算，避免两个变化叠在一起被误读。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>做条件干预，报置信区间，只写“敏感”</h4>
+        <p class="paper">固定最后一帧，去历史、重置 KDA 状态、去时间编码、打乱历史、时间间隔 ×0.5 / ×2，报特征相对变化与 95% CI；作者明确这只是敏感度，不代表下游收益<span class="src">附录 A.1 · 表 S1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>对编辑模型做条件干预（去掉参考图、打乱指令词序、换 mask），测输出变化量 + CI，用来确认模型真的用到了某个条件；结论只写“敏感”，不写“更好”。</p></div>
+    </div>
+
+    <div class="impl-group">D · token 预算</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>与指令无关的选择 + 多预算头 + 分块配额</h4>
+        <p class="paper">选择器只看视觉特征，可跨问题缓存、跨 LLM 复用；三个预算头各学一套排序；推理时按时间块长度分配配额再做 Top-K，防止某一段占满预算<span class="src">§4.1 式 11</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型处理高分辨率参考图或多帧输入时，可按空间 / 时间块分配 token 配额做与指令无关的选择并缓存；同一张图的多轮编辑复用同一份压缩特征。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>奖励先看质量，再看预算</h4>
+        <p class="paper">预算项 B<sub>ρ</sub> 由 caption 质量经 Hermite 平滑门控，质量不够时主要给质量分，防止只为凑比例选出差的子集；超过全量输入的子集另给有界奖励<span class="src">§4.2 式 14</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>训练自动裁剪、自动选编辑区域这类策略时先设质量门槛，过了门槛再奖励面积或预算，避免策略只学会凑比例。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 局限 ============ -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>参数量、开源、许可证都没写。</b>v1 只给了项目主页；CausalViT 总参数量没有给出，只知道 24 block 用 Qwen3.5-0.8B-LM 初始化<span class="src">首页 · §2.1</span>。</li>
+    <li class="key"><b>关键结果依赖一个未具名的大规模 LLM。</b>Stage 2 联合训练、表 6 的免训练迁移、表 9 的受控消融都用它，名称与规模都没有，无法复现。表 6 的“matched questions”没有定义，分数（Video-MME 88.44）不能和表 3–5 横比。</li>
+    <li class="key"><b>数据只有总量。</b>20B 图文、5B 图像、1M 小时视频的来源、语种比例、caption / QA 生成模型、SigLIP 2 打分阈值、重写占比、图像 / 视频采样比例、五类内容配比都没有<span class="src">§3.1 · §3.2</span>。</li>
+    <li><b>超参不全。</b>Stage 2 的 LR、batch、步数，warm-up、weight decay，硬件与算力都没有；PatchSelector 的组大小 G 和十来个奖励常数只有符号没有数值；D2S-OPD 的数据与步数未给<span class="src">§3 · §4</span>。</li>
+    <li><b>基线规格没写。</b>SigLIP、SigLIP 2、MoonViT-V2、KeyeViT-2.0 用的是哪个尺寸、什么输入分辨率都没说明，加上 CausalViT 参数量未知，无法判断是否同规模对比。图像理解只接了 Qwen3-0.6B 一个小 LLM<span class="src">§6.1</span>。</li>
+    <li><b>不是每项都领先。</b>表 2 的 MMStar（38.00 vs 38.73）、AI2D（30.44 vs 33.13）落后 MoonViT-V2；表 3 的 MMVU 低于原生 Qwen3.5-0.8B（35.91 vs 36.00）；表 9 的 Video-MME −0.50、MathVista −0.28。</li>
+    <li><b>PatchSelector 的结论有前提。</b>0.8B 上 25% 最好、40% 反而 −1.00；直接用到 4B 掉 2.01–4.85，需要 D2S-OPD 才能补回<span class="src">表 4–5</span>。2.23× 只是 LLM prefill，且只报了 256K、40% 这一个设置；编码器仍要完整跑一遍，端到端延迟没有报告<span class="src">§4.1 · §6.3</span>。</li>
+    <li><b>缺几处关键消融。</b>3:1 比例、连续时间编码、有无 MoTA 对下游精度的影响都没单独消融（连续时间编码只有特征敏感度，表 S1）；W=8、3×3 的依据是注意力分布而非精度；caption 重写没有消融；Stage 1 消融只跑 6k / 15k 步，logit cap 只有几何曲线<span class="src">§6.4</span>。</li>
+    <li><b>KDA vs DSA 是单层、特定实现的对比。</b>作者说明比值只描述所测两层，且所测 DSA 在选择前对全部 key 打分<span class="src">§5.1</span>。</li>
+    <li><b>日期口径。</b>本页用 arXiv v1 提交日 2026-12-07（PDF 首页 arXiv 戳同为 7 Dec 2026）；正文 “Date” 写的是 December 8, 2026。arXiv 已有 v2（2026-12-09），本页只依据 v1。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 索引 ============ -->
+<section class="sec" id="index">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+
+  <h3 class="prose">本页引用的论文原图</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>图号</th><th>页码</th><th>本页位置</th><th>内容</th></tr></thead>
+      <tbody>
+        <tr><td>图 1</td><td>p.1</td><td><a href="#arch">架构</a></td><td>三种时空编码范式；CausalViT 混合骨干</td></tr>
+        <tr><td>图 3</td><td>p.5</td><td><a href="#arch">架构</a></td><td>混合因果架构：block 结构、MoTA、KDA、Stage 2 新增模块</td></tr>
+        <tr><td>图 4</td><td>p.9</td><td><a href="#arch">架构 · PatchSelector</a></td><td>PatchSelector 推理、选择器 GRPO 训练、D2S-OPD</td></tr>
+        <tr><td>图 6</td><td>p.13</td><td><a href="#arch">架构 · 工程实现（折叠）</a></td><td>halo 共享 MoTA 训练 kernel</td></tr>
+        <tr><td>图 2</td><td>p.4</td><td><a href="#train">训练配方</a></td><td>两阶段预训练与下游适配</td></tr>
+        <tr><td>图 5</td><td>p.12</td><td><a href="#eff">评测 · 效率</a></td><td>单层 KDA vs DSA：延迟、峰值显存、延迟比</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">未单独呈现：图 7 上下文并行与 ViT-DP 负载均衡（p.14）、图 8–10 Stage 1 消融曲线（p.18–19）、图 11 MoTA 窗口分析（p.20）；相关数字已在架构 / 训练节正文引用。</p>
+
+  <h3 class="prose">本页图表与转录表格</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>本页位置</th><th>内容</th><th>类型 / 来源</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#arch">架构</a></td><td>三种编码范式对比表</td><td>整理 · 图 1、§1</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>MoTA 注意力分配（77.2 / 22.8）与按帧距离柱状图</td><td>本页 SVG · 图 S1（p.25）</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>推理时干预的特征变化</td><td>转录 · 表 S1（p.24）</td></tr>
+        <tr><td><a href="#arch">架构</a></td><td>PatchSelector 推理 / 训练 / D2S-OPD 流程卡</td><td>整理 · 图 4（p.9）、式 9–17</td></tr>
+        <tr><td><a href="#data">数据</a></td><td>数据流程卡与已披露规模表</td><td>整理 · §3.1、§3.2、§6.1–6.2、附录 A</td></tr>
+        <tr><td><a href="#train">训练</a></td><td>两阶段预训练 + 下游三件套</td><td>整理 · 图 2、§3、§4.3–4.4</td></tr>
+        <tr><td><a href="#train">训练</a></td><td>初始化 / 优化器消融</td><td>转录 · 表 7、表 8（p.18–19）</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>三类主指标柱状图</td><td>本页 SVG · 表 1–3（p.15–16）</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>检索、图像理解、视频理解全表</td><td>转录 · 表 1、表 2、表 3</td></tr>
+        <tr><td><a href="#ps-eval">评测</a></td><td>PatchSelector Mean 下降柱状图与完整分数</td><td>本页 SVG + 转录 · 表 4、表 5（p.16–17）</td></tr>
+        <tr><td><a href="#eval">评测</a></td><td>大规模 LLM 免训练迁移；因果 vs 逐帧消融</td><td>转录 · 表 6（p.17）、表 9（p.20）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页基于 KlingAI Research 论文 <a href="https://arxiv.org/abs/2612.11463" target="_blank" rel="noopener">“CausalViT: A Native Causal Vision Encoder at Million-Token Scale”（arXiv:2612.11463v1，2026-12-07）</a>。所有数字均出自原文 v1 的正文、表格与附录；标 <span class="src calc">推算</span> 的为本页简单计算；“迁移建议”为本页观点，不是论文内容。标“来源：论文图 N”的为论文原图，版权归原作者所有，仅用于评述。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

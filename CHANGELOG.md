@@ -1,5 +1,17 @@
 # 更新日志
 
+## 2026-12-14
+
+- 本周（2026-12-07 至 12-14）新增 6 篇：4 篇深读 + 2 篇【短记】（短记仅依据官方模型卡 / 系统卡，不是完整深读）：
+  - [CausalViT](./reports/vlm/causalvit/)（VLM · 原生因果视觉编码器；快手可灵，arXiv v1 2026-12-07）
+  - [WeMM-Embedding-Omni](./reports/vlm/wemm-embedding-omni/)（VLM · 全模态嵌入；腾讯微信，arXiv v1 2026-12-09）
+  - [Qwen-Audio-3.1-Captioner](./reports/vlm/qwen-audio-3.1-captioner/)（音频-语言 caption，归入 VLM 分区；arXiv v1 2026-12-09）
+  - [DreamLite2](./reports/image/dreamlite2/)（图像生成 / 编辑 · 端侧；字节，arXiv v1 2026-12-08）
+  - [【短记】Nano Banana 3](./reports/image/nano-banana-3-card/)（图像 · 短记，仅模型卡 + 官方博客，2026-12-08）
+  - [【短记】GPT-6.3 Astra System Card](./reports/llm/gpt-6.3-astra-card/)（LLM · 短记，仅系统卡，2026-12-11）
+- MiniMax-M4 已上 arXiv（2612.11484，v1 2026-12-07）：README / reports.json 补上 arXiv 链接，页面日期仍按 GitHub PDF 的 2026-12-03。
+- 其余候选（Gemini 4 Hydrogen 模型卡、FLUX 3.1 Video、MSA2、Gemini Transcribe、GPT-6.2 Cyber 等）记入 CANDIDATES.md。
+
 ## 2026-12-07
 
 - 本周（2026-11-30 至 12-07）新增 6 篇：2 篇深读 + 4 篇【短记】（短记仅依据官方博客 / 模型卡，不是完整深读）：

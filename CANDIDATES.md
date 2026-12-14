@@ -58,7 +58,7 @@
 | Image | 2026-11 | NVIDIA | Nemotron-Labs-VisualCreation（系统论文） | [arXiv:2611.31358](https://arxiv.org/abs/2611.31358) | 已发布 |
 | LLM | 2026-11 | Tencent Hunyuan | Hy-MT3（v1 2026-11-20） | [arXiv:2611.27673](https://arxiv.org/abs/2611.27673) | 已发布 |
 | LLM | 2026-11 | Z.ai | GLM-5.4（官方博客 2026-11-23） | [博客](https://z.ai/blog/glm-5.4) | 已发布（短记） |
-| LLM | 2026-11 | Google DeepMind | Gemini 4 Hydrogen（官方博客 2026-11-12，窗口外；未核对是否有 model card） | [博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/) | 待写（短记） |
+| LLM | 2026-11 | Google DeepMind | Gemini 4 Hydrogen（官方博客 2026-11-12，窗口外；2026-12-14 核对：模型卡存在，标 Published 12 November 2026；Nano Banana 3 部分能力由其提供） | [模型卡](https://deepmind.google/models/model-cards/gemini-4-hydrogen/) · [博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/) | 待写（短记），下周优先 |
 | LLM | 2026-11 | Anthropic | Claude Fable 5.2 & Mythos 5.2 System Card（封面 2026-11-09） | [PDF](https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf) | 已发布（短记） |
 | LLM | 2026-11 | 未核对 | Sage S2.1 Flash Technical Report（arXiv 检索显示 v2 为 17 Nov 2026；厂商与 v1 日期待核） | [arXiv:2611.21072](https://arxiv.org/abs/2611.21072) | 待核对 |
 | — | 2026-11 | OpenAI | OpenAI–Hugging Face Incident Technical Report（事件报告，非模型技术报告，暂不收录） | [PDF](https://cdn.openai.com/pdf/67869394-cb91-4c12-888c-5cbd85c7814c/OpenAI-Hugging-Face%20Incident-Technical-Report.pdf) | 跳过 |
@@ -70,19 +70,37 @@
 | LLM | 2026-11 | 非名单厂商 | GigaChat 4 708B（Sber，据第三方周报 11-23 至 11-27 开源 MIT；技术报告链接未核对） | 待补 | 待核对是否收录 |
 | LLM | 2026-11 | ByteDance Seed + HUST | Mixture-of-Loops Transformer / U-MoLT（研究论文，非模型技术报告，暂不收录；与 GLM-5.4 的循环结构可对照） | [arXiv:2611.34923](https://arxiv.org/abs/2611.34923) | 跳过 |
 | LLM | 2026-11 | Meituan / Tencent / MiniMax 等 | LongCat-2.5（11-01/04）、Hy4（11-04）、MiniMax-H3 家族、Kimi K3.1 Pro（11-02）：上周之前发布；未核对各自是否有 arXiv 技术报告 | 待补 | 待核对 |
-| LLM | 2026-12 | MiniMax | MiniMax-M4（技术报告 PDF，GitHub 首次提交 2026-12-03；无 arXiv 版本） | [PDF](https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf) · [博客](https://www.minimax.io/blog/m4) | 已发布 |
+| LLM | 2026-12 | MiniMax | MiniMax-M4（技术报告 PDF，GitHub 首次提交 2026-12-03；arXiv 版 v1 2026-12-07，本站页面依据 GitHub PDF，与 arXiv 版的差异未逐页核对） | [PDF](https://raw.githubusercontent.com/MiniMax-AI/MiniMax-M4/main/docs/MiniMax_M4_Technical_Report.pdf) · [arXiv:2612.11484](https://arxiv.org/abs/2612.11484) · [博客](https://www.minimax.io/blog/m4) | 已发布（页面内「无 arXiv」表述待更新） |
 | VLM | 2026-11 | Mistral | Clipstral（v1 2026-11-30） | [arXiv:2611.40240](https://arxiv.org/abs/2611.40240) | 已发布 |
 | LLM | 2026-12 | Alibaba / Qwen | Qwen4-35B-A3B（HF 模型卡 + HF 博客，2026-12-04；无专门技术报告，模型卡仅引用 2026-08 的 Qwen3.8-Next 架构文章） | [HF 模型卡](https://huggingface.co/Qwen/Qwen4-35B-A3B) | 已发布（短记） |
 | VLM | 2026-12 | Google DeepMind | Gemini 4 Audio（Live, Live Translate）Model Card（2026-12-02） | [模型卡](https://deepmind.google/models/model-cards/gemini-4-audio/) | 已发布（短记） |
 | Image | 2026-12 | Black Forest Labs | FLUX 3.1 Image（官方博客 2026-12-03） | [博客](https://bfl.ai/blog/flux-3-1) | 已发布（短记） |
 | LLM | 2026-12 | Amazon | Amazon Ergo-1.0（1.1T MoE 开放权重，2026-12-01；仅 HF / AWS 模型卡，Frontier Model Safety Report 待发布） | [HF](https://huggingface.co/Amazon-FMR/Ergo) · [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) | 已发布（短记） |
-| LLM | 2026-12 | OpenAI | GPT-6.2 Cyber（2026-12-02 随 AWS re:Invent 公布；截至 12-07 检索未见系统卡 / 模型 ID / 基准，仅「coming soon」） | [安全中心](https://deploymentsafety.openai.com/) | 待核对（有系统卡再写短记） |
+| LLM | 2026-12 | OpenAI | GPT-6.2 Cyber（2026-12-02 随 AWS re:Invent 公布；截至 12-14 检索仍未见系统卡，仅 early access） | [安全中心](https://deploymentsafety.openai.com/) | 待核对（有系统卡再写短记） |
 | LLM | 2026-12 | OpenAI | "Expanding Dots to ChatGPT Plus" System Card（2026-12-02；产品级安全卡，基于 GPT-6.2 Sol） | [安全中心](https://deploymentsafety.openai.com/) | 倾向跳过 |
 | LLM | 2026-12 | NVIDIA | Nemotron 4（2026-12-01 仅预告，Super 预计 2027 初发布；无报告） | 待补 | 跳过（无报告） |
 | Image | 2026-12 | Kuaishou Kling | Kling Image 4.0（无技术报告） | 待补 | 跳过（无技术报告） |
 | 物理 / 碰撞 | 2026-12 | Mistral | Crashtral（车辆碰撞物理基座；v1 2026-12-02；不在 LLM / VLM / 图像 / 视频四类范围） | [arXiv:2612.04257](https://arxiv.org/abs/2612.04257) | 跳过 / 范围外 |
 | LLM | 2026-12 | 非名单厂商 | LFM3（Liquid AI） | [arXiv:2612.00514](https://arxiv.org/abs/2612.00514) | 待核对是否收录 |
 | Video | 2026-12 | 非名单厂商 | Vidu S3: Real-Time Interaction, Editing, and Code-Driven Gaming（生数；摘要称权重与代码计划 12-07 发布） | [arXiv:2612.05429](https://arxiv.org/abs/2612.05429) | 待核对是否收录 |
+| Video | 2026-12 | Alibaba | HappyWan（2026-12-08 产品发布：单次 45 秒、最多 70 个参考输入；截至 12-14 未见技术报告 / 模型卡） | [TechNode](https://technode.com/2026/12/08/alibaba-launches-happywan-video-model-with-45-second-generation-and-70-reference-inputs/) | 待核对（有报告 / 模型卡再写） |
 | VLM | 2026-12 | 非名单厂商 | Salesforce SOV-Omni-1-Mini | 待补 | 待核对是否收录 |
 | VLM | 2026-12 | 非名单厂商 | Ai2 Molmo 3 / MolmoWeb 2 | 待补 | 待核对是否收录 |
 | VLM | 2026-12 | 非名单厂商 | IBM Granite Docling V2 | 待补 | 待核对是否收录 |
+| Image | 2026-12 | Google DeepMind | Nano Banana 3 Model Card（2026-12-08） | [模型卡](https://deepmind.google/models/model-cards/nano-banana-3/) · [PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Nano-Banana-3-Model-Card.pdf) | 已发布（短记） |
+| LLM | 2026-12 | OpenAI | GPT-6.3 Astra System Card（2026-12-11） | [PDF](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf) | 已发布（短记） |
+| VLM | 2026-12 | Kuaishou Kling | CausalViT（v1 2026-12-07） | [arXiv:2612.11463](https://arxiv.org/abs/2612.11463) | 已发布 |
+| VLM | 2026-12 | Tencent WeChat | WeMM-Embedding-Omni（v1 2026-12-09） | [arXiv:2612.15097](https://arxiv.org/abs/2612.15097) | 已发布 |
+| VLM（音频） | 2026-12 | Qwen | Qwen-Audio-3.1-Captioner（v1 2026-12-09） | [arXiv:2612.14740](https://arxiv.org/abs/2612.14740) | 已发布 |
+| Image | 2026-12 | ByteDance | DreamLite2（v1 2026-12-08） | [arXiv:2612.12225](https://arxiv.org/abs/2612.12225) | 已发布 |
+| LLM | 2026-12 | MiniMax | MiniMax Sparse Attention 2（MSA2，M4 所用方法论文；v1 2026-12-04，略早于窗口） | [arXiv:2612.07395](https://arxiv.org/abs/2612.07395) | 待写（可与 M4 / MSA(M3) 合读） |
+| Video | 2026-12 | Black Forest Labs | FLUX 3.1 Video（官方博客 2026-12-09） | [博客](https://bfl.ai/blog/flux-3-1-video) | 待写（短记），下周优先 |
+| VLM（语音） | 2026-12 | Google DeepMind | Gemini Transcribe 1 / Transcribe Live 1 Model Card（2026-12-10） | [模型卡页](https://deepmind.google/models/model-cards/) | 待写（短记） |
+| VLM | 2026-12 | ByteDance | SAMTok-v2（研究论文；v1 2026-12-09） | [arXiv:2612.14240](https://arxiv.org/abs/2612.14240) | 待核对是否收录 |
+| 具身 | 2026-12 | Tencent | Hy-Embodied-Apexio-1.0（v1 2026-12-08；具身模型，不在四类范围） | [arXiv:2612.13810](https://arxiv.org/abs/2612.13810) | 跳过 / 范围外 |
+| 生成 | 2026-12 | Qwen | Qwen-SVG（研究论文；以代码表示统一视觉-语言-音频生成） | [arXiv:2612.15631](https://arxiv.org/abs/2612.15631) | 待核对是否收录 |
+| — | 2026-12 | MiniMax | MiniMax Code（agent harness，非模型报告）；Tree-MSA / MFlashKV / MGraph（推理 / 训练基础设施论文） | [arXiv:2612.13801](https://arxiv.org/abs/2612.13801) | 跳过 |
+| LLM | 2026-12 | Meta | Muse Ember 1.1（2026-12-08；未找到模型卡 / 报告） | 待补 | 待核对 |
+| VLM | 2026-12 | 非名单厂商 | JoyAI-Retail-VL（京东） | [arXiv:2612.16321](https://arxiv.org/abs/2612.16321) | 待核对是否收录 |
+| 其他 | 2026-12 | 非名单厂商 | SkyAudio-V1（Skywork）、ZGCM-1.5-27B、Midjourney V9、Magenta RealTime 3、Ling 3.2 Flash、Sage Evolve 35B、Nex N3（本周出现，报告 / 链接未逐一核对） | 待补 | 待核对是否收录 |
+| — | 2026-12 | — | 传闻未发布：GLM-5.5、DeepSeek V5、Claude Opus / Sonnet 5.6、Gemini 4 Krypton | — | 未发布，不收录 |

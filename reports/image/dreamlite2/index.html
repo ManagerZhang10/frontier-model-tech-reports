@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DreamLite2 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="DreamLite2 中文深读：0.39B 混合注意力 DiT 在手机上统一文生图与单图 / 多图编辑；生成专家 OPD + 编辑专家 RL + 任务路由多教师 OPD；两阶段四步蒸馏；iPhone 17 Pro 1024² 实测延迟与评测口径。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 页面专属：SVG 示意图、少量表格记号 */
+  .grid-l { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .mark3 { stroke: var(--warm); stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .ch-mark { fill: var(--warm); font: 700 10.5px var(--f-mono); }
+  .ratio .rbar .c { background: var(--good); }
+  :root[data-theme="dark"] .ratio .rbar .c { color: #141218; }
+  td.second { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent); }
+  .keybox .k-2nd { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent); }
+  .arch .tok-t { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.2; }
+  .arch .tok-r { fill: color-mix(in srgb, var(--accent) 18%, var(--card)); stroke: var(--accent); stroke-width: 1.2; }
+  .arch .blk-f { fill: var(--accent); }
+  .arch .blk-l { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 40%, var(--line)); stroke-width: 1; }
+  .arch .blk-ft { fill: #fff; font: 700 11px var(--f-mono); }
+  :root[data-theme="dark"] .arch .blk-ft { fill: #141218; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .arch .blk-ft { fill: #141218; } }
+  .arch .blk-lt { fill: var(--accent-ink); font: 700 11px var(--f-mono); }
+  .arch .brk { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+  .arch .hd { fill: var(--ink); font: 700 13px var(--f-body); }
+  .formula { font: 500 .9rem/1.7 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; overflow-x: auto; white-space: nowrap; }
+  .formula .c { color: var(--muted); }
+  .flow .stage dd { font-weight: 600; }
+  .lat-wrap { padding: 14px 16px 10px; margin: 14px 0; }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) { .scroll-x > svg.arch { min-width: 780px; } .scroll-x > svg.chart { min-width: 560px; } }
+  .chart-legend .l5::before { background: none; height: 0; border-top: 2px dashed var(--warm); vertical-align: middle; }
+  .idx-table.wrap td:last-child { white-space: normal; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · 图像生成 / 编辑（端侧 DiT）</div>
+    <h1>DreamLite2<span class="sub">Efficient On-Device Image Generation and Editing with Hybrid Diffusion Transformer · 0.39B 混合注意力 DiT，在手机上统一文生图与单图 / 多图指令编辑</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>ByteDance</b>（与南京大学、UCL 合作）</span>
+      <span>arXiv v1 <b>2026-12-08</b></span>
+      <span>本页依据 <b>v1</b> 全文（arXiv 已有 v2、v3）</span>
+      <span>arXiv <b>2612.12225</b></span>
+    </div>
+    <p class="lede">一个 <strong>0.39B</strong> 的混合注意力 DiT（首尾各 2 块 softmax、中间 16 块线性注意力，外加卷积下 / 上采样 wing，总空间压缩 32×），把目标图和最多 4 张参考图拼成一条序列，同时做文生图、单图编辑和多图编辑。训练上先分开练出<strong>生成专家</strong>（从服务器端教师做 on-policy 蒸馏）和<strong>编辑专家</strong>（EditReward 奖励学习），再用<strong>按任务路由的多教师 OPD</strong> 合成一个模型，最后两阶段蒸馏到 4 步：iPhone 17 Pro 上 1024² 文生图 1.926 s、单参考编辑 2.782 s。</p>
+    <div class="badges">
+      <span class="badge">开源：<span class="nd">原文未披露</span></span>
+      <span class="badge">许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>0.39B 去噪主干</span>
+      <span class="badge">图像生成 + 编辑</span>
+      <span class="badge">端侧 · iOS / Android 实测</span>
+      <span class="badge">4 步 · 1024×1024</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.12225" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://arxiv.org/pdf/2612.12225v1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>PDF（v1）</a>
+      <a href="https://echrao.github.io/DreamLite2/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>项目页</a>
+    </div>
+    <figure class="fig card hero-fig wide">
+      <div class="img-pad"><img src="figures/pfig1.jpg" alt="论文图 1：左为手机端多图编辑界面截图，右为文生图样例及其指令编辑结果，中间为 512×2048 全景图" loading="lazy"></div>
+      <figcaption><b>生成与编辑样例。</b>左：手机上做 1024px 的多图指令编辑（界面显示端到端耗时、峰值内存等指标）；右：每组左为文生图结果、右为对它的指令编辑，中间是 512×2048 全景图。<span class="from">来源：论文图 1</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均摘自原文；<span class="src calc">推算</span> 为本页自行计算。</div>
+  </nav>
+
+  <main>
+
+<!-- 01 GLANCE -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">去噪主干</div><div class="stat-num">0.39B</div><div class="stat-sub">混合注意力 DiT，含卷积下 / 上采样 wing</div><span class="src">§4.1.2</span></div>
+    <div class="card stat"><div class="stat-k">文本编码器</div><div class="stat-num sm">Qwen3.5-0.8B</div><div class="stat-sub">末层隐状态 + 任务前缀；端侧 4-bit 量化</div><span class="src">§4.1.1 §4.3.3</span></div>
+    <div class="card stat"><div class="stat-k">VAE</div><div class="stat-num sm">TAEF2 · 2.68M</div><div class="stat-sub">f8c32，蒸馏自 FLUX.2 VAE</div><span class="src">§4.1.1 表 2</span></div>
+    <div class="card stat"><div class="stat-k">总空间压缩</div><div class="stat-num">32×</div><div class="stat-sub">VAE 8× × wing 4×；1024² 目标图 → 32×32 = 1024 个 token</div><span class="src">§4.1.2 · <span class="calc">token 数为推算</span></span></div>
+    <div class="card stat"><div class="stat-k">注意力布局</div><div class="stat-num sm">2 Full + 16 Linear + 2 Full</div><div class="stat-sub">共 20 块；文本走 cross-attention，不进自注意力序列</div><span class="src">§4.1.2</span></div>
+    <div class="card stat"><div class="stat-k">参考图上限</div><div class="stat-num">4 张</div><div class="stat-sub">目标与参考 token 拼接，3D-RoPE (s, y, x) 区分来源</div><span class="src">§4.1.3 图 5</span></div>
+    <div class="card stat"><div class="stat-k">采样步数</div><div class="stat-num">20 → 4</div><div class="stat-sub">on-policy 步数蒸馏，再接 DMD2</div><span class="src">§4.3</span></div>
+    <div class="card stat"><div class="stat-k">iPhone 17 Pro · 1024² · 4 步</div><div class="stat-num">1.926 s</div><div class="stat-sub">文生图端到端；单参考编辑 2.782 s，4 参考 5.333 s</div><span class="src">表 6</span></div>
+    <div class="card stat"><div class="stat-k">GEdit-Bench</div><div class="stat-num">7.40</div><div class="stat-sub">&lt;1B 组最高；4 步版 7.26；BAGEL 7.20</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">训练数据来源 / 规模</div><div class="stat-num sm"><span class="nd">原文未披露</span></div><div class="stat-sub">只给了阶段采样比：任务 6:3:1、分辨率 8:2</div><span class="src">§4.2.1</span></div>
+  </div>
+  <p class="footnote wide">版本说明：arXiv v1 提交于 2026-12-08（UTC 00:03），arXiv 另有 v2、v3（2026-12-10）。本页逐项核对的是 v1 PDF，未比对后续版本差异。</p>
+</section>
+
+<!-- 02 TLDR -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五句话看懂</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>一个 0.39B 主干，三种任务共用一条序列</h3><p>R 张参考图与带噪目标图拼成 <code>[Target | Ref 1 … Ref R]</code>，R = 0 / 1 / &gt;1 分别对应文生图、单图编辑、多图编辑<span class="src">式 4</span>；3D-RoPE 的第一维标来源图，最多支持 4 张参考<span class="src">§4.1.3 图 5</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>生成和编辑分开练，再蒸回一个模型</h3><p>生成专家向服务器端教师做 OPD（加 VGG 与 FM 损失）；编辑专家用冻结的 EditReward 做 ReFL，阈值 b = 2.5<span class="src">§4.2.2</span>。按任务路由的多教师 OPD 合并后，GEdit 7.40、Qwen-Image-Bench 46.0，与两个专家相当<span class="src">表 4a</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>四步蒸馏：先 on-policy 步蒸，再 DMD2</h3><p>直接对 20 步模型做 DMD2，ImgEdit 从 4.05 掉到 3.71、GEdit 从 7.40 掉到 6.93；两阶段方案为 3.83 / 7.26<span class="src">表 4b</span>。论文的解释是：先做步蒸，能在 DMD2 阶段保住编辑能力<span class="src">§5.3.6</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>手机实测：文生图与单参考编辑在 3 秒内</h3><p>iPhone 17 Pro、1024²、4 步：文生图 1.926 s，单参考编辑 2.782 s，4 参考 5.333 s；Xiaomi 15 Pro 4 参考要 44.975 s<span class="src">表 6</span>。iOS 上线性注意力核心必须保留 FP32，在 Apple M2 上测，全 FP16 的像素误差为 12.95%<span class="src">表 5</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>成绩有升有降，数据几乎没披露</h3><p>相对前代 DreamLite，Qwen-Image-Bench 从 40.4 升到 46.0、GEdit 从 6.88 升到 7.40，但 ImgEdit 从 4.11 降到 4.05<span class="src">表 1</span>；&lt;1B 组的 GenEval / DPG 最佳仍是 Looped-DiT-B16†。训练数据的来源、规模、caption 和过滤方式都没有给出。</p></div>
+  </div>
+</section>
+
+<!-- 03 ARCH -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：缩短序列，把多张图放进同一条序列</h2>
+  <p class="sec-intro">由三部分组成：TAEF2 图像自编码器、Qwen3.5-0.8B 文本编码器、0.39B 混合 DiT。改动集中在两处：用卷积 wing 和线性注意力降低每步计算，用 token 拼接加来源感知 RoPE 统一单图与多图条件。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig2.jpg" alt="论文图 2：(a) 文生图、单图编辑、多图编辑三类输入示例；(b) DiT 块；(c) Downsample Wing；下方主干为 Qwen3.5-0.8B 文本编码、TAEF2 编码、Downsample Wing、Softmax / Linear Attention 块、Upsample Wing、TAEF2 解码" loading="lazy"></div>
+    <figcaption><b>整体结构。</b>(a) 三类任务的输入示例：文生图只给文本；单图编辑给 1 张参考图（Ref.）加指令；多图编辑给 Ref.1、Ref.2 加指令。(b) DiT 块：Softmax / Linear 自注意力（带来源感知 3D-RoPE）→ cross-attention（文本 embedding 作 K、V）→ 普通 FFN，时间步 t 经 AdaLN + Gate 注入。下方主干：文本经 Qwen3.5-0.8B 编码后通过 cross-attention 注入；图像经 TAEF2 编码，再由 Downsample Wing 压缩、展平拼接为 <code>[Target | Ref.1 | Ref.2]</code>，依次经过 2 个 softmax 块、16 个线性注意力块、2 个 softmax 块，最后由 Upsample Wing 输出速度 v<sub>θ</sub>，推理时用 TAEF2 解码。(c) Downsample Wing：1×1 Conv → ConvNeXt Block ×3 → 下采样 → ConvNeXt Block ×3 → 下采样，FiLM(t) 注入时间步，并把 skips 传给 Upsample Wing。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 960 330" role="img" aria-label="示意：按任务拼接的视觉序列，以及 2 Full + 16 Linear + 2 Full 的块布局">
+      <text class="hd" x="0" y="18">① 按任务把图像 token 拼成一条序列（目标图与参考图共用 Down Wing）</text>
+      <text class="dg-t" x="0" y="52">文生图 · R = 0</text>
+      <rect class="tok-t" x="180" y="34" width="120" height="26" rx="5"/><text class="dg-t" x="240" y="52" text-anchor="middle">Target（带噪）</text>
+      <text class="dg-t" x="0" y="88">单图编辑 · R = 1</text>
+      <rect class="tok-t" x="180" y="70" width="120" height="26" rx="5"/><text class="dg-t" x="240" y="88" text-anchor="middle">Target（带噪）</text>
+      <rect class="tok-r" x="306" y="70" width="120" height="26" rx="5"/><text class="dg-t" x="366" y="88" text-anchor="middle">Ref 1（干净）</text>
+      <text class="dg-t" x="0" y="124">多图编辑 · 2 ≤ R ≤ 4</text>
+      <rect class="tok-t" x="180" y="106" width="120" height="26" rx="5"/><text class="dg-t" x="240" y="124" text-anchor="middle">Target（带噪）</text>
+      <rect class="tok-r" x="306" y="106" width="120" height="26" rx="5"/><text class="dg-t" x="366" y="124" text-anchor="middle">Ref 1</text>
+      <rect class="tok-r" x="432" y="106" width="120" height="26" rx="5"/><text class="dg-t" x="492" y="124" text-anchor="middle">Ref 2</text>
+      <text class="dg-t" x="576" y="124" text-anchor="middle">…</text>
+      <rect class="tok-r" x="600" y="106" width="120" height="26" rx="5"/><text class="dg-t" x="660" y="124" text-anchor="middle">Ref R</text>
+      <rect class="dg-box" x="744" y="34" width="216" height="98" rx="8"/>
+      <text class="dg-t" x="756" y="56">每个 token 的坐标 (s, y, x)</text>
+      <text class="dg-s" x="756" y="76">s：来源图编号</text>
+      <text class="dg-s" x="756" y="94">(y, x)：空间位置</text>
+      <text class="dg-s" x="756" y="112">→ 3D-RoPE，Full 和 Linear</text>
+      <text class="dg-s" x="756" y="127">注意力中都使用</text>
+
+      <text class="hd" x="0" y="168">② 20 个 Transformer 块：首尾各 2 块 softmax，中间 16 块线性注意力</text>
+      <rect class="dg-box" x="152" y="180" width="655" height="26" rx="6"/>
+      <text class="dg-s" x="479.5" y="197" text-anchor="middle">文本：Qwen3.5-0.8B 末层隐状态（带任务前缀）→ 每块 cross-attention 的 K、V，不进入自注意力序列</text>
+      <rect class="dg-vit" x="0" y="216" width="140" height="54" rx="8"/>
+      <text class="dg-t" x="70" y="238" text-anchor="middle">Down Wing</text>
+      <text class="dg-s" x="70" y="256" text-anchor="middle">ConvNeXt，再压 4×</text>
+      <line class="dg-line-main" x1="140" y1="243" x2="150" y2="243"/>
+      <g>
+        <rect class="blk-f" x="152" y="220" width="28" height="46" rx="4"/><text class="blk-ft" x="166" y="247" text-anchor="middle">F</text>
+        <rect class="blk-f" x="185" y="220" width="28" height="46" rx="4"/><text class="blk-ft" x="199" y="247" text-anchor="middle">F</text>
+        <rect class="blk-l" x="218" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="232" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="251" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="265" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="284" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="298" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="317" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="331" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="350" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="364" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="383" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="397" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="416" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="430" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="449" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="463" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="482" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="496" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="515" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="529" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="548" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="562" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="581" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="595" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="614" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="628" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="647" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="661" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="680" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="694" y="247" text-anchor="middle">L</text>
+        <rect class="blk-l" x="713" y="220" width="28" height="46" rx="4"/><text class="blk-lt" x="727" y="247" text-anchor="middle">L</text>
+        <rect class="blk-f" x="746" y="220" width="28" height="46" rx="4"/><text class="blk-ft" x="760" y="247" text-anchor="middle">F</text>
+        <rect class="blk-f" x="779" y="220" width="28" height="46" rx="4"/><text class="blk-ft" x="793" y="247" text-anchor="middle">F</text>
+      </g>
+      <line class="dg-line-main" x1="807" y1="243" x2="818" y2="243"/>
+      <rect class="dg-vit" x="820" y="216" width="140" height="54" rx="8"/>
+      <text class="dg-t" x="890" y="238" text-anchor="middle">Up Wing</text>
+      <text class="dg-s" x="890" y="256" text-anchor="middle">只还原 Target → v_θ</text>
+      <path class="brk" d="M152 278 v6 h61 v-6"/><text class="dg-s" x="182.5" y="300" text-anchor="middle">Softmax ×2</text>
+      <path class="brk" d="M218 278 v6 h523 v-6"/><text class="dg-s" x="479.5" y="300" text-anchor="middle">Linear ×16 · ϕ(u) = ELU(u) + 1 · RoPE 只作用于分子，分母不旋转</text>
+      <path class="brk" d="M746 278 v6 h61 v-6"/><text class="dg-s" x="776.5" y="300" text-anchor="middle">Softmax ×2</text>
+      <text class="dg-s" x="0" y="324">1024×1024 目标图 → TAEF2 8× → Down Wing 再压 4× → 32×32 = 1024 个 Target token（推算）</text>
+    </svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">简化示意，按 §4.1.2–§4.1.3 的文字绘制，非论文原图。整体结构以上方图 2 为准，这里只把两件事画细：各任务的参考图张数 R 与 token 来源坐标 (s, y, x)，以及首尾 softmax、中间线性注意力的块布局。图 2 中贯穿 Transformer 的 skip connection 正文没有说明连接方式，这里不画；参考图输入分辨率原文未披露，所以多图序列只画相对顺序，不代表长度。</div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>VAE 与文本编码器 <span class="tag">§4.1.1</span></h4><p>TAEF2 是从 FLUX.2 VAE 蒸馏出的小型自编码器：32 通道 latent，8× 下采样，2.68M 参数。文本侧用 Qwen3.5-0.8B 末层隐状态，并照 Qwen-Image 的做法在 prompt 前加任务相关的指令前缀，区分生成和编辑。</p></div>
+    <div class="card mod"><h4>卷积 wing：再压 4× <span class="tag">§4.1.2</span></h4><p>Downsample Wing 由 ConvNeXt 块和两个 stride-2 卷积组成，H×W 图像最终得到 H/32 × W/32 的网格。目标图和参考图共用这一编码器；Upsample Wing 只把 Target token 还原回 latent 分辨率，用于预测速度。</p></div>
+    <div class="card mod"><h4>混合注意力 <span class="tag">§4.1.2</span></h4><p>每块包含视觉自注意力、文本 cross-attention 和 FFN，时间步用 AdaLN + Gate 注入（图 2b）。中间 16 块换成线性注意力，首尾各 2 块保留 full attention。文本不像 MM-DiT 那样拼进自注意力序列，以省掉这部分计算。</p></div>
+    <div class="card mod"><h4>来源感知 3D-RoPE <span class="tag">§4.1.3 式 5</span></h4><p>在线性注意力里，RoPE 会给归一化项带来正负号，导致相互抵消。做法照搬 SANA-Video：RoPE 只作用于分子，分母不旋转；特征映射 ϕ(u) = ELU(u) + 1，δ = 10⁻⁶，线性注意力核心用 FP32 计算。</p></div>
+  </div>
+
+  <h3 class="wide">相对前代 DreamLite 改了什么</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>维度</th><th style="text-align:left">DreamLite</th><th style="text-align:left">DreamLite2</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>主干</td><td style="text-align:left">轻量 U-Net</td><td style="text-align:left">0.39B 混合 DiT + 卷积 wing</td><td>§1</td></tr>
+        <tr><td>编辑输入</td><td style="text-align:left">只支持单张输入图</td><td style="text-align:left">最多 4 张参考图</td><td>§1 · 图 5</td></tr>
+        <tr><td>输出分辨率</td><td style="text-align:left">固定</td><td style="text-align:left">512–1024px，按长宽比分桶；图 1 有 512×2048 全景</td><td>§1 · §4.2.1 · 图 1</td></tr>
+        <tr><td>参数（表 1 Param. 列）</td><td style="text-align:left">0.39B</td><td style="text-align:left">0.39B</td><td>表 1</td></tr>
+        <tr><td>编辑后训练</td><td style="text-align:left">ReFL</td><td style="text-align:left">沿用 ReFL 训练编辑专家，再经多教师 OPD 合并</td><td>§4.2.2 · §4.2.3</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">架构消融：只比了延迟</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig6.jpg" alt="论文图 6：四种架构变体的骨干 GFLOPs 与端到端延迟散点图，(a) 文生图，(b) 单图编辑" loading="lazy"></div>
+    <figcaption><b>四种架构变体的骨干 GFLOPs 与端到端延迟。</b>(a) 文生图；(b) 单图编辑。编辑时序列里多了源图 token，All Full 的延迟增幅比文生图明显得多；去掉 wing 后两项都最慢。<span class="from">来源：论文图 6</span></figcaption>
+  </figure>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>变体</th><th>文生图 E2E</th><th>单图编辑 E2E</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>Ours：2 Full – 16 Linear – 2 Full + wing</td><td>1.044 s</td><td>1.952 s</td></tr>
+        <tr><td>All Linear（20 块全线性）</td><td>0.965 s</td><td>1.775 s</td></tr>
+        <tr><td>All Full（20 块全 softmax）</td><td>1.301 s</td><td>5.115 s</td></tr>
+        <tr><td>w/o Wings（保留注意力布局，去掉 wing）</td><td>12.022 s</td><td>&gt;30 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">数字读自图 6 的标注<span class="src">图 6 · §5.3.1</span>。测速设备、精度和步数原文未写；也没有给四种变体的质量指标。正文说选 hybrid 是因为“质量与延迟的权衡”，但质量这一侧没有数据。</p>
+
+  <details class="more wide">
+    <summary>VAE 选型：三个小型自编码器的重建质量与耗时（表 2）<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>VAE</th><th>Latent</th><th>参数</th><th>rFID ↓</th><th>LPIPS ↓</th><th>PSNR ↑</th><th>SSIM ↑</th><th>Enc (ms)</th><th>Dec (ms)</th><th>Total (ms)</th></tr></thead>
+          <tbody>
+            <tr><td>TAESana</td><td>f32c32</td><td>9.56M</td><td>0.503</td><td>0.139</td><td>26.243</td><td>0.777</td><td>2.24</td><td>11.42</td><td>13.00</td></tr>
+            <tr class="hl"><td>TAEF2（采用）</td><td>f8c32</td><td>2.68M</td><td class="best">0.085</td><td class="best">0.038</td><td class="best">34.956</td><td class="best">0.962</td><td>12.48</td><td>13.02</td><td>25.46</td></tr>
+            <tr><td>TAESDXL</td><td>f8c4</td><td>2.45M</td><td>0.412</td><td>0.128</td><td>28.706</td><td>0.857</td><td>9.87</td><td>10.58</td><td>20.42</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">评测图像为 ImgEdit-Bench 的参考图，1024×1024，FP16，“同一设备”（未写型号）<span class="src">§5.3.2</span>。TAEF2 重建四项全部最好，但总耗时也最长。选它的理由是小脸重建：图 7a（见<a href="#fig7">训练配方节</a>）中 TAESana 人脸形变严重，TAESDXL 五官发糊。● 为原表粗体。</p>
+    </div>
+  </details>
+</section>
+
+<!-- 04 DATA -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：只给了配比，没有来源和规模</h2>
+  <p class="sec-intro">论文没有披露训练数据的来源、规模、caption / 指令的生成方式、过滤规则，也没说合成数据用什么模型生成。本节把能核对的内容全部列出，空缺处标注<span class="nd">原文未披露</span>。值得注意的是：后训练阶段的监督信号大多来自模型自己的采样轨迹，见本节最后一张表。</p></div>
+
+  <h3 class="wide">三类任务数据怎么进入训练</h3>
+  <div class="legend-dots wide"><span>数据侧信息</span><span class="m">预训练课程</span><span class="o">后训练</span></div>
+  <div class="pipe wide">
+    <div class="pipe-head"><span>任务</span><span>来源 / 规模</span><span>预训练中何时出现</span><span>后训练监督</span></div>
+    <div class="pipe-row"><div class="lbl">文生图</div>
+      <div class="chip">来源、规模、caption 方法：<span class="nd">原文未披露</span></div>
+      <div class="chip m">Stage 1 起（256px）→ Stage 2 512px → Stage 3 与编辑联合，512–1024px<span class="src">§4.2.1</span></div>
+      <div class="chip o">SFT（过滤数据 + 合成数据）→ 生成专家：向服务器端教师做 OPD<span class="src">§4.2.2</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">单图编辑</div>
+      <div class="chip">编辑对来源、构造方式、指令写法：<span class="nd">原文未披露</span></div>
+      <div class="chip m">Stage 2 引入，早于多图编辑<span class="src">§4.2.1</span></div>
+      <div class="chip o">SFT → 编辑专家：ReFL + EditReward<span class="src">§4.2.2</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">多图编辑<br>（≤4 参考）</div>
+      <div class="chip">来源、规模、参考图张数分布：<span class="nd">原文未披露</span></div>
+      <div class="chip m">Stage 2 后段引入<span class="src">§4.2.1</span></div>
+      <div class="chip o">与单图共用编辑专家（覆盖单图和多图）<span class="src">§4.2.3</span></div>
+    </div>
+  </div>
+
+  <h3 class="wide">原文给出的两组比例</h3>
+  <div class="card wide" style="padding:14px 18px 12px">
+    <div class="ratio">
+      <div class="rlab"><b>Stage 2 末尾的任务采样比</b><span>T2I : 单图编辑 : 多图编辑 = 6 : 3 : 1<span class="src">§4.2.1</span></span></div>
+      <div class="rbar"><span class="a" style="width:60%">T2I · 6</span><span class="b" style="width:30%">单图编辑 · 3</span><span class="c" style="width:10%">多图 · 1</span></div>
+    </div>
+    <div class="ratio">
+      <div class="rlab"><b>Stage 3 的分辨率采样比</b><span>1024px : 512px = 8 : 2，配合长宽比分桶<span class="src">§4.2.1</span></span></div>
+      <div class="rbar"><span class="a" style="width:80%">1024px · 8</span><span class="b" style="width:20%">512px · 2</span></div>
+    </div>
+    <p class="tbl-note">两组都是<b>采样比例</b>，不是数据量比例；各任务样本总量<span class="nd">原文未披露</span>。Stage 3 的任务配比也没有给出。</p>
+  </div>
+
+  <h3 class="wide">披露情况逐项核对</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table">
+      <thead><tr><th>维度</th><th style="text-align:left">原文怎么说</th><th style="text-align:left">出处</th></tr></thead>
+      <tbody>
+        <tr><td>预训练数据来源与规模</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>编辑对的构造方式</td><td>真实采集、模型合成还是检索配对，<span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>多图编辑 / 涂鸦编辑数据</td><td><span class="nd">原文未披露</span>；只用图 4（涂鸦引导）和图 5（最多 4 参考）展示了能力</td><td>图 4 · 图 5</td></tr>
+        <tr><td>SFT 数据</td><td>“carefully filtered SFT data” 加 “high-quality synthetic data”，生成和编辑联合微调，目的是提升美学和指令遵循</td><td>§4.2.2</td></tr>
+        <tr><td>过滤标准与阈值</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>合成数据的生成模型与占比</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>caption / 编辑指令的标注方式</td><td><span class="nd">原文未披露</span>（用什么模型、长短几档、是否改写都没说）</td><td>—</td></tr>
+        <tr><td>文本侧处理</td><td>照 Qwen-Image 加任务相关的指令前缀；取 Qwen3.5-0.8B 末层隐状态</td><td>§4.1.1</td></tr>
+        <tr><td>任务 / 分辨率配比</td><td>Stage 2 末 6:3:1；Stage 3 1024:512 = 8:2，长宽比分桶</td><td>§4.2.1</td></tr>
+        <tr><td>时间步采样</td><td>logit-normal（同 SD3），并按视觉序列长度做 timestep shifting</td><td>§4.2.1</td></tr>
+        <tr><td>去重、安全过滤、人脸处理</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>评测侧数据</td><td>VAE 重建用 ImgEdit-Bench 参考图；部署精度实验用 seed 2024 加同一个 prompt</td><td>§5.3.2 · §5.4.1</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">后训练的监督信号大多来自模型自己的采样</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>阶段</th><th style="text-align:left">样本从哪来</th><th style="text-align:left">监督信号</th><th style="text-align:left">按公式看：是否用到目标图</th></tr></thead>
+      <tbody>
+        <tr><td>生成专家 OPD</td><td>学生从高斯噪声出发、不带梯度 rollout 20 步，在 k ∈ {10,…,14} 取查询状态</td><td>服务器端教师在同一状态的速度，另加 VGG 感知 / 风格损失和 FM 损失</td><td>OPD 和 VGG 项不用；FM 项要用真实数据<span class="src">式 6–8</span></td></tr>
+        <tr><td>编辑专家 ReFL</td><td>编辑条件 c（指令 + 参考图），在采样到的去噪时刻解码出 x̂</td><td>冻结的 EditReward 打分，经 ReLU 截断，b = 2.5</td><td>式 (9) 只用到条件和模型预测<span class="src">式 9</span></td></tr>
+        <tr><td>多教师 OPD</td><td>学生自己的轨迹，k ∈ {0,…,19}</td><td>按任务路由：T2I 用生成专家，编辑（单图 + 多图）用编辑专家；对齐的是 CFG 之后的速度</td><td>目标函数同式 (8)，含 FM 项<span class="src">§4.2.3</span></td></tr>
+        <tr><td>On-policy 步蒸</td><td>学生沿 4 步调度 rollout，不带梯度</td><td>20 步统一模型从学生状态出发走 5 个细步，到达下一个粗时间步</td><td>不用<span class="src">式 10</span></td></tr>
+        <tr><td>DMD2</td><td>学生样本；fake score 模型在线训练</td><td>冻结统一模型的 score 与 fake score 之差，加对抗损失（权重 λ<sub>adv</sub>）</td><td>对抗损失用什么真实样本：<span class="nd">原文未披露</span><span class="src">式 11</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">最后一列是本页按公式形式做的判断，论文没有单独讨论数据依赖。</p>
+</section>
+
+<!-- 05 TRAIN -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：渐进预训练 → SFT → 双专家 → 多教师合并 → 4 步</h2>
+  <p class="sec-intro">全程使用 flow matching 目标<span class="src">§4.2</span>。主训练的学习率、batch、步数和算力都没有给出；能核对的超参集中在后训练和蒸馏的损失权重与查询步范围。</p></div>
+
+  <h3 class="wide">预训练与 SFT</h3>
+  <div class="flow wide">
+    <div class="card stage"><div class="sid">STAGE 1</div><h4>T2I 预训练 · 256px</h4><dl><dt>任务</dt><dd>仅文生图</dd><dt>目的</dt><dd>文图对齐、物体结构与构图先验</dd><dt>出处</dt><dd>§4.2.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 2</div><h4>T2I + TI2I · 512px</h4><dl><dt>任务</dt><dd>先单图编辑，再加多图编辑</dd><dt>末尾配比</dt><dd>6 : 3 : 1</dd><dt>出处</dt><dd>§4.2.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 3</div><h4>Omni · 512–1024px</h4><dl><dt>任务</dt><dd>生成 + 编辑联合</dd><dt>分辨率</dt><dd>1024 : 512 = 8 : 2，长宽比分桶</dd><dt>出处</dt><dd>§4.2.1</dd></dl></div>
+    <div class="card stage"><div class="sid">SFT</div><h4>联合监督微调</h4><dl><dt>数据</dt><dd>过滤后的 SFT 数据 + 合成数据</dd><dt>作用</dt><dd>美学、指令遵循；作为两个专家的共同起点</dd><dt>出处</dt><dd>§4.2.2</dd></dl></div>
+  </div>
+  <p class="tbl-note wide">各阶段时间步都用 logit-normal 采样，并按序列长度做 timestep shifting<span class="src">§4.2.1</span>。各阶段的迭代数和样本量<span class="nd">原文未披露</span>。</p>
+
+  <h3 class="wide">后训练：分开练，再合并</h3>
+  <div class="post-flow wide">
+    <div class="card stage"><div class="sid">生成专家 · OPD</div><h4>向服务器端教师做 on-policy 蒸馏</h4>
+      <ul>
+        <li>教师是冻结的服务器端模型，用 FLUX.2 VAE，与 TAEF2 的 latent 空间兼容，可以直接监督速度；<b>教师是哪个模型原文未写</b><span class="src">§4.2.2</span></li>
+        <li>照 DanceOPD 的做法：学生不带梯度 rollout，在 k ∈ {10,…,14}（20 步中的第 10–14 步）均匀取查询状态</li>
+        <li>VGG 感知 + 风格损失只在这些 k 上计算；另加 FM 损失，把学生锚定在原训练分布上</li>
+      </ul></div>
+    <div class="card stage"><div class="sid">编辑专家 · RL</div><h4>ReFL + 冻结的 EditReward</h4>
+      <ul>
+        <li>沿用 DreamLite 的 ReFL：解码出 x̂，用 EditReward 打分，梯度穿过 reward 模型和解码路径回传<span class="src">§4.2.2</span></li>
+        <li>目标做 ReLU 截断，b = 2.5，用来稳定训练、减轻 reward hacking</li>
+        <li>与“向服务器端教师做 OPD”相比，RL 的编辑指令遵循更好</li>
+      </ul></div>
+    <div class="card stage"><div class="sid">统一学生 · 多教师 OPD</div><h4>按任务路由的多教师 OPD</h4>
+      <ul>
+        <li>T2I 样本由生成专家监督，编辑样本（单图和多图）由编辑专家监督<span class="src">§4.2.3</span></li>
+        <li>沿用式 (8) 的加权目标；k 在 {0,…,19} 中均匀采样，覆盖完整的 20 步调度</li>
+        <li>学生 CFG 之后的速度对齐相应专家的速度；推理时只保留一个模型</li>
+      </ul></div>
+  </div>
+  <div class="formula wide">
+    L<sub>T2I-OPD</sub> = 1·L<sub>OPD</sub> + 1·L<sub>FM</sub> + 0.02·L<sub>VGG</sub> <span class="c">// 式 (8)，λ 为目标权重</span><br>
+    L<sub>edit-RL</sub> = E[ −max(0, r(c, x̂) − 2.5) ] <span class="c">// 式 (9)，r 来自冻结的 EditReward</span>
+  </div>
+
+  <h4 class="wide">RL 和 OPD 换着用会怎样（表 4a）</h4>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>GenEval ↑</th><th>DPG ↑</th><th>Qwen ↑</th><th class="q">GEdit ↑</th><th class="q">ImgEdit ↑</th><th class="q">RedBench ↑</th></tr></thead>
+      <tbody>
+        <tr><td>RL 训练的专家</td><td>0.76</td><td class="best">86.7</td><td>44.0</td><td class="q">7.36</td><td class="q best">4.12</td><td class="q">3.27</td></tr>
+        <tr><td>OPD 训练的专家</td><td class="best">0.77</td><td>85.7</td><td class="best">46.1</td><td class="q">6.87</td><td class="q">4.03</td><td class="q best">3.32</td></tr>
+        <tr class="hl"><td>统一学生（多教师 OPD）</td><td>0.75</td><td>85.1</td><td>46.0</td><td class="q best">7.40</td><td class="q">4.05</td><td class="q">3.29</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">● 为本页按数值标出的列最佳。按 §5.3.5 的描述，每行的生成三列对应该方法训出的生成专家，编辑三列对应编辑专家<span class="src">§5.3.5</span>。RL 生成专家 DPG 最高，但图 7b 中结构和画质更差；OPD 编辑专家常常不执行编辑指令。统一学生与 OPD 生成专家的 Qwen 只差 0.1，比 RL 编辑专家 GEdit 高 0.04、ImgEdit 低 0.07<span class="src calc">推算</span>。</p>
+
+  <figure class="fig card wide" id="fig7">
+    <div class="img-pad"><img src="figures/pfig7.jpg" alt="论文图 7：(a) 三个小型自编码器的人脸重建对比；(b) RL 与 OPD 训练的专家在文生图和单图编辑上的输出" loading="lazy"></div>
+    <figcaption><b>VAE 重建与两种后训练专家的输出。</b>(a) 三张人物照片的重建，列为原图、TAESana（9.56M）、TAEF2（2.68M）、TAESDXL（2.45M），对应架构节折叠里的表 2。(b) 上排为文生图（猫跃上书架；维多利亚时代女装油画），每组左 RL、右 OPD；下排为单图编辑，指令是 “Add a trail of human footprints next to the tire tracks”，RL 专家的输出加上了脚印，OPD 专家的输出里没有。论文据此得出：生成上 OPD 专家结构更连贯、画质更高，编辑上 RL 专家更能执行指令。<span class="from">来源：论文图 7</span></figcaption>
+  </figure>
+
+  <details class="more wide">
+    <summary>生成专家 OPD 的两组消融：损失项与查询步范围（表 3）<span class="hint">8K iter · Qwen-Image-Bench</span></summary>
+    <div class="body">
+      <div class="grid2">
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>损失</th><th>Quality</th><th>Aesth.</th><th>Align.</th><th>Real. Fid.</th><th>Creat.</th><th>Overall</th></tr></thead>
+            <tbody>
+              <tr><td>OPD</td><td>49.71</td><td>45.93</td><td class="best">44.78</td><td>42.78</td><td>33.14</td><td>44.56</td></tr>
+              <tr><td>OPD + VGG</td><td>49.78</td><td>46.11</td><td>43.42</td><td>43.21</td><td>32.39</td><td>44.18</td></tr>
+              <tr><td>OPD + FM</td><td>49.94</td><td>46.50</td><td>44.08</td><td>43.09</td><td>33.75</td><td>44.68</td></tr>
+              <tr class="hl"><td>OPD + VGG + FM</td><td class="best">50.18</td><td class="best">47.71</td><td>44.21</td><td class="best">43.56</td><td class="best">33.97</td><td class="best">45.17</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>查询步</th><th>Quality</th><th>Aesth.</th><th>Align.</th><th>Real. Fid.</th><th>Creat.</th><th>Overall</th></tr></thead>
+            <tbody>
+              <tr><td>SFT（未做 OPD）</td><td>47.56</td><td>45.65</td><td>43.28</td><td>41.71</td><td>33.59</td><td>43.49</td></tr>
+              <tr class="hl"><td>10–15*</td><td class="best">50.18</td><td class="best">47.71</td><td>44.21</td><td class="best">43.56</td><td class="best">33.97</td><td class="best">45.17</td></tr>
+              <tr><td>0–10</td><td>49.66</td><td>45.89</td><td class="best">44.75</td><td>42.65</td><td>33.61</td><td>44.55</td></tr>
+              <tr><td>5–15</td><td>49.75</td><td>46.27</td><td>44.34</td><td>43.42</td><td>32.81</td><td>44.58</td></tr>
+              <tr><td>0–20</td><td>49.65</td><td>45.39</td><td>43.72</td><td>42.45</td><td>32.63</td><td>44.01</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="tbl-note">* 为主设置；所有范围不含上端点（10–15 即 k = 10…14）。● 为原表粗体。查询步消融中教师和学生的 CFG 都固定为 7.5<span class="src">§5.3.4</span>。只用 OPD 时对齐分最高（44.78），但画质和美学下降；去掉 VGG 或 FM 中任何一项，图 8a 都出现结构不一致<span class="src">§5.3.3</span>。论文的解释是：越早的步监督，学生越被拉向教师分布，而两者差距大，学生跟不上。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">四步蒸馏：两阶段</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>① On-policy 步数蒸馏 <span class="tag">§4.3.1 式 10</span></h4><p>教师是冻结的 20 步统一模型。学生沿 4 步调度 rollout；在粗时间步 t<sub>k</sub>，教师从学生状态出发走 5 个细步到 t<sub>k+1</sub>，学生用一步速度去拟合这段转移。它为后面的 DMD2 提供 4 步初始化。</p></div>
+    <div class="card mod"><h4>② DMD2 精修 <span class="tag">§4.3.2 式 11</span></h4><p>从 ① 的 4 步模型初始化。teacher score 由冻结的统一模型给出，student score 由在线训练的 fake score 模型估计；总损失为 L<sub>DMD</sub> + λ<sub>adv</sub>·L<sub>adv</sub>。λ<sub>adv</sub> 的取值和判别器结构<span class="nd">原文未披露</span>。</p></div>
+  </div>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>方案（均从 20 步基座出发）</th><th>GenEval ↑</th><th>DPG ↑</th><th>Qwen ↑</th><th class="q">GEdit ↑</th><th class="q">ImgEdit ↑</th><th class="q">RedBench ↑</th></tr></thead>
+      <tbody>
+        <tr><td>Base（20 步）</td><td>0.75</td><td>85.1</td><td>46.0</td><td class="q">7.40</td><td class="q">4.05</td><td class="q">3.29</td></tr>
+        <tr><td>直接 DMD2</td><td>0.71 <small class="down">−0.04</small></td><td>84.9 <small class="down">−0.2</small></td><td>43.2 <small class="down">−2.8</small></td><td class="q">6.93 <small class="down">−0.47</small></td><td class="q">3.71 <small class="down">−0.34</small></td><td class="q">3.19 <small class="down">−0.10</small></td></tr>
+        <tr><td>仅 on-policy 步蒸</td><td>0.69 <small class="down">−0.06</small></td><td>83.7 <small class="down">−1.4</small></td><td>44.1 <small class="down">−1.9</small></td><td class="q best">7.45 <small class="up">+0.05</small></td><td class="q best">4.06 <small class="up">+0.01</small></td><td class="q best">3.41 <small class="up">+0.12</small></td></tr>
+        <tr class="hl"><td>两阶段（采用，即 -mobile）</td><td class="best">0.72 <small class="down">−0.03</small></td><td class="best">86.4 <small class="up">+1.3</small></td><td class="best">44.4 <small class="down">−1.6</small></td><td class="q">7.26 <small class="down">−0.14</small></td><td class="q">3.83 <small class="down">−0.22</small></td><td class="q">3.21 <small class="down">−0.08</small></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">数值出自表 4b；相对 Base 的差值为本页计算<span class="src calc">推算</span>。● 标的是三种 4 步方案之间的列最佳。只做步蒸时编辑分最高，但图 9 中局部不自然：换背景后树干被截断、睡觉的猫眼睑形状异常，生成图细节也偏少。最终选了两阶段方案，生成三项都高于仅步蒸，编辑三项都高于直接 DMD2<span class="src">§5.3.6</span>。</p>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>原文给出的超参 <span class="tag ok-tag">已披露</span></h4>
+      <ul>
+        <li>λ<sub>OPD</sub> = λ<sub>FM</sub> = 1，λ<sub>VGG</sub> = 0.02<span class="src">式 8</span></li>
+        <li>生成专家查询步 k ∈ {10,…,14}；多教师 OPD 查询步 k ∈ {0,…,19}<span class="src">§4.2.2–4.2.3</span></li>
+        <li>ReFL 阈值 b = 2.5<span class="src">式 9</span></li>
+        <li>步蒸 20 → 4，教师每个粗步走 5 个细步<span class="src">§4.3.1</span></li>
+        <li>线性注意力 δ = 10⁻⁶，核心用 FP32<span class="src">§4.1.3</span></li>
+        <li>表 3 的 OPD 消融各训 8K iter；查询步消融中 CFG = 7.5<span class="src">§5.3.3–5.3.4</span></li>
+      </ul></div>
+    <div class="card mod"><h4>没给的 <span class="tag nd-tag">原文未披露</span></h4>
+      <ul>
+        <li>各阶段的学习率、batch、优化器、迭代数、算力与训练时长</li>
+        <li>生成专家的服务器端教师是哪个模型</li>
+        <li>ReFL 采样的时间步范围与训练步数</li>
+        <li>λ<sub>adv</sub> 取值、判别器结构</li>
+        <li>推理时的 CFG 设置（20 步和 4 步模型都没写）</li>
+      </ul></div>
+  </div>
+</section>
+
+<!-- 06 EVAL -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：8 个基准与手机实测</h2>
+  <p class="sec-intro">文生图评测用 GenEval、GenEval2、DPG-Bench、Qwen-Image-Bench；编辑评测用 ImgEdit-Bench、GEdit-Bench、REDEdit-Bench（表中记作 RedBench）；另加同一团队提出的 MoI-Bench，同时覆盖生成和单图 / 多图编辑<span class="src">§5.1.1</span>。</p></div>
+
+  <div class="card mod wide"><h4>先看口径 <span class="tag">§5.1.2 · 表 1 注</span></h4>
+    <ul>
+      <li><b>分辨率不同</b>：† = 512px（Mobile-O、Looped-DiT），‡ = 2048px（Qwen-Image-2.1），§ = 768px（Lance），其余 1024px。</li>
+      <li><b>步数</b>：所有模型都用各自的默认推理设置。“DreamLite2” 一行是 20 步统一模型（与表 4 Base Model 数值相同），“DreamLite2-mobile” 是两阶段蒸馏后的 4 步版。端侧实测用的是 4 步版。</li>
+      <li><b>Param. 列</b>：DreamLite2 的 0.39B 只算去噪主干；加上 Qwen3.5-0.8B 文本编码器，约 1.2B<span class="src calc">推算</span>。其他模型这一列怎么计，原文没有说明。</li>
+      <li><b>prompt</b>：Fibo-2.0-dev 和 FLUX.3-Klein 用基准原始 prompt，不做模型专属改写；Mage-Flow、LongCat-Image 的生成和编辑分别用各自的独立模型评测。</li>
+      <li><b>评分模型</b>：GEdit、ImgEdit 等基准用的裁判模型及版本<span class="nd">原文未披露</span>。</li>
+    </ul></div>
+
+<div class="chart-grid wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="GEdit-Bench ↑（轴 0–10）">
+<text class="ch-t" x="0" y="15">GEdit-Bench ↑（轴 0–10）</text><text class="ch-src" x="0" y="30">表 1 · 节选 8 个模型</text>
+<line class="grid-l" x1="132.0" y1="36" x2="132.0" y2="232"/><text class="ch-ax" x="132.0" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="168.4" y1="36" x2="168.4" y2="232"/><text class="ch-ax" x="168.4" y="246" text-anchor="middle">2</text>
+<line class="grid-l" x1="204.8" y1="36" x2="204.8" y2="232"/><text class="ch-ax" x="204.8" y="246" text-anchor="middle">4</text>
+<line class="grid-l" x1="241.2" y1="36" x2="241.2" y2="232"/><text class="ch-ax" x="241.2" y="246" text-anchor="middle">6</text>
+<line class="grid-l" x1="277.6" y1="36" x2="277.6" y2="232"/><text class="ch-ax" x="277.6" y="246" text-anchor="middle">8</text>
+<line class="grid-l" x1="314.0" y1="36" x2="314.0" y2="232"/><text class="ch-ax" x="314.0" y="246" text-anchor="middle">10</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">DreamLite2</text><rect class="bar-q" x="132" y="44" width="134.7" height="15" rx="3"/><text class="ch-val" x="271.7" y="56">7.40</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">DreamLite2-mobile</text><rect class="bar-qi" x="132" y="68" width="132.1" height="15" rx="3"/><text class="ch-val" x="269.1" y="80">7.26</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">DreamLite</text><rect class="bar-o" x="132" y="92" width="125.2" height="15" rx="3"/><text class="ch-val" x="262.2" y="104">6.88</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">Mobile-O†</text><rect class="bar-o" x="132" y="116" width="45.3" height="15" rx="3"/><text class="ch-val" x="182.3" y="128">2.49</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">FLUX.2-klein-4B</text><rect class="bar-o2" x="132" y="140" width="129.9" height="15" rx="3"/><text class="ch-val" x="266.9" y="152">7.14</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">OmniGen2</text><rect class="bar-o2" x="132" y="164" width="123.6" height="15" rx="3"/><text class="ch-val" x="260.6" y="176">6.79</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">BAGEL</text><rect class="bar-o2" x="132" y="188" width="131.0" height="15" rx="3"/><text class="ch-val" x="268.0" y="200">7.20</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Qwen-Image-2.1‡</text><rect class="bar-o2" x="132" y="212" width="144.1" height="15" rx="3"/><text class="ch-val" x="281.1" y="224">7.92</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="ImgEdit-Bench ↑（轴 0–5）">
+<text class="ch-t" x="0" y="15">ImgEdit-Bench ↑（轴 0–5）</text><text class="ch-src" x="0" y="30">表 1 · 节选 8 个模型</text>
+<line class="grid-l" x1="132.0" y1="36" x2="132.0" y2="232"/><text class="ch-ax" x="132.0" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="168.4" y1="36" x2="168.4" y2="232"/><text class="ch-ax" x="168.4" y="246" text-anchor="middle">1</text>
+<line class="grid-l" x1="204.8" y1="36" x2="204.8" y2="232"/><text class="ch-ax" x="204.8" y="246" text-anchor="middle">2</text>
+<line class="grid-l" x1="241.2" y1="36" x2="241.2" y2="232"/><text class="ch-ax" x="241.2" y="246" text-anchor="middle">3</text>
+<line class="grid-l" x1="277.6" y1="36" x2="277.6" y2="232"/><text class="ch-ax" x="277.6" y="246" text-anchor="middle">4</text>
+<line class="grid-l" x1="314.0" y1="36" x2="314.0" y2="232"/><text class="ch-ax" x="314.0" y="246" text-anchor="middle">5</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">DreamLite2</text><rect class="bar-q" x="132" y="44" width="147.4" height="15" rx="3"/><text class="ch-val" x="284.4" y="56">4.05</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">DreamLite2-mobile</text><rect class="bar-qi" x="132" y="68" width="139.4" height="15" rx="3"/><text class="ch-val" x="276.4" y="80">3.83</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">DreamLite</text><rect class="bar-o" x="132" y="92" width="149.6" height="15" rx="3"/><text class="ch-val" x="286.6" y="104">4.11</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">Mobile-O†</text><rect class="bar-o" x="132" y="116" width="85.2" height="15" rx="3"/><text class="ch-val" x="222.2" y="128">2.34</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">FLUX.2-klein-4B</text><rect class="bar-o2" x="132" y="140" width="146.0" height="15" rx="3"/><text class="ch-val" x="283.0" y="152">4.01</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">OmniGen2</text><rect class="bar-o2" x="132" y="164" width="125.2" height="15" rx="3"/><text class="ch-val" x="262.2" y="176">3.44</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">BAGEL</text><rect class="bar-o2" x="132" y="188" width="124.5" height="15" rx="3"/><text class="ch-val" x="261.5" y="200">3.42</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Qwen-Image-2.1‡</text><rect class="bar-o2" x="132" y="212" width="162.7" height="15" rx="3"/><text class="ch-val" x="299.7" y="224">4.47</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="REDEdit-Bench ↑（轴 0–5）">
+<text class="ch-t" x="0" y="15">REDEdit-Bench ↑（轴 0–5）</text><text class="ch-src" x="0" y="30">表 1 · 节选 8 个模型</text>
+<line class="grid-l" x1="132.0" y1="36" x2="132.0" y2="232"/><text class="ch-ax" x="132.0" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="168.4" y1="36" x2="168.4" y2="232"/><text class="ch-ax" x="168.4" y="246" text-anchor="middle">1</text>
+<line class="grid-l" x1="204.8" y1="36" x2="204.8" y2="232"/><text class="ch-ax" x="204.8" y="246" text-anchor="middle">2</text>
+<line class="grid-l" x1="241.2" y1="36" x2="241.2" y2="232"/><text class="ch-ax" x="241.2" y="246" text-anchor="middle">3</text>
+<line class="grid-l" x1="277.6" y1="36" x2="277.6" y2="232"/><text class="ch-ax" x="277.6" y="246" text-anchor="middle">4</text>
+<line class="grid-l" x1="314.0" y1="36" x2="314.0" y2="232"/><text class="ch-ax" x="314.0" y="246" text-anchor="middle">5</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">DreamLite2</text><rect class="bar-q" x="132" y="44" width="119.8" height="15" rx="3"/><text class="ch-val" x="256.8" y="56">3.29</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">DreamLite2-mobile</text><rect class="bar-qi" x="132" y="68" width="116.8" height="15" rx="3"/><text class="ch-val" x="253.8" y="80">3.21</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">DreamLite</text><rect class="bar-o" x="132" y="92" width="109.2" height="15" rx="3"/><text class="ch-val" x="246.2" y="104">3.0</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">Mobile-O†</text><rect class="bar-o" x="132" y="116" width="47.3" height="15" rx="3"/><text class="ch-val" x="184.3" y="128">1.30</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">FLUX.2-klein-4B</text><rect class="bar-o2" x="132" y="140" width="123.8" height="15" rx="3"/><text class="ch-val" x="260.8" y="152">3.40</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">OmniGen2</text><rect class="bar-o2" x="132" y="164" width="95.0" height="15" rx="3"/><text class="ch-val" x="232.0" y="176">2.61</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">BAGEL</text><rect class="bar-o2" x="132" y="188" width="112.5" height="15" rx="3"/><text class="ch-val" x="249.5" y="200">3.09</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Qwen-Image-2.1‡</text><rect class="bar-o2" x="132" y="212" width="150.0" height="15" rx="3"/><text class="ch-val" x="287.0" y="224">4.12</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+</div>
+  <div class="chart-legend wide"><span class="l1">DreamLite2（20 步）</span><span class="l2">DreamLite2-mobile（4 步）</span><span class="l3">端侧 &lt;1B 对照</span><span class="l4">服务器端 ≥2B 对照</span></div>
+  <p class="tbl-note wide">三张图都是编辑基准，都从 0 起画。GEdit 上 DreamLite2 高于 BAGEL（7.20）、FLUX.2-klein-4B（7.14）、OmniGen2（6.79），低于 Qwen-Image-2.1‡（7.92）；ImgEdit 低于前代 DreamLite（4.11），REDEdit 低于 FLUX.2-klein-4B（3.40）。</p>
+
+  <h3 class="wide">主表节选（表 1）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>Param.</th><th>GenEval ↑</th><th>GenEval2 ↑</th><th>DPG ↑</th><th>Qwen ↑</th><th class="q">ImgEdit ↑</th><th class="q">GEdit ↑</th><th class="q">RedBench ↑</th><th>MoI ↑</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="10">服务器端（≥2B）· 节选</td></tr>
+        <tr><td>FLUX.2-klein-9B</td><td>9B</td><td>0.82</td><td>76.4</td><td>85.6</td><td>49.8</td><td class="q">4.23</td><td class="q">7.71</td><td class="q">3.75</td><td>0.81</td></tr>
+        <tr><td>Qwen-Image-2.1<sup>‡</sup></td><td>7B</td><td>0.52</td><td>61.1</td><td>84.4</td><td>54.6</td><td class="q">4.47</td><td class="q">7.92</td><td class="q">4.12</td><td>0.86</td></tr>
+        <tr><td>BAGEL</td><td>7B</td><td>0.82</td><td>70.2</td><td>85.1</td><td>41.6</td><td class="q">3.42</td><td class="q">7.20</td><td class="q">3.09</td><td>0.60</td></tr>
+        <tr><td>OmniGen2</td><td>4B</td><td>0.80</td><td>68.1</td><td>83.6</td><td>41.1</td><td class="q">3.44</td><td class="q">6.79</td><td class="q">2.61</td><td>0.54</td></tr>
+        <tr><td>FLUX.2-klein-4B</td><td>4B</td><td>0.77</td><td>67.1</td><td>82.8</td><td>47.0</td><td class="q">4.01</td><td class="q">7.14</td><td class="q">3.40</td><td>0.74</td></tr>
+        <tr><td>Lance<sup>§</sup></td><td>3B</td><td>0.90</td><td>75.6</td><td>84.7</td><td>42.8</td><td class="q">4.45</td><td class="q">7.30</td><td class="q">2.85</td><td>0.60</td></tr>
+        <tr class="grp"><td colspan="10">端侧（&lt;1B）· 节选</td></tr>
+        <tr><td>Mobile-O<sup>†</sup></td><td>0.5B</td><td>0.74</td><td>60.2</td><td>74.3</td><td>33.8</td><td class="q">2.34</td><td class="q">2.49</td><td class="q">1.30</td><td>0.13</td></tr>
+        <tr><td>Looped-DiT-B16<sup>†</sup></td><td>0.26B</td><td class="best">0.87</td><td class="best">79.0</td><td class="best">86.7</td><td>43.7</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.11</td></tr>
+        <tr><td>DreamLite</td><td>0.39B</td><td>0.72</td><td>66.1</td><td>85.8</td><td>40.4</td><td class="q best">4.11</td><td class="q">6.88</td><td class="q">3.0</td><td>0.52</td></tr>
+        <tr><td>DreamLite-mobile</td><td>0.39B</td><td>0.70</td><td>66.0</td><td>84.7</td><td>41.3</td><td class="q">3.76</td><td class="q">6.66</td><td class="q">2.44</td><td>0.51</td></tr>
+        <tr class="hl"><td>DreamLite2</td><td>0.39B</td><td>0.75</td><td>66.3</td><td>85.1</td><td class="best">46.0</td><td class="q second">4.05</td><td class="q best">7.40</td><td class="q best">3.29</td><td class="best">0.72</td></tr>
+        <tr class="hl"><td>DreamLite2-mobile</td><td>0.39B</td><td>0.72</td><td>65.8</td><td class="second">86.4</td><td class="second">44.4</td><td class="q">3.83</td><td class="q second">7.26</td><td class="q second">3.21</td><td class="second">0.70</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">原表粗体：&lt;1B 组最佳</span><span class="k-2nd">下划线：&lt;1B 组次佳（节选行中可见者）</span><span class="k-q">编辑基准列</span><span>“-” = 不支持编辑</span></div>
+  <ul class="prose">
+    <li><b>对前代</b>：Qwen-Image-Bench 40.4 → 46.0，GEdit 6.88 → 7.40，RedBench 3.0 → 3.29，MoI 0.52 → 0.72；ImgEdit 4.11 → 4.05，DPG 85.8 → 85.1，略降<span class="src">表 1</span>。</li>
+    <li><b>对 Looped-DiT</b>：文生图三项落后于 B16†（0.75 / 66.3 / 85.1 对 0.87 / 79.0 / 86.7）。论文的说法是，Looped-DiT 默认 512px 生成的延迟约为 DreamLite2 1024px 的 9 倍，测量设备没写<span class="src">§5.2.1</span>。</li>
+    <li><b>MoI-Bench 的读法</b>：这个分数同时计入任务覆盖，纯文生图模型只有 0.08–0.12（如 Z-Image 0.12、SANA-0.6B 0.10）。所以 DreamLite2 的 0.72 有一部分来自“支持的任务多”，不完全是画质<span class="src">§5.2.1 · 表 1</span>。</li>
+  </ul>
+
+  <details class="more wide">
+    <summary>表 1 全表：24 个模型 × 8 个基准<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap tall">
+        <table>
+          <thead><tr><th>模型</th><th>Param.</th><th>GenEval</th><th>GenEval2</th><th>DPG</th><th>Qwen</th><th class="q">ImgEdit</th><th class="q">GEdit</th><th class="q">RedBench</th><th>MoI</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="10">服务器端（≥2B）</td></tr>
+            <tr><td>FLUX.2-klein-9B</td><td>9B</td><td>0.82</td><td>76.4</td><td>85.6</td><td>49.8</td><td class="q">4.23</td><td class="q">7.71</td><td class="q">3.75</td><td>0.81</td></tr>
+            <tr><td>Fibo-2.0-dev</td><td>8B</td><td>0.82</td><td>72.8</td><td>87.7</td><td>49.9</td><td class="q">4.16</td><td class="q">7.60</td><td class="q">3.91</td><td>0.84</td></tr>
+            <tr><td>Qwen-Image-2.1<sup>‡</sup></td><td>7B</td><td>0.52</td><td>61.1</td><td>84.4</td><td>54.6</td><td class="q">4.47</td><td class="q">7.92</td><td class="q">4.12</td><td>0.86</td></tr>
+            <tr><td>BAGEL</td><td>7B</td><td>0.82</td><td>70.2</td><td>85.1</td><td>41.6</td><td class="q">3.42</td><td class="q">7.20</td><td class="q">3.09</td><td>0.60</td></tr>
+            <tr><td>LongCat-Image</td><td>6B</td><td>0.87</td><td>77.9</td><td>86.8</td><td>48.1</td><td class="q">4.49</td><td class="q">7.55</td><td class="q">3.91</td><td>0.67</td></tr>
+            <tr><td>Z-Image</td><td>6B</td><td>0.84</td><td>80.7</td><td>86.8</td><td>48.4</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.12</td></tr>
+            <tr><td>FLUX.3-Klein</td><td>6B</td><td>0.78</td><td>77.2</td><td>85.8</td><td>53.1</td><td class="q">3.98</td><td class="q">6.95</td><td class="q">3.77</td><td>0.81</td></tr>
+            <tr><td>OmniGen2</td><td>4B</td><td>0.80</td><td>68.1</td><td>83.6</td><td>41.1</td><td class="q">3.44</td><td class="q">6.79</td><td class="q">2.61</td><td>0.54</td></tr>
+            <tr><td>Mage-Flow</td><td>4B</td><td>0.89</td><td>77.2</td><td>85.1</td><td>47.6</td><td class="q">4.33</td><td class="q">6.98</td><td class="q">3.62</td><td>0.12</td></tr>
+            <tr><td>FLUX.2-klein-4B</td><td>4B</td><td>0.77</td><td>67.1</td><td>82.8</td><td>47.0</td><td class="q">4.01</td><td class="q">7.14</td><td class="q">3.40</td><td>0.74</td></tr>
+            <tr><td>Lance<sup>§</sup></td><td>3B</td><td>0.90</td><td>75.6</td><td>84.7</td><td>42.8</td><td class="q">4.45</td><td class="q">7.30</td><td class="q">2.85</td><td>0.60</td></tr>
+            <tr class="grp"><td colspan="10">轻量（&lt;2B）</td></tr>
+            <tr><td>InternVL-U</td><td>1.7B</td><td>0.85</td><td>73.0</td><td>85.2</td><td>40.7</td><td class="q">3.94</td><td class="q">6.88</td><td class="q">1.45</td><td>0.39</td></tr>
+            <tr><td>SANA-1.6B</td><td>1.6B</td><td>0.67</td><td>58.8</td><td>84.8</td><td>41.8</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.10</td></tr>
+            <tr><td>Hunyuan-DiT</td><td>1.5B</td><td>0.63</td><td>49.6</td><td>78.9</td><td>39.0</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.10</td></tr>
+            <tr><td>MEISSONIC</td><td>1B</td><td>0.54</td><td>41.6</td><td>69.8</td><td>30.1</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.08</td></tr>
+            <tr class="grp"><td colspan="10">端侧（&lt;1B）</td></tr>
+            <tr><td>SANA-0.6B</td><td>0.6B</td><td>0.64</td><td>61.3</td><td>83.6</td><td>38.6</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.10</td></tr>
+            <tr><td>SANA-Sprint</td><td>0.6B</td><td>0.76</td><td>61.1</td><td>81.4</td><td>40.7</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.10</td></tr>
+            <tr><td>Nitro-E-GRPO</td><td>0.3B</td><td>0.70</td><td>57.3</td><td>80.0</td><td>35.1</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.09</td></tr>
+            <tr><td>Mobile-O<sup>†</sup></td><td>0.5B</td><td>0.74</td><td>60.2</td><td>74.3</td><td>33.8</td><td class="q">2.34</td><td class="q">2.49</td><td class="q">1.30</td><td>0.13</td></tr>
+            <tr><td>Looped-DiT-B32<sup>†</sup></td><td>0.26B</td><td class="second">0.85</td><td class="second">75.4</td><td>85.2</td><td>37.5</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.10</td></tr>
+            <tr><td>Looped-DiT-B16<sup>†</sup></td><td>0.26B</td><td class="best">0.87</td><td class="best">79.0</td><td class="best">86.7</td><td>43.7</td><td class="q">-</td><td class="q">-</td><td class="q">-</td><td>0.11</td></tr>
+            <tr><td>DreamLite</td><td>0.39B</td><td>0.72</td><td>66.1</td><td>85.8</td><td>40.4</td><td class="q best">4.11</td><td class="q">6.88</td><td class="q">3.0</td><td>0.52</td></tr>
+            <tr><td>DreamLite-mobile</td><td>0.39B</td><td>0.70</td><td>66.0</td><td>84.7</td><td>41.3</td><td class="q">3.76</td><td class="q">6.66</td><td class="q">2.44</td><td>0.51</td></tr>
+            <tr class="hl"><td>DreamLite2</td><td>0.39B</td><td>0.75</td><td>66.3</td><td>85.1</td><td class="best">46.0</td><td class="q second">4.05</td><td class="q best">7.40</td><td class="q best">3.29</td><td class="best">0.72</td></tr>
+            <tr class="hl"><td>DreamLite2-mobile</td><td>0.39B</td><td>0.72</td><td>65.8</td><td class="second">86.4</td><td class="second">44.4</td><td class="q">3.83</td><td class="q second">7.26</td><td class="q second">3.21</td><td class="second">0.70</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">粗体 / 下划线按原表，只在参数 &lt;1B 的模型中比较。† 512px，‡ 2048px，§ 768px。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">手机实测：测试条件</h3>
+  <div class="card mod wide">
+    <dl class="kv">
+      <dt>设备</dt><dd>iPhone 17 Pro（iOS）、Xiaomi 15 Pro（Android）<span class="src">表 6</span></dd>
+      <dt>设定</dt><dd>1024×1024，4 步；文生图，以及 1–4 张输入图的编辑<span class="src">表 6</span></dd>
+      <dt>iOS 精度</dt><dd>DiT 权重 FP16；线性注意力核心（特征映射、RoPE、矩阵乘）和归一化统计用 FP32；文本编码器 4-bit 仿射量化（group size 64，作用于 token embedding 和 MLP 投影），注意力投影保留 FP16；TAEF2 用 FP16<span class="src">§4.3.3</span>，即表 5 的 Config 10</dd>
+      <dt>Android 精度</dt><dd>DiT 导出为 FP16 图，对 RMSNorm 输入和线性注意力的 K/V 做带补偿的缩放；VAE 用 FP16；文本编码器 4-bit<span class="src">§4.3.3</span></dd>
+      <dt>峰值内存</dt><dd>取每次运行采样峰值的均值；iOS 用 physical footprint，Android 用进程 PSS，两者不可直接比较<span class="src">§5.4.2</span></dd>
+      <dt>E2E 口径</dt><dd>§5.4.1 在 Apple M2 上定义为：从 prompt 处理到内存内 PNG 编码，不含模型加载、编译、预热和写文件；1 次预热后测 3 次取均值。手机端是否沿用同一协议，原文没有明说</dd>
+      <dt>运行时</dt><dd>手机端用的推理框架和计算单元<span class="nd">原文未披露</span>（M2 精度实验用 Core ML ALL）</dd>
+      <dt>其他</dt><dd>是否开 CFG、参考图输入分辨率、发热 / 电量状态：<span class="nd">原文未披露</span></dd>
+    </dl>
+  </div>
+
+  <div class="card lat-wrap wide">
+<div class="scroll-x"><svg class="chart" viewBox="0 0 720 300" role="img" aria-label="四步 1024×1024 端到端延迟（秒）：iPhone 17 Pro 与 Xiaomi 15 Pro">
+<text class="ch-t" x="0" y="15">端到端延迟（s，轴从 0 起）· 4 步 · 1024×1024</text><text class="ch-src" x="0" y="30">表 6 · E2E 列</text>
+<line class="grid-l" x1="112.0" y1="40" x2="112.0" y2="270"/><text class="ch-ax" x="112.0" y="284" text-anchor="middle">0</text>
+<line class="grid-l" x1="224.0" y1="40" x2="224.0" y2="270"/><text class="ch-ax" x="224.0" y="284" text-anchor="middle">10</text>
+<line class="grid-l" x1="336.0" y1="40" x2="336.0" y2="270"/><text class="ch-ax" x="336.0" y="284" text-anchor="middle">20</text>
+<line class="grid-l" x1="448.0" y1="40" x2="448.0" y2="270"/><text class="ch-ax" x="448.0" y="284" text-anchor="middle">30</text>
+<line class="grid-l" x1="560.0" y1="40" x2="560.0" y2="270"/><text class="ch-ax" x="560.0" y="284" text-anchor="middle">40</text>
+<line class="grid-l" x1="672.0" y1="40" x2="672.0" y2="270"/><text class="ch-ax" x="672.0" y="284" text-anchor="middle">50</text>
+<line class="mark3" x1="145.6" y1="30" x2="145.6" y2="270"/><text class="ch-mark" x="149.6" y="38">3 s</text>
+<text class="ch-lbl" x="104" y="66" text-anchor="end">T2I</text>
+<rect class="bar-q" x="112" y="48" width="21.6" height="14" rx="3"/><text class="ch-val" x="138.6" y="59">1.926</text>
+<rect class="bar-o2" x="112" y="65" width="23.2" height="14" rx="3"/><text class="ch-val" x="140.2" y="76">2.069</text>
+<text class="ch-lbl" x="104" y="112" text-anchor="end">编辑 · 1 参考</text>
+<rect class="bar-q" x="112" y="94" width="31.2" height="14" rx="3"/><text class="ch-val" x="148.2" y="105">2.782</text>
+<rect class="bar-o2" x="112" y="111" width="76.9" height="14" rx="3"/><text class="ch-val" x="193.9" y="122">6.866</text>
+<text class="ch-lbl" x="104" y="158" text-anchor="end">编辑 · 2 参考</text>
+<rect class="bar-q" x="112" y="140" width="41.3" height="14" rx="3"/><text class="ch-val" x="158.3" y="151">3.685</text>
+<rect class="bar-o2" x="112" y="157" width="119.4" height="14" rx="3"/><text class="ch-val" x="236.4" y="168">10.659</text>
+<text class="ch-lbl" x="104" y="204" text-anchor="end">编辑 · 3 参考</text>
+<rect class="bar-q" x="112" y="186" width="53.4" height="14" rx="3"/><text class="ch-val" x="170.4" y="197">4.771</text>
+<rect class="bar-o2" x="112" y="203" width="355.0" height="14" rx="3"/><text class="ch-val" x="472.0" y="214">31.695</text>
+<text class="ch-lbl" x="104" y="250" text-anchor="end">编辑 · 4 参考</text>
+<rect class="bar-q" x="112" y="232" width="59.7" height="14" rx="3"/><text class="ch-val" x="176.7" y="243">5.333</text>
+<rect class="bar-o2" x="112" y="249" width="503.7" height="14" rx="3"/><text class="ch-val" x="620.7" y="260">44.975</text>
+<line class="axis" x1="112" y1="40" x2="112" y2="270"/></svg></div>
+    <div class="chart-legend"><span class="l1">iPhone 17 Pro</span><span class="l4">Xiaomi 15 Pro</span><span class="l5">橙色虚线 = 论文宣称的 3 秒</span></div>
+  </div>
+  <p class="tbl-note wide">“1024² 生成与编辑 3 秒内”只对 iPhone 上的文生图（1.926 s）和单参考编辑（2.782 s）成立；2–4 参考是 3.685–5.333 s<span class="src">表 6</span>。Android 上 DiT 单步耗时从 2 参考的 2.456 s 跳到 3 参考的 7.660 s，论文也承认多图编辑在 Android 上还需要优化<span class="src">§5.4.2</span>。</p>
+
+  <details class="more wide">
+    <summary>表 6 全表：各模块耗时与峰值内存<span class="hint">秒 / MiB</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>任务</th><th>文本编码</th><th>VAE 编码</th><th>DiT（4 步）</th><th>DiT（每步）</th><th>VAE 解码</th><th>峰值内存</th><th>E2E</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="8">iPhone 17 Pro</td></tr>
+            <tr><td>T2I</td><td>0.045</td><td>–</td><td>0.953</td><td>0.238</td><td>0.277</td><td>1791.0</td><td>1.926</td></tr>
+            <tr><td>I2I（1 参考）</td><td>0.054</td><td>0.139</td><td>1.624</td><td>0.406</td><td>0.281</td><td>2458.0</td><td>2.782</td></tr>
+            <tr><td>I2I（2 参考）</td><td>0.057</td><td>0.241</td><td>2.410</td><td>0.603</td><td>0.280</td><td>2507.0</td><td>3.685</td></tr>
+            <tr><td>I2I（3 参考）</td><td>0.064</td><td>0.380</td><td>3.250</td><td>0.813</td><td>0.304</td><td>2615.0</td><td>4.771</td></tr>
+            <tr><td>I2I（4 参考）</td><td>0.110</td><td>0.579</td><td>4.371</td><td>1.093</td><td>0.173</td><td>2859.0</td><td>5.333</td></tr>
+            <tr class="grp"><td colspan="8">Xiaomi 15 Pro</td></tr>
+            <tr><td>T2I</td><td>0.362</td><td>–</td><td>1.558</td><td>0.389</td><td>0.133</td><td>1385.3</td><td>2.069</td></tr>
+            <tr><td>I2I（1 参考）</td><td>0.547</td><td>0.051</td><td>6.142</td><td>1.535</td><td>0.078</td><td>1440.3</td><td>6.866</td></tr>
+            <tr><td>I2I（2 参考）</td><td>0.597</td><td>0.108</td><td>9.827</td><td>2.456</td><td>0.057</td><td>1455.3</td><td>10.659</td></tr>
+            <tr><td>I2I（3 参考）</td><td>0.696</td><td>0.171</td><td>30.643</td><td>7.660</td><td>0.077</td><td>1437.9</td><td>31.695</td></tr>
+            <tr><td>I2I（4 参考）</td><td>1.500</td><td>0.239</td><td>43.048</td><td>10.760</td><td>0.077</td><td>1502.5</td><td>44.975</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <details class="more wide">
+    <summary>表 5：Apple M2 上的部署精度消融（Core ML ALL，VAE 均为 FP16）<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Config</th><th>文本编码器</th><th>文本侧 FP16 模块</th><th>DiT</th><th>DiT 侧 FP32 模块</th><th>大小 (MiB)</th><th>E2E (s)</th><th>峰值 (MiB)</th><th>MAE (%)</th></tr></thead>
+          <tbody>
+            <tr><td>Reference</td><td>FP16</td><td>全部</td><td>FP32</td><td>全部</td><td>2934.80</td><td>3.392</td><td>4543.45</td><td>0.00</td></tr>
+            <tr class="grp"><td colspan="9">DiT 精度</td></tr>
+            <tr><td>1</td><td>FP16</td><td>全部</td><td>FP16</td><td>–</td><td>2196.23</td><td>1.964</td><td>2922.58</td><td>12.95</td></tr>
+            <tr><td>2</td><td>FP16</td><td>全部</td><td>FP16</td><td>线性注意力核心</td><td>2196.35</td><td>2.416</td><td>3338.84</td><td>1.75</td></tr>
+            <tr><td>3</td><td>FP16</td><td>全部</td><td>W8A16</td><td>线性注意力核心</td><td>1828.20</td><td>2.410</td><td>3872.44</td><td>2.47</td></tr>
+            <tr><td>4</td><td>FP16</td><td>全部</td><td>W8A8</td><td>线性注意力核心</td><td>1828.67</td><td>–</td><td>–</td><td>–</td></tr>
+            <tr class="grp"><td colspan="9">文本编码器量化</td></tr>
+            <tr><td>5</td><td>MLX4</td><td>–</td><td>FP16</td><td>线性注意力核心</td><td>1165.65</td><td>2.496</td><td>2195.13</td><td>14.07</td></tr>
+            <tr><td>6</td><td>MLX4</td><td>–</td><td>W8A16</td><td>线性注意力核心</td><td>797.49</td><td>2.057</td><td>2913.95</td><td>13.83</td></tr>
+            <tr class="grp"><td colspan="9">选择性保留 FP16</td></tr>
+            <tr><td>7</td><td>MLX4</td><td>Embedding</td><td>W8A16</td><td>线性注意力核心</td><td>1146.09</td><td>1.984</td><td>3253.87</td><td>16.28</td></tr>
+            <tr><td>8</td><td>MLX4</td><td>MLP 投影</td><td>W8A16</td><td>线性注意力核心</td><td>1159.72</td><td>2.099</td><td>3460.30</td><td>11.31</td></tr>
+            <tr><td>9</td><td>MLX4</td><td>注意力投影</td><td>W8A16</td><td>线性注意力核心</td><td>1117.39</td><td>2.016</td><td>3187.74</td><td>6.17</td></tr>
+            <tr class="hl"><td>10（iOS 采用）</td><td>MLX4</td><td>注意力投影</td><td>FP16</td><td>线性注意力核心</td><td>1485.55</td><td>2.190</td><td>2480.68</td><td>6.24</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">“–” 表示部署失败（Config 4 W8A8）。所有配置用同一个 prompt、seed 2024，误差为相对 Reference 的 RGB 平均绝对误差（正文称 nMAE）<span class="src">§5.4.1</span>。全 FP16 时人脸变平滑、变形（12.95%）；线性注意力核心保留 FP32 后降到 1.75%。文本编码器 4-bit 量化把误差推到 13.83%，注意力投影恢复 FP16 后降到 6.17%，相对降低 55.4%，峰值内存 +9.4%。Config 10 误差与 9 相近（6.24%），峰值内存更低（2480.68 对 3187.74 MiB）。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">定性对比</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig4.jpg" alt="论文图 4：单图编辑对比，五条指令分别为去掉眼镜、韩式水光肌妆容、把狗的发型改成两侧丸子头、给人物右手加手提包、在用户涂鸦的位置生成粉色玫瑰" loading="lazy"></div>
+    <figcaption><b>单图编辑对比。</b>列依次为输入图、Qwen-Image-2.1、BAGEL、OmniGen2、FLUX.2-klein-4B、Lance、DreamLite、DreamLite2。五行指令依次为：去掉眼镜、韩式水光肌妆容、把狗的发型改成两侧丸子头、给人物右手加手提包、在标记位置生成粉色玫瑰丛。最后一行是涂鸦引导编辑：粉色笔迹直接画在输入图上，指令是 “Generate real pink rose clusters at the positions I marked.”<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/pfig5.jpg" alt="论文图 5：多图编辑对比，四条指令分别为把自行车放到长椅旁、按参考图的几何风格重绘、把两个男孩放进沙坑、把三只动物加到跑道上" loading="lazy"></div>
+    <figcaption><b>多图编辑对比。</b>最左为输入图（带编号），其后依次为 Fibo-2.0-dev、Qwen-Image-2.1、BAGEL、OmniGen2、FLUX.2-klein-4B、Lance、DreamLite2。四行依次为：把图 2 的自行车放到图 1 的长椅旁、按图 2 的几何风格重绘图 1、把两个男孩放进沙坑、把图 2–4 的三只动物放到图 1 的乌龟旁。指令用 “image 1 / image 2 …” 指代各张输入；最后一行有 4 张输入。<span class="from">来源：论文图 5</span></figcaption>
+  </figure>
+  <details class="more wide">
+    <summary>文生图定性对比（图 3）<span class="hint">8 个模型 × 7 个 prompt · 展开</span></summary>
+    <div class="body">
+      <figure class="fig card wide">
+        <div class="img-pad"><img src="figures/pfig3.jpg" alt="论文图 3：七组文生图 prompt 下八个模型的生成结果对比" loading="lazy"></div>
+        <figcaption><b>文生图对比。</b>列从左到右依次为 Qwen-Image-2.1、OmniGen2、FLUX.2-klein-4B、Lance、SANA-0.6B、Mobile-O、DreamLite、DreamLite2；prompt 写在每行下方。论文着重比较的是人像：与 Mobile-O、SANA、DreamLite 相比，DreamLite2 的人脸结构更连贯。<span class="from">来源：论文图 3</span></figcaption>
+      </figure>
+    </div>
+  </details>
+</section>
+
+<!-- 07 NOVEL -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+  <p class="sec-intro">OPD、多教师 OPD、DMD2、线性注意力里的 RoPE 处理都来自已有工作（DanceOPD、Poly-OPD、DMD2、SANA-Video）。新意主要在于把它们组合成一套端侧方案，并用消融说明组合方式的取舍。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>端侧把多图编辑做进同一个 0.39B 模型</h4><p>目标 token 和参考 token 拼成一条序列，来源编号写进 3D-RoPE，单图、多图编辑和文生图共用一套接口；表 6 给出了 1–4 参考在两台手机上的实测。</p><p class="why">可核对：§4.1.3、图 5、表 6。论文举例：SnapGen / SnapGen++ 只做文生图，DreamLite 的编辑只支持单张输入、固定分辨率<span class="src">§1</span>。</p></div>
+    <div class="card nv"><h4>卷积 wing 加 2F-16L-2F 布局，总压缩 32×</h4><p>在 VAE 8× 之上再压 4×，1024² 目标图只剩 1024 个 token<span class="src calc">推算</span>；线性注意力只用在中间 16 块。</p><p class="why">可核对：图 6，去掉 wing 后文生图从 1.044 s 涨到 12.022 s；编辑时 All Full 为 5.115 s，hybrid 为 1.952 s。但没有质量对比。</p></div>
+    <div class="card nv"><h4>按任务选后训练目标，再用任务路由合并</h4><p>生成用 OPD（异构的服务器端教师），编辑用 RL（EditReward），两个专家冻结后，按任务把监督路由给统一学生。</p><p class="why">可核对：表 4a。RL 编辑专家 GEdit 7.36，OPD 编辑专家 6.87；统一学生 GEdit 7.40、Qwen 46.0。</p></div>
+    <div class="card nv"><h4>异构教师 OPD 的稳定做法：只在中段查询，加 VGG 和 FM 锚定</h4><p>学生与教师架构不同、分布差距大。只在第 10–14 步查询教师，同时加 VGG 感知 / 风格损失和 FM 损失。</p><p class="why">可核对：表 3。完整损失的 Overall 为 45.17，只用 OPD 为 44.56；10–15 步为 45.17，0–20 步为 44.01。都是 8K iter 的短训结果。</p></div>
+    <div class="card nv"><h4>先步蒸、后 DMD2，保住编辑能力</h4><p>用 on-policy 步数蒸馏给 DMD2 提供 4 步初始化，而不是直接从 20 步模型开始做 DMD2。</p><p class="why">可核对：表 4b。编辑三项上，两阶段（7.26 / 3.83 / 3.21）都高于直接 DMD2（6.93 / 3.71 / 3.19），但低于仅步蒸（7.45 / 4.06 / 3.41）。</p></div>
+  </div>
+</section>
+
+<!-- 08 IMPLICATIONS -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">每条先写论文的做法（带出处），再给一条可迁移的做法。灰底框里的内容都是<b>迁移建议，不是论文内容</b>。这篇的数据披露很少，所以可借鉴的主要在监督信号设计、蒸馏验收和评测口径上。</p>
+
+    <div class="impl-group">编辑数据构建</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>编辑任务按难度分段混入，记录采样比</h4>
+        <p class="paper">论文：Stage 2 先在 512px 继续训 T2I，再依次引入单图编辑和多图编辑，阶段末 T2I : 单图 : 多图 = 6 : 3 : 1；Stage 3 再按 1024 : 512 = 8 : 2 混分辨率<span class="src">§4.2.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>把“任务采样比”当作阶段超参，写进训练配置和数据卡，而不只记数据量。每引入一类新任务（如多图），回测 T2I 和单图编辑指标，确认没有回退；论文没有给这类回退数据，需要自己测。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>后训练准备“条件集”，不一定要目标图</h4>
+        <p class="paper">论文：ReFL 目标式 (9) 只依赖条件 c（指令 + 参考图）和模型预测；OPD 式 (6) 在学生自己的轨迹上取状态。多教师 OPD 沿用式 (8)，其中 FM 项仍需要真实数据<span class="src">§4.2.2–4.2.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>成对编辑数据成本高，可集中用于预训练和 SFT；RL / OPD 阶段另建“源图 + 指令 + 参考图张数”的条件集，按编辑类型、参考图张数、人脸大小分层抽样。条件集的覆盖面决定 reward 能推动哪些能力。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>多图指令统一用图号指代</h4>
+        <p class="paper">论文：图 5 的指令都按编号写，例如 “Add the bicycle in image 2 against the target bench in image 1”“Keep image 1 as the base. Add the squirrel from image 2…”；模型侧用 3D-RoPE 的来源维 s 区分每张图<span class="src">图 5 · §4.1.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多图编辑数据的指令模板固定用 “image N”，并保证 N 与输入顺序（也就是来源编号）严格一致。做参考图顺序增强时，同步改写指令里的编号；论文没说明是否这样做，需要自己加校验脚本。</p></div>
+      <div class="impl"><h4><span class="ix">D4</span>涂鸦引导编辑：笔迹直接画在输入图上</h4>
+        <p class="paper">论文：图 4 里粉色笔迹直接画在源图上，指令为 “Generate real pink rose clusters at the positions I marked.”；架构没有单独的 mask 通道，对应的训练数据<span class="nd">原文未披露</span><span class="src">图 4 · §5.2.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>可以从已有局部编辑对的编辑区域自动生成手绘风格的轮廓或涂抹，叠到源图上，指令改写成“在我标记的位置…”。评测时单列一项“输出中是否残留笔迹”。</p></div>
+    </div>
+
+    <div class="impl-group">奖励与蒸馏</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">R1</span>编辑 reward 做截断，阈值按分布定</h4>
+        <p class="paper">论文：冻结的 EditReward 给出标量分 r，目标为 −max(0, r − b)，b = 2.5，用于稳定训练、减轻 reward hacking；r &lt; b 的样本不产生梯度<span class="src">式 9</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>先在 SFT 模型的输出上画出 reward 分布，用分位数来定 b，不要直接拍一个数。训练中监控被截断样本的占比：长期过高说明 reward 和条件集分布不匹配，RL 只在少数容易样本上起作用。</p></div>
+      <div class="impl"><h4><span class="ix">R2</span>编辑 RL 至少用两套基准加人看</h4>
+        <p class="paper">论文：RL 编辑专家 GEdit 7.36、ImgEdit 4.12，均高于 OPD 编辑专家（6.87 / 4.03）；但 RedBench 上 OPD 更高（3.32 对 3.27）。RL 生成专家 DPG 最高，图 7b 中画质却更差<span class="src">表 4a · §5.3.5</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 RL 的验收不能只看与 reward 同源的那一个基准。至少用两套口径不同的编辑基准互相印证，再配一组固定样例人工看，重点看“改了没有”和“没改的地方坏了没有”。</p></div>
+      <div class="impl"><h4><span class="ix">R3</span>多个专家按任务路由，蒸回一个模型</h4>
+        <p class="paper">论文：T2I 样本由生成专家监督，编辑样本（单图和多图）由编辑专家监督；查询步覆盖全部 20 步，对齐的是 CFG 之后的速度。统一学生 GEdit 7.40（RL 专家 7.36），Qwen 46.0（OPD 专家 46.1）<span class="src">§4.2.3 · 表 4a</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑子能力（人像精修、换背景、加物体等）各自 RL 出专家后，可以按任务标签路由蒸回一个模型，代替把多个 reward 加权混在一次 RL 里。合并后逐项和各专家对比，列出掉点项再决定要不要补数据。</p></div>
+      <div class="impl"><h4><span class="ix">R4</span>蒸馏版的编辑验收：分数加局部伪影</h4>
+        <p class="paper">论文：直接 DMD2 让 GEdit 从 7.40 降到 6.93；仅步蒸的编辑分最高（7.45），但图 9 出现截断的树干和异常的眼睑；最终采用的两阶段为 7.26<span class="src">表 4b · §5.3.6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>少步蒸馏模型要单独跑编辑基准，并对局部伪影做专项检查（结构截断、五官形变、边缘接缝）。论文里编辑分最高的方案最后被定性结果否掉了，说明光看基准分选蒸馏方案不够。</p></div>
+    </div>
+
+    <div class="impl-group">评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>对比表标清分辨率、步数、是否蒸馏</h4>
+        <p class="paper">论文：用 † ‡ § 标出 512 / 2048 / 768px，其余为 1024px；各模型用默认推理设置；DreamLite2 的 20 步版和 4 步 -mobile 版分两行列出<span class="src">表 1 · §5.1.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>内部编辑评测表固定加四列：输出分辨率、步数、是否蒸馏、是否改写 prompt。端侧或蒸馏模型同时报“蒸馏前”和“蒸馏后”两行，否则对比服务器端大模型时口径说不清。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>任务覆盖分和质量分分开报</h4>
+        <p class="paper">论文：MoI-Bench 把任务覆盖计入总分，纯文生图模型只得 0.08–0.12；该基准由同一团队提出<span class="src">§5.1.1 · 表 1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>自建产品向的编辑基准时，“支持哪些任务”和“每个任务做得多好”分两张表，总分只作附加；否则支持的任务多会被误读成画得更好。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>VAE 选型用编辑源图测小脸重建</h4>
+        <p class="paper">论文：用 ImgEdit-Bench 参考图做重建评测，TAEF2 的 rFID 0.085、PSNR 34.956，四项最佳；选型理由是小脸重建，因为编辑时要保住人脸外观<span class="src">表 2 · §5.3.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>换 VAE 或量化 decoder 前，用自家编辑测试集的源图按人脸大小分档做重建，人脸区域单独算 PSNR / LPIPS。重建误差就是未编辑区域保真度的上限。</p></div>
+      <div class="impl"><h4><span class="ix">E4</span>端侧导出的回归门禁：固定 seed 对比参考图</h4>
+        <p class="paper">论文：同一 prompt、seed 2024，报告相对 FP32 参考图的 RGB 误差；全 FP16 为 12.95%，线性注意力核心保留 FP32 后为 1.75%；文本编码器 4-bit 为 13.83%，恢复注意力投影 FP16 后为 6.17%<span class="src">表 5 · §5.4.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>把“固定 seed、固定输入，与 FP32 参考的像素误差”作为导出门禁，但用例要扩展到人像和多参考编辑（论文只用了一个文生图 prompt）。量化文本编码器后，再跑一遍编辑指令遵循的子集，因为指令语义的损失不一定体现在像素误差上。</p></div>
+    </div>
+
+    <div class="impl-group">caption / 文本条件</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>用任务前缀区分“描述画面”和“描述改动”</h4>
+        <p class="paper">论文：照 Qwen-Image 的做法，在 prompt 前加任务相关的指令前缀，区分生成和编辑；文本特征取 Qwen3.5-0.8B 末层隐状态<span class="src">§4.1.1</span>。caption 或指令怎么生成<span class="nd">原文未披露</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>T2I caption 和编辑指令混训时，前缀模板要做版本管理并写进数据卡；评测和线上推理必须用同一套前缀，否则文本侧分布偏移会被误判为模型退化。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS &amp; DOUBTS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>数据几乎不披露。</b>来源、规模、caption / 指令的生成方式、过滤规则、合成数据的生成模型和占比、去重都没给，只有采样比 6:3:1 和 8:2<span class="src">§4.2.1–4.2.2</span>。数据对结果的贡献无法拆分。</li>
+    <li class="key"><b>开源与许可证未披露。</b>论文只给了项目页，没有提到权重或代码是否发布。</li>
+    <li><b>生成专家的教师没有点名。</b>只说是一个“使用 FLUX.2 VAE 的冻结服务器端模型”<span class="src">§4.2.2</span>，生成质量的上限来自哪里无法核对。</li>
+    <li><b>主训练超参和算力缺失。</b>学习率、batch、各阶段步数、GPU 规模、λ<sub>adv</sub> 都没给；OPD 的两组消融（表 3）只训 8K iter，表 4 消融的训练长度没写<span class="src">§5.3.3–5.3.5</span>。</li>
+    <li><b>架构消融只有延迟。</b>图 6 只比较延迟和 GFLOPs，没有质量指标，测速设备也没写；“质量与延迟的权衡”缺少质量这一侧的数据<span class="src">§5.3.1</span>。</li>
+    <li><b>“3 秒内”有适用范围。</b>只对 iPhone 上的文生图（1.926 s）和单参考编辑（2.782 s）成立；2–4 参考为 3.685–5.333 s，Xiaomi 15 Pro 单参考 6.866 s、4 参考 44.975 s<span class="src">表 6</span>。</li>
+    <li><b>摘要措辞比表格强。</b>摘要说优于现有端侧模型，但表 1 中 &lt;1B 组 GenEval / GenEval2 / DPG 的最佳是 Looped-DiT-B16†，ImgEdit 最佳是前代 DreamLite（4.11 对 4.05）。论文用 Looped-DiT 约 9 倍的延迟来解释，测量设备没写<span class="src">§5.2.1</span>。</li>
+    <li><b>对比口径不一。</b>对比模型的输出分辨率从 512 到 2048px 不等，步数按各自默认；Param. 列中 DreamLite2 只计去噪主干；GEdit、ImgEdit 等的裁判模型没写<span class="src">§5.1.2 · 表 1</span>。</li>
+    <li><b>MoI-Bench 与作者同源，总分含覆盖。</b>参考文献 [24] 的作者与本文重叠；纯文生图模型约 0.1 分，说明总分很大一部分由任务覆盖决定<span class="src">§5.1.1 · 表 1</span>。</li>
+    <li><b>最终蒸馏方案的编辑分低于备选。</b>与仅步蒸相比，两阶段的 GEdit 7.45 → 7.26、ImgEdit 4.06 → 3.83、RedBench 3.41 → 3.21，取舍依据只是图 9 的定性样例，没有人评或细节类量化指标<span class="src">表 4b</span>。</li>
+    <li><b>正文与表格有一处不一致。</b>正文说 RL 编辑专家指令遵循更强，但表 4a 的 RedBench 上 OPD 专家更高（3.32 对 3.27）<span class="src">§5.3.5 · 表 4a</span>。</li>
+    <li><b>表 2 有一处数字对不上。</b>TAESana 的 Total 为 13.00 ms，而 Encoder + Decoder = 2.24 + 11.42 = 13.66 ms<span class="src calc">推算</span>；VAE 测速设备也没写<span class="src">表 2</span>。</li>
+    <li><b>论文自述的局限。</b>长文本渲染弱：多文本区域和艺术字常出现漏字、错字、字形畸变（图 11b）；模型侧重人像生成和局部编辑<span class="src">§6</span>。</li>
+  </ul>
+</section>
+
+<!-- 10 FIGS -->
+<section class="sec" id="figs">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>编号</th><th>页码</th><th style="text-align:left">内容</th><th style="text-align:left">本页位置</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">本页引用的论文原图</td></tr>
+        <tr><td>图 1</td><td>p.2</td><td>生成与编辑样例：左为手机端多图编辑界面，右为文生图及其编辑结果，含 512×2048 全景</td><td><a href="#">页首</a></td></tr>
+        <tr><td>图 2</td><td>p.5</td><td>架构总览：(a) 三类任务输入示例、(b) DiT 块、(c) Downsample Wing，以及主干</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 6</td><td>p.12</td><td>架构变体：骨干 GFLOPs 与端到端延迟</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 7</td><td>p.13</td><td>(a) VAE 小脸重建；(b) RL 与 OPD 专家的输出对比</td><td><a href="#fig7">训练配方</a></td></tr>
+        <tr><td>图 4</td><td>p.9</td><td>单图编辑定性对比，5 条指令，含涂鸦引导编辑</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 5</td><td>p.10</td><td>多图编辑定性对比，4 条指令，最多 4 张输入</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 3</td><td>p.7</td><td>文生图定性对比，8 个模型 × 7 个 prompt</td><td><a href="#eval">评测 · 折叠</a></td></tr>
+        <tr class="grp"><td colspan="4">只做文字转述的图</td></tr>
+        <tr><td>图 8</td><td>p.14</td><td>OPD 损失配置和查询步范围的定性对比</td><td><a href="#train">训练 · 折叠</a></td></tr>
+        <tr><td>图 9</td><td>p.15</td><td>三种蒸馏策略的定性对比（生成 / 编辑）</td><td><a href="#train">训练</a></td></tr>
+        <tr><td>图 10</td><td>p.16</td><td>iPhone 17 Pro 与 Xiaomi 15 Pro 实机结果</td><td>—</td></tr>
+        <tr><td>图 11</td><td>p.18</td><td>部署精度配置的视觉对比；文字渲染失败样例</td><td><a href="#eval">评测 · 折叠</a>、<a href="#limits">局限</a></td></tr>
+        <tr class="grp"><td colspan="4">表格</td></tr>
+        <tr><td>表 1</td><td>p.11</td><td>24 个模型 × 8 个基准主表</td><td><a href="#eval">评测</a>（节选 + 全表折叠）</td></tr>
+        <tr><td>表 2</td><td>p.13</td><td>三个小型 VAE 的重建质量与耗时</td><td><a href="#arch">架构 · 折叠</a></td></tr>
+        <tr><td>表 3</td><td>p.14</td><td>生成专家 OPD 的损失项与查询步消融</td><td><a href="#train">训练 · 折叠</a></td></tr>
+        <tr><td>表 4</td><td>p.15</td><td>(a) 任务专属后训练；(b) 两阶段步数蒸馏</td><td><a href="#train">训练</a></td></tr>
+        <tr><td>表 5</td><td>p.17</td><td>Apple M2 上的部署精度消融</td><td><a href="#eval">评测 · 折叠</a></td></tr>
+        <tr><td>表 6</td><td>p.17</td><td>两台手机上 4 步 1024² 的分模块耗时与峰值内存</td><td><a href="#eval">评测</a></td></tr>
+        <tr class="grp"><td colspan="4">本页自绘</td></tr>
+        <tr><td>示意</td><td>—</td><td>序列拼接与 2F-16L-2F 块布局（简化示意，非原图）</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>柱状图</td><td>—</td><td>GEdit / ImgEdit / REDEdit 节选（据表 1）；两台手机的端到端延迟（据表 6）</td><td><a href="#eval">评测</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">页码为 arXiv v1 PDF 中图表题注所在页。</p>
+</section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 <a href="https://arxiv.org/abs/2612.12225" target="_blank" rel="noopener">DreamLite2: Efficient On-Device Image Generation and Editing with Hybrid Diffusion Transformer（arXiv:2612.12225）</a> v1（2026-12-08）全文。文中数字均来自原文；标注 <span class="src calc">推算</span> 的为本页自行计算；「迁移建议」为本页观点，不是论文内容。论文图片版权归原作者所有。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>
