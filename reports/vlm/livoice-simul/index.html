@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIVoice-Simul 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="LIVoice-Simul 中文深读：腾讯 IEGG 开放权重的 0.6B（中英）与 4B（中英日韩 10 方向）端到端流式同传模型；Thinker–Talker 显式读写、双路门控桥、保音色的因果声学后端；自动化数据流水线与五阶段课程；RelayCache、写入阈值；FluentS2STBench 与 GAP 连续性指标。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 页面专属：SVG 示意图、图表记号、五阶段流程 */
+  .grid-l { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .row-l { stroke: var(--line); stroke-width: 1; }
+  .ch-val4 { fill: var(--accent-ink); font: 700 10px var(--f-mono); }
+  .d-4b { fill: var(--accent); stroke: var(--card); stroke-width: 1.5; }
+  .d-06 { fill: var(--card); stroke: var(--accent); stroke-width: 1.6; }
+  .d-qw { fill: var(--good); stroke: var(--card); stroke-width: 1.2; }
+  .d-gpt { fill: var(--bar-other2); stroke: var(--card); stroke-width: 1.2; }
+  .d-sd { fill: var(--warm); stroke: var(--card); stroke-width: 1.2; }
+  .d-om { fill: var(--bar-other); stroke: var(--card); stroke-width: 1.2; }
+  .chart-legend .lg::before { border-radius: 50%; width: 10px; height: 10px; }
+  .chart-legend .lg-4b::before { background: var(--accent); }
+  .chart-legend .lg-06::before { background: var(--card); border: 1.6px solid var(--accent); box-sizing: border-box; }
+  .chart-legend .lg-qw::before { background: var(--good); }
+  .chart-legend .lg-gpt::before { background: var(--bar-other2); }
+  .chart-legend .lg-sd::before { background: var(--warm); }
+  .chart-legend .lg-om::before { background: var(--bar-other); }
+  .chart-legend .lg-tol::before { background: var(--good-soft); border: 1px solid var(--good); box-sizing: border-box; }
+  .chart-legend .lg-in::before { background: var(--bar-other2); }
+  .chart-legend .lg-ex::before { background: var(--warm); }
+
+  .dg-q { fill: var(--bg-accent); stroke: var(--muted); stroke-width: 1.1; stroke-dasharray: 3 2; }
+  .dg-good { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 45%, var(--line)); stroke-width: 1.2; }
+  .dg-arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  .dg-dash { stroke: var(--accent); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+  .dg-swap { stroke: var(--warm); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+  .dg-hd { fill: var(--ink); font: 700 13px var(--f-body); }
+  .dg-xs { fill: var(--muted); font: 500 10.5px var(--f-body); }
+  .dg-mono { fill: var(--accent-ink); font: 700 11px var(--f-mono); }
+  .dg-warn { fill: var(--warm); font: 600 11px var(--f-body); }
+  .ah { fill: var(--muted); }
+  .ah-a { fill: var(--accent); }
+  .cell-wait { fill: var(--bg-accent); stroke: var(--line); stroke-width: 1; }
+  .cell-write { fill: var(--accent); }
+  .cell-wt { fill: var(--muted); font: 600 10.5px var(--f-mono); }
+  .cell-wr { fill: #fff; font: 700 10.5px var(--f-mono); }
+  :root[data-theme="dark"] .cell-wr { fill: #141218; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cell-wr { fill: #141218; } }
+  .seg-a { fill: color-mix(in srgb, var(--accent) 24%, var(--card)); stroke: var(--accent); stroke-width: 1.2; }
+  .seg-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.2; }
+  .seg-dash { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .pfx { stroke: var(--accent); stroke-width: 2; }
+  .pfx-end { fill: var(--accent); }
+  .tol { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 40%, var(--line)); stroke-width: 1; }
+  .tol-l { stroke: var(--good); stroke-width: 1.4; stroke-dasharray: 3 2; }
+  .p-in { fill: var(--bar-other2); }
+  .p-ex { fill: var(--warm); }
+
+  .formula { font: 500 .9rem/1.8 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; overflow-x: auto; white-space: nowrap; }
+  .formula .c { color: var(--muted); }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) { .scroll-x > svg.arch { min-width: 820px; } .scroll-x > svg.chart { min-width: 560px; } }
+
+  .flow.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  @media (max-width: 1100px) { .flow.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } .flow.five .stage::after { display: none; } }
+  @media (max-width: 960px) { .flow.five { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { .flow.five { grid-template-columns: 1fr; } }
+
+  table.mx td { text-align: center; }
+  table.mx td:first-child { text-align: left; }
+  .mx .on, .mx .lo, .mx .fz, .mx .na { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .8rem; font-weight: 600; }
+  .mx .on { background: var(--accent-soft); color: var(--accent-ink); }
+  .mx .lo { background: var(--warm-soft); color: var(--warm); }
+  .mx .fz { background: var(--bg-accent); color: var(--muted); border: 1px solid var(--line); }
+  .mx .na { color: var(--muted); }
+  td b.bx { color: var(--accent-ink); }
+  .idx-table.wrap td:last-child { white-space: normal; }
+  .img-pad.crop { overflow: hidden; }
+  .img-pad.crop img { margin-top: calc(-1 * var(--crop)); }
+  figure.fig.mid { max-width: 920px; }
+  .grid2.two { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  @media (max-width: 640px) { .grid2.two { grid-template-columns: 1fr; } }
+  td.l { text-align: left; white-space: normal; }
+  th.l { text-align: left; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM / 语音（流式端到端同声传译）</div>
+    <h1>LIVoice-Simul<span class="sub">LIVoice-Simul Technical Report: 0.6B and 4B End-to-End Streaming Speech-to-Speech Simultaneous Translation Models · 边听边译、用原说话人的声音说出来的流式同传模型</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>IEGG, Tencent</b></span>
+      <span>arXiv v1 <b>2026-12-16</b></span>
+      <span>arXiv <b>2612.26159</b> [cs.CL]</span>
+      <span>本页依据 <b>v1</b> 全文</span>
+    </div>
+    <p class="lede">一组开放权重的端到端流式同传模型：<strong>0.6B</strong> 做中英互译，<strong>4B</strong> 覆盖中英日韩 <strong>10 个方向</strong>。Thinker 每隔 640m ms 显式决定「再听一段（WAIT）」还是「提交一段译文（WRITE）」，已提交的文本与隐状态经<strong>双路门控桥</strong>交给 Talker 生成 25 Hz FSQ 语音单元，再由因果 Flow Matching + 声码器<strong>以源说话人语音为参考</strong>合成目标语音。论文同时提出衡量「播放中卡顿」的 <strong>FluentS2STBench</strong> 与 <strong>GAP</strong> 指标。</p>
+    <div class="badges">
+      <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>开源：权重 + 流式推理代码</span>
+      <span class="badge">许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>Thinker 0.6B / 4B</span>
+      <span class="badge">Talker ≈0.1B / ≈0.6B</span>
+      <span class="badge">语音 · 流式同传（Simul-S2ST）</span>
+      <span class="badge">中 · 英 · 日 · 韩 · 10 方向</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.26159" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://arxiv.org/pdf/2612.26159v1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>PDF（v1）</a>
+      <a href="https://github.com/Tencent/LIVoice-Simul" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5"/><path d="M15 22v-3.5a3 3 0 0 0-.9-2.3c3-.3 6.1-1.5 6.1-6.6a5.2 5.2 0 0 0-1.4-3.6 4.8 4.8 0 0 0-.1-3.6s-1.1-.3-3.7 1.4a12.7 12.7 0 0 0-6.6 0C5.8 2.1 4.7 2.4 4.7 2.4a4.8 4.8 0 0 0-.1 3.6A5.2 5.2 0 0 0 3.2 9.6c0 5.1 3.1 6.3 6.1 6.6a3 3 0 0 0-.9 2.3V22"/></svg>GitHub</a>
+      <a href="https://huggingface.co/tencent/LIVoice-Simul-4B" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="10" r=".8"/><circle cx="15" cy="10" r=".8"/></svg>Hugging Face（4B）</a>
+    </div>
+    <figure class="fig card hero-fig wide">
+      <div class="img-pad crop" style="--crop:2%"><img src="figures/fig1.png" alt="论文图 1：FLEURS 上 LIVoice-Simul 4B 与三个基线的 ASR-BLEU、ASR-COMET、首音延迟柱状图，以及按目标语言分组的 GAP 均值" loading="lazy"></div>
+      <figcaption><b>FLEURS 结果总览。</b>(a)–(c) 中英 2 个方向的 ASR-BLEU、ASR-COMET、首音延迟均值；(d)–(f) 其余 8 个方向；(g)–(j) 按目标语言分组的 FluentS2STBench GAP 均值（越低越好）。紫色为 LIVoice-Simul 4B。Seed LiveInterpret 2.0 只覆盖中英，其 GAP 单独列出（en→zh 2.4967，zh→en 0.7761）。<span class="from">来源：论文图 1</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均摘自原文；<span class="src calc">推算</span> 为本页自行计算。</div>
+  </nav>
+
+  <main>
+
+<!-- 01 GLANCE -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">两个规模 · 翻译方向</div><div class="stat-num">0.6B · 4B</div><div class="stat-sub">0.6B：zh↔en 2 个方向；4B：中英日韩共 10 个方向。命名取自 Thinker 参数量</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">Thinker 骨干</div><div class="stat-num sm">Qwen3-0.6B / Qwen3.5-4B</div><div class="stat-sub">4B 的骨干交错使用 full attention 与 Gated DeltaNet 线性注意力</div><span class="src">§3.1</span></div>
+    <div class="card stat"><div class="stat-k">Talker</div><div class="stat-num sm">≈0.1B / ≈0.6B</div><div class="stat-sub">基于 Qwen3 的自回归模型，输出 25 Hz 单码本 FSQ 语音单元</div><span class="src">表 1 · §3.3</span></div>
+    <div class="card stat"><div class="stat-k">编码器 → 声学后端</div><div class="stat-num sm">Voxtral Realtime → Fun-CosyVoice 3</div><div class="stat-sub">因果 Flow Matching + HiFT 声码器，以源语音为参考；两端全程冻结</div><span class="src">§3.1 §3.3 §5.1</span></div>
+    <div class="card stat"><div class="stat-k">读写决策步长</div><div class="stat-num">640m ms</div><div class="stat-sub">m ∈ {1, 2, 3}；主结果中 0.6B 用 m = 1，4B 用 m = 3</div><span class="src">§3.1 §7.2</span></div>
+    <div class="card stat"><div class="stat-k">训练数据（四个池）</div><div class="stat-num sm">≈191k / 170k / 154k / 16k h</div><div class="stat-sub">TTS / 离线 S2TT / 离线 S2ST（88M 句对）/ 流式轨迹（10.1M 句对）</div><span class="src">§4.3</span></div>
+    <div class="card stat"><div class="stat-k">训练课程</div><div class="stat-num">5 阶段</div><div class="stat-sub">先分开训练语音合成与翻译，再经 Bridge 对齐，最后用 LoRA 做流式适配</div><span class="src">§5.1</span></div>
+    <div class="card stat"><div class="stat-k">0.6B 首音延迟 · RealSI</div><div class="stat-num">1.333 / 1.376 s</div><div class="stat-sub">en→zh / zh→en 中位数；在 5 个中英子集上都是 6 个系统中最低</div><span class="src">表 4</span></div>
+    <div class="card stat"><div class="stat-k">4B · FLEURS 10 方向均值</div><div class="stat-num">23.17 · 0.8356</div><div class="stat-sub">ASR-BLEU · ASR-COMET，3 个系统中排第 2；Qwen3.8-LiveTranslate 为 25.51 · 0.8568</div><span class="src">表 3</span></div>
+    <div class="card stat"><div class="stat-k">GAP 排名（4B）</div><div class="stat-num">12 / 13</div><div class="stat-sub">在 13 个子集中排第一或第二；两个译入韩语的方向最低</div><span class="src">表 6</span></div>
+    <div class="card stat"><div class="stat-k">写入阈值 τ = 0.2</div><div class="stat-num">−40.0%</div><div class="stat-sub">日韩 8 个方向首音均值 8.010 → 4.808 s，无需重训</div><span class="src">§9.2 图 7</span></div>
+    <div class="card stat"><div class="stat-k">开放内容 · 许可证</div><div class="stat-num sm">权重 + 推理代码</div><div class="stat-sub">许可证：<span class="nd">原文未披露</span>；总参数量：<span class="nd">原文未披露</span></div><span class="src">§1 §10</span></div>
+  </div>
+</section>
+
+<!-- 02 TLDR -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五句话看懂</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>显式读写，只在「提交」处交接</h3><p>Thinker 在每个决策步输出 WAIT 或 WRITE；双路门控桥用提交掩码 m<sub>i</sub>，只把已提交的文本 y<sub>i</sub> 与隐状态 h<sub>i</sub> 融合后送给 Talker<span class="src">§3.2 式 2</span>。Talker 说完一段就发 FILL，把控制交回 Thinker<span class="src">§3.3</span>。声学后端直接以已到达的源语音为参考，不用目标 mel 自回馈<span class="src">§3.3 §6.2</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>数据靠自动流水线，同传短语由 LLM 切分</h3><p>多个 ASR 取共识、多个 MT 交叉校验，再用跨语种 TTS 以源说话人为参考合成目标语音<span class="src">§4.1 图 3</span>。LLM 把离线译文改写成同传短语并标出最小源前缀，强制对齐到 640 ms 窗口后打上 WAIT / WRITE 标签；相邻短语放在一次合成里生成，保持韵律连贯<span class="src">§4.2</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>GAP：起播快不等于播得顺</h3><p>停顿按所在位置给不同容忍：词内 0.15 s，句间 1.00 s；只累计超出容忍的部分，按每 100 字符归一<span class="src">§7.4</span>。在 5 个中英子集上，0.6B 起播都比 4B 早，但 GAP 都比 4B 高<span class="src">表 4 表 6</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>成绩：稳胜 GPT-Realtime-Translate，整体次于 Qwen3.8-LiveTranslate</h3><p>4B 在 FLEURS 10 个方向上的均值为 23.17 / 0.8356，每个方向都高于 GPT-Realtime-Translate<span class="src">表 3</span>；日韩 8 个方向中，首音延迟 7 个最低、完成偏移 8 个都最低<span class="src">表 5</span>；AutoPCP Δ 在 3 个子集上都是第一<span class="src">表 7</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>读数要打折扣</h3><p>日韩 8 个子集只有 3 个系统参评；Qwen3.8-LiveTranslate 在 13 个子集中有 11 个 GAP 最低<span class="src calc">推算</span>。LIVoice 报的是本地计算延迟，API 对手的延迟含网络<span class="src">§7.3</span>。训练超参、RelayCache 实测和模块消融都没有给出。</p></div>
+  </div>
+</section>
+
+<!-- 03 ARCH -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：Thinker 决定何时说，Talker 负责怎么说</h2>
+  <p class="sec-intro">流式编码器 → Thinker（读写决策 + 增量译文）→ 双路门控桥 → 自回归 Talker（25 Hz FSQ）→ 因果 Flow Matching + 声码器。0.6B 与 4B 结构相同，区别在骨干、方向数和推理设置。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig2.png" alt="论文图 2：源语音按 640 ms 分块进入流式音频编码器和 Thinker；Thinker 输出 WAIT 读下一块，或 WRITE 把已提交文本 y_i 与隐状态 h_i 送入 Dual-Path Gating Bridge，得到融合条件 c_i 给 Talker；Talker 输出 25 Hz FSQ 单元，经 Flow Matching 与声码器生成目标语音，并以源语音作参考；FILL 把控制交回 Thinker" loading="lazy"></div>
+    <figcaption><b>统一的流式 Thinker–Talker 架构（两个规模共用）。</b>源语音按 640 ms 分块，经流式编码器进入 Thinker。Thinker 输出 <code>WAIT</code> 时读入下一块（左侧虚线）；输出 <code>WRITE</code> 时，把已提交文本 y<sub>i</sub>（橙）和隐状态 h<sub>i</sub>（黄）送入双路门控桥，融合成条件 c<sub>i</sub>（蓝）交给 Talker。Talker 产出 25 Hz FSQ 单元（绿），由 Flow Matching 与声码器合成目标语音；右侧实线表示参考语音取自已到达的源语音块。Talker 说完一段后发 <code>FILL</code>（右侧虚线），把控制交回 Thinker。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <div class="formula wide">
+    g<sub>i</sub> = ϕ<sub>hid</sub>(h<sub>i</sub>),　t<sub>i</sub> = W<sub>t</sub> E<sub>lex</sub>(y<sub>i</sub>),　p<sub>i</sub> = [g<sub>i</sub> ; t<sub>i</sub>] <span class="c">// 式 (1)：隐状态路径 + 词汇路径</span><br>
+    c<sub>i</sub> = m<sub>i</sub> · RMSNorm( g<sub>i</sub> + σ(W<sub>g</sub> p<sub>i</sub>) ⊙ t<sub>i</sub> ) <span class="c">// 式 (2)：m<sub>i</sub> = 1 只在已提交的译文 token 上</span>
+  </div>
+
+  <div class="grid2 two wide">
+    <div class="card mod"><h4>流式编码器 + Thinker <span class="tag">§3.1</span></h4><p>因果 Voxtral Realtime 编码器加音频投影层，把 640 ms 基础块映射进 Thinker 空间。推理时用整数倍数 m 把决策步长设为 640m ms。Thinker 依据已听到的源前缀和此前的提交，在每个步长边界决定继续等，还是提交一段增量译文。</p></div>
+    <div class="card mod"><h4>双路门控桥 <span class="tag">§3.2 式 1–2</span></h4><p>隐状态路径 g<sub>i</sub> 作为残差主干，保留跨语言上下文；词汇路径用一张<b>独立于 Thinker 的词嵌入表</b>，提供明确的词身份，由 sigmoid 门按元素混入。WAIT、音频和控制 token 的位置被掩码置零，不进入 Talker 的条件。</p></div>
+    <div class="card mod"><h4>Talker 与三个控制 token <span class="tag">§3.3 §6.1</span></h4><p>Talker 为每段提交自回归生成 FSQ 单元，不设固定的「单元数 / 词」比例。<code>WAIT</code>：读下一块；<code>WRITE</code>：提交一段不可撤回的译文；<code>FILL</code>：非末段说完后交回控制，不经过 Bridge。<code>EOS</code> 只在源语音结束时使用。</p></div>
+    <div class="card mod"><h4>因果声学后端 <span class="tag">§3.3 §6.2</span></h4><p>Fun-CosyVoice 3 的因果 Flow Matching 解码器加 HiFT 声码器，把 25 Hz FSQ 单元渲染成语音。参考语音直接取自已到达的源语音块 x<sub>1</sub>…x<sub>t</sub>；在有界的局部声学窗口上合成，不用目标 mel 自回馈，避免误差在多次提交之间累积。</p></div>
+  </div>
+
+  <h3 class="wide">0.6B 与 4B 的配置差异</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>维度</th><th class="l">LIVoice-Simul 0.6B</th><th class="l">LIVoice-Simul 4B</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>Thinker</td><td class="l">Qwen3-0.6B（纯 Transformer）</td><td class="l">Qwen3.5-4B（full attention 与 Gated DeltaNet 交错）</td><td>§3.1 §6.2</td></tr>
+        <tr><td>Talker</td><td class="l">≈0.1B</td><td class="l">≈0.6B</td><td>表 1 §3.3</td></tr>
+        <tr><td>方向</td><td class="l">zh↔en（2 个）</td><td class="l">zh↔en、zh↔ja、zh↔ko、en↔ja、en↔ko（10 个）</td><td>表 1</td></tr>
+        <tr><td>训练数据</td><td class="l">五阶段课程中的 zh↔en 子集（规模<span class="nd">原文未披露</span>）</td><td class="l">全部 10 个方向</td><td>§5.1</td></tr>
+        <tr><td>主结果输入块</td><td class="l">m = 1（640 ms）</td><td class="l">m = 3（1,920 ms）</td><td>§7.2</td></tr>
+        <tr><td>读写解码</td><td class="l"><span class="nd">原文未单独说明</span></td><td class="l">5 个中英子集用 argmax；日韩 8 个方向用 τ = 0.2</td><td>§7.2</td></tr>
+        <tr><td>RelayCache</td><td class="l">不使用</td><td class="l">使用</td><td>§6.2</td></tr>
+        <tr><td>延迟计时</td><td class="l">含在线逐块声码</td><td class="l">整句声码时间按 token 数分摊到各段</td><td>§7.3</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">和同类路线比，改了什么</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>路线</th><th class="l">代表</th><th class="l">原做法</th><th class="l">LIVoice-Simul 的选择</th></tr></thead>
+      <tbody>
+        <tr><td>统一多流、帧同步</td><td>Moshi、Hibiki、Hibiki-Zero</td><td>一个骨干同时建模跨语翻译与多码本声学</td><td>拆成 Thinker（翻译与提交时机）、Talker（语音单元）和因果波形渲染三段，保留预训练多语 LLM 的能力<span class="src">§2.2</span></td></tr>
+        <tr><td>对话式 Thinker–Talker</td><td>Qwen2.5-Omni、Qwen3-Omni、LLaMA-Omni 系</td><td>接口服务于对话轮次切换</td><td>接口只绑定在不可撤回的翻译提交上：双路门控桥 + 学到的交回信号 FILL<span class="src">§2.3</span></td></tr>
+        <tr><td>显式提交监督的同传</td><td>SimulS2ST-Omni</td><td>多层隐状态融合；以目标 mel 自回馈；长流时周期性重算整个前缀</td><td>声学后端以源参考语音为条件；4B 改用 RelayCache，避免重算卡顿<span class="src">§2.3 §6.2</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">推理：四段异步队列 + RelayCache</h3>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 980 336" role="img" aria-label="推理时的四段异步流水线与 RelayCache 双缓冲示意">
+      <defs><marker id="ahB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+      <marker id="ahBa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-a" d="M0 0L10 5L0 10z"/></marker></defs>
+      <text class="dg-mono" x="435" y="16" text-anchor="middle">FILL：Talker 说完一段即交回控制</text>
+      <path class="dg-dash" d="M565 50 V26 H306 V46" marker-end="url(#ahBa)"/>
+      <rect class="dg-box" x="0" y="50" width="112" height="60" rx="8"/><text class="dg-t" x="56" y="76" text-anchor="middle">音频包</text><text class="dg-s" x="56" y="94" text-anchor="middle">VAD 门控</text>
+      <line class="dg-arrow" x1="112" y1="80" x2="124" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-q" x="126" y="50" width="86" height="60" rx="8"/><text class="dg-t" x="169" y="76" text-anchor="middle">前端队列</text><text class="dg-s" x="169" y="94" text-anchor="middle">打包 640m ms</text>
+      <line class="dg-arrow" x1="212" y1="80" x2="224" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-llm-hot" x="226" y="50" width="160" height="60" rx="8"/><text class="dg-t" x="306" y="76" text-anchor="middle">编码器 + Thinker</text><text class="dg-s" x="306" y="94" text-anchor="middle">WAIT / WRITE</text>
+      <line class="dg-arrow" x1="386" y1="80" x2="398" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-q" x="400" y="50" width="86" height="60" rx="8"/><text class="dg-t" x="443" y="76" text-anchor="middle">交接队列</text><text class="dg-s" x="443" y="94" text-anchor="middle">Bridge 条件段</text>
+      <line class="dg-arrow" x1="486" y1="80" x2="498" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-llm" x="500" y="50" width="130" height="60" rx="8"/><text class="dg-t" x="565" y="76" text-anchor="middle">Talker</text><text class="dg-s" x="565" y="94" text-anchor="middle">25 Hz FSQ 单元</text>
+      <line class="dg-arrow" x1="630" y1="80" x2="642" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-q" x="644" y="50" width="86" height="60" rx="8"/><text class="dg-t" x="687" y="76" text-anchor="middle">语音单元队列</text><text class="dg-s" x="687" y="94" text-anchor="middle">FSQ</text>
+      <line class="dg-arrow" x1="730" y1="80" x2="742" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-vit" x="744" y="50" width="150" height="60" rx="8"/><text class="dg-t" x="819" y="76" text-anchor="middle">Flow Matching + HiFT</text><text class="dg-s" x="819" y="94" text-anchor="middle">渐进 hop：先短块后长块</text>
+      <line class="dg-arrow" x1="894" y1="80" x2="904" y2="80" marker-end="url(#ahB)"/>
+      <rect class="dg-good" x="906" y="50" width="74" height="60" rx="8"/><text class="dg-t" x="943" y="76" text-anchor="middle">播放</text><text class="dg-s" x="943" y="94" text-anchor="middle">目标语音</text>
+      <text class="dg-xs" x="56" y="128" text-anchor="middle">连续摄入</text>
+      <text class="dg-xs" x="306" y="128" text-anchor="middle">突发式提交（WAIT 时无输出）</text>
+      <text class="dg-xs" x="565" y="128" text-anchor="middle">稳定产出</text>
+      <text class="dg-xs" x="860" y="128" text-anchor="middle">连续播放</text>
+
+      <text class="dg-hd" x="0" y="172">RelayCache（仅 4B）：双缓冲轮换，避免长会话缓存无限增长</text>
+      <text class="dg-t" x="0" y="210">Buffer A</text><text class="dg-s" x="0" y="226">在线解码</text>
+      <rect class="seg-a" x="150" y="194" width="80" height="34" rx="6"/><text class="dg-s" x="190" y="215" text-anchor="middle">系统提示</text>
+      <rect class="dg-box" x="232" y="194" width="286" height="34" rx="6"/><text class="dg-s" x="375" y="215" text-anchor="middle">较早的中间历史（切换后丢弃）</text>
+      <rect class="dg-llm" x="520" y="194" width="140" height="34" rx="6"/><text class="dg-s" x="590" y="215" text-anchor="middle">近期轮次</text>
+      <text class="dg-xs" x="600" y="188" text-anchor="middle">接近容量</text>
+      <text class="dg-t" x="0" y="270">Buffer B</text><text class="dg-s" x="0" y="286">影子缓冲，并行预热</text>
+      <rect class="seg-a" x="440" y="254" width="78" height="34" rx="6"/><text class="dg-s" x="479" y="275" text-anchor="middle">系统提示</text>
+      <rect class="dg-q" x="520" y="254" width="140" height="34" rx="6"/><text class="dg-s" x="590" y="275" text-anchor="middle">镜像近期轮次</text>
+      <rect class="dg-llm-hot" x="662" y="254" width="200" height="34" rx="6"/><text class="dg-s" x="762" y="275" text-anchor="middle">接管在线解码</text>
+      <line class="dg-swap" x1="661" y1="182" x2="661" y2="300"/>
+      <text class="dg-warn" x="661" y="318" text-anchor="middle">在句末边界、两次决策之间原子切换（绝不在 WRITE 中途）；A 退役，位置索引重新连续编号</text>
+      <text class="dg-s" x="700" y="202">full-attention 层：KV cache</text>
+      <text class="dg-s" x="700" y="220">Gated DeltaNet 层：递归状态</text>
+      <text class="dg-s" x="700" y="238">两者都只保留近期上下文</text>
+    </svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">示意，按 §6.1–§6.2 的文字绘制，非论文原图。缓冲区长度、切换阈值、渐进 hop 的块大小<span class="nd">原文未披露</span>。Talker 也在有界的局部缓存上运行；0.6B 的 Thinker 是纯 Transformer，不使用 RelayCache。</div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>为什么混合骨干需要 RelayCache <span class="tag">§6.2</span></h4><p>滑动窗口、attention sink 这类剔除方法只适用于 softmax 的 KV cache。Gated DeltaNet 层的递归状态形状固定、压缩了整个前缀，无法原地剔除中间的旧历史；硬重置会切断上下文，周期性重算整个前缀又会让在线输出卡住。</p></div>
+    <div class="card mod"><h4>免重训的写入阈值 τ <span class="tag">§9.2</span></h4><p>每步计算归一化写概率 q<sub>t</sub> = p(WRITE) / [p(WRITE) + p(WAIT)]，q<sub>t</sub> ≥ τ 就提交，否则继续等。τ 越小提交越早，argmax 相当于 τ = 0.5。正文里的 GAP 容忍值也记作 τ<sub>ij</sub>，两者含义不同。</p></div>
+  </div>
+</section>
+
+<!-- 04 DATA -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：三类监督、四个池、一条自动化流水线</h2>
+  <p class="sec-intro">两个规模都用三类监督：多语种 TTS 对、离线 S2TT / S2ST 数据、韵律连续的流式翻译轨迹<span class="src">§4</span>。原文给出了每个池的小时数、两个池的句对数、S2ST 的方向权重，以及轨迹的构造步骤；具体数据集名单、各环节所用模型和过滤阈值都没有给出，下文标为<span class="nd">原文未披露</span>。</p></div>
+
+  <h3 class="wide">离线数据生产流水线</h3>
+  <figure class="fig card wide">
+    <div class="img-pad crop" style="--crop:42%"><img src="figures/fig3.png" alt="论文图 3：开源、网络采集、合成三类音频，经信号归一化、清理、说话人切分；多模型 ASR 与质量检查、多模型翻译与质量检查；得到 S2TT 训练对，以及经跨语种 TTS 和 25 Hz FSQ 分词得到的 S2ST 训练三元组" loading="lazy"></div>
+    <figcaption><b>离线语音翻译数据的自动化生产。</b>音频来源分开源、网络采集、合成三类 → 01 音频准备：重采样与声道格式、降噪与响度归一、按说话人切分（同时留出源说话人参考语音）→ 02 转写与翻译：多模型 ASR 独立转写 → 转写质检 → 多模型翻译出候选 → 译文质检、选定目标文本 → 03 训练样本：S2TT 训练对（源音频 + 目标文本）；跨语种 TTS 以源说话人参考合成目标语音，经 25 Hz FSQ 分词，得到 S2ST 三元组（源音频 + 目标文本 + 语音单元）。本页隐去了裁图上方重复的第 4 节开头正文，只显示图示部分。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+  <h3 class="wide">四个数据池怎么来、多大、用在哪</h3>
+  <div class="legend-dots wide"><span>来源与处理</span><span class="m">规模</span><span class="o">对应训练阶段</span></div>
+  <div class="pipe wide">
+    <div class="pipe-head"><span>数据池</span><span>来源与处理</span><span>规模</span><span>用在哪</span></div>
+    <div class="pipe-row"><div class="lbl">多语种 TTS</div>
+      <div class="chip">中英日韩的朗读与对话录音，重采样为 16 kHz 单声道，编码成单码本 FSQ 单元并配转写<span class="src">§4.1</span></div>
+      <div class="chip m">≈191,000 h<span class="src">§4.3</span></div>
+      <div class="chip o">Stage 1：Talker 预训练；Stage 3：Bridge 对齐<span class="src">§4.3</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">离线 S2TT</div>
+      <div class="chip">网络音频经降噪、响度归一、说话人切分 → 多个 ASR 独立转写，保留通过跨 ASR 共识与质量过滤的对 → 多个 MT 出候选，交叉校验后选定译文<span class="src">§4.1</span></div>
+      <div class="chip m">≈170,000 h，比 S2ST 池大约 10%<span class="src">§4.3</span></div>
+      <div class="chip o">Stage 2：投影层 + Thinker，学语音理解与离线翻译<span class="src">§5.1</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">离线 S2ST</div>
+      <div class="chip">在 S2TT 对上，用跨语种 TTS 以选定译文和源说话人参考语音合成目标语音，再编码成 FSQ；另加同语言对，以及纯噪声音频配空译文（让模型在非语音输入上保持沉默）<span class="src">§4.1</span></div>
+      <div class="chip m">≈154,000 h / 88M 句对；日韩 8 个方向权重 72%，zh↔en 28%<span class="src">§4.3</span></div>
+      <div class="chip o">Stage 4：投影层、Thinker、Bridge、Talker 联合训练<span class="src">§5.1</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">流式轨迹</div>
+      <div class="chip">LLM 改写同传短语并标最小源前缀 → 强制对齐到 640 ms 窗口 → 多短语连续合成 → 三项过滤（详见下图）<span class="src">§4.2</span></div>
+      <div class="chip m">≈16,000 h / 10.1M 句对<span class="src">§4.3</span></div>
+      <div class="chip o">Stage 5：监督读写动作、增量译文与语音单元<span class="src">§5.2</span></div>
+    </div>
+  </div>
+
+  <div class="chart-cell wide"><svg class="chart" viewBox="0 0 720 196" role="img" aria-label="四个训练数据池的小时数">
+<text class="ch-t" x="0" y="15">四个数据池的规模（小时，约数）</text><text class="ch-src" x="0" y="30">§4.3 · 轴 0–200k h</text>
+<line class="grid-l" x1="150.0" y1="40" x2="150.0" y2="170"/><text class="ch-ax" x="150.0" y="186" text-anchor="middle">0k</text>
+<line class="grid-l" x1="257.5" y1="40" x2="257.5" y2="170"/><text class="ch-ax" x="257.5" y="186" text-anchor="middle">50k</text>
+<line class="grid-l" x1="365.0" y1="40" x2="365.0" y2="170"/><text class="ch-ax" x="365.0" y="186" text-anchor="middle">100k</text>
+<line class="grid-l" x1="472.5" y1="40" x2="472.5" y2="170"/><text class="ch-ax" x="472.5" y="186" text-anchor="middle">150k</text>
+<line class="grid-l" x1="580.0" y1="40" x2="580.0" y2="170"/><text class="ch-ax" x="580.0" y="186" text-anchor="middle">200k</text>
+<text class="ch-lbl" x="142" y="56" text-anchor="end">多语种 TTS</text><text class="ch-ax" x="142" y="68" text-anchor="end">Stage 1 · 3</text>
+<rect class="bar-o" x="150" y="46" width="410.6" height="18" rx="3"/><text class="ch-val" x="566.6" y="59">≈191,000 h</text>
+<text class="ch-lbl" x="142" y="87" text-anchor="end">离线 S2TT</text><text class="ch-ax" x="142" y="99" text-anchor="end">Stage 2</text>
+<rect class="bar-o" x="150" y="77" width="365.5" height="18" rx="3"/><text class="ch-val" x="521.5" y="90">≈170,000 h</text>
+<text class="ch-lbl" x="142" y="118" text-anchor="end">离线 S2ST</text><text class="ch-ax" x="142" y="130" text-anchor="end">Stage 4 · 88M 句对</text>
+<rect class="bar-o2" x="150" y="108" width="331.1" height="18" rx="3"/><text class="ch-val" x="487.1" y="121">≈154,000 h</text>
+<text class="ch-lbl" x="142" y="149" text-anchor="end">流式轨迹</text><text class="ch-ax" x="142" y="161" text-anchor="end">Stage 5 · 10.1M 句对</text>
+<rect class="bar-q" x="150" y="139" width="34.4" height="18" rx="3"/><text class="ch-val" x="190.4" y="152">≈16,000 h</text>
+<line class="axis" x1="150" y1="40" x2="150" y2="170"/></svg></div>
+  <div class="card wide" style="padding:14px 18px 12px;margin-top:12px">
+      <div class="ratio">
+        <div class="rlab"><b>离线 S2ST 池的方向权重</b><span>日韩 8 个方向 : zh↔en = 72 : 28<span class="src">§4.3</span></span></div>
+        <div class="rbar"><span class="a" style="width:72%">ja / ko 相关 8 个方向 · 72%</span><span class="b" style="width:28%">zh↔en · 28%</span></div>
+      </div>
+      <p class="tbl-note">原文用词为 weights，即配比权重；理由是加强语序差异大的方向。8 个方向各自的份额、同语言对和纯噪声样本的占比<span class="nd">原文未披露</span>。这是全文唯一给出的配比。</p>
+      <p class="tbl-note">各池小时数相加约 53.1 万小时<span class="src calc">推算</span>；池与池之间是否重叠（如 S2ST 由 S2TT 加合成目标语音得到）原文没有说明，不宜当作总量。</p>
+    </div>
+
+  <h3 class="wide">已披露的规模</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>数据池</th><th>小时数</th><th>句对数</th><th>粗算平均每句时长</th><th>覆盖</th><th>阶段</th></tr></thead>
+      <tbody>
+        <tr><td>多语种 TTS</td><td>≈191,000 h</td><td><span class="nd">原文未披露</span></td><td>—</td><td>zh / en / ja / ko，朗读 + 对话</td><td>Stage 1、3</td></tr>
+        <tr><td>离线 S2TT</td><td>≈170,000 h</td><td><span class="nd">原文未披露</span></td><td>—</td><td>10 个方向</td><td>Stage 2</td></tr>
+        <tr><td>离线 S2ST</td><td>≈154,000 h</td><td>88M</td><td>≈6.3 s <span class="src calc">推算</span></td><td>10 个方向 + 同语言对 + 纯噪声</td><td>Stage 4</td></tr>
+        <tr class="hl"><td>流式轨迹</td><td>≈16,000 h</td><td>10.1M</td><td>≈5.7 s <span class="src calc">推算</span></td><td>zh / en / ja / ko，640 ms 基础块</td><td>Stage 5</td></tr>
+        <tr><td>0.6B 用的 zh↔en 子集</td><td colspan="5" style="text-align:left"><span class="nd">原文未披露</span>（只写了 0.6B 用 zh↔en 子集训练<span class="src">§5.1</span>）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">数字出自<span class="src">§4.3</span>。「平均每句时长」= 小时数 × 3600 ÷ 句对数，为本页粗算；原文没说小时数只计源语音，还是源语音与目标语音合计。</p>
+
+  <h3 class="wide">流式轨迹怎么造</h3>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 980 360" role="img" aria-label="流式训练轨迹构造示意：同传短语、最小源前缀、读写标签、多短语连续合成、过滤">
+      <text class="dg-t" x="0" y="44">① 源语音</text><text class="dg-s" x="0" y="60">640 ms 基础窗口</text>
+      <rect class="dg-box" x="170" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="218" y="48" text-anchor="middle">w1</text>
+      <rect class="dg-box" x="270" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="318" y="48" text-anchor="middle">w2</text>
+      <rect class="dg-box" x="370" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="418" y="48" text-anchor="middle">w3</text>
+      <rect class="dg-box" x="470" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="518" y="48" text-anchor="middle">w4</text>
+      <rect class="dg-box" x="570" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="618" y="48" text-anchor="middle">w5</text>
+      <rect class="dg-box" x="670" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="718" y="48" text-anchor="middle">w6</text>
+      <rect class="dg-box" x="770" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="818" y="48" text-anchor="middle">w7</text>
+      <rect class="dg-box" x="870" y="28" width="96" height="30" rx="5"/><text class="dg-mono" x="918" y="48" text-anchor="middle">w8</text>
+
+      <text class="dg-t" x="0" y="100">② LLM 改写的同传短语</text><text class="dg-s" x="0" y="116">标出每个短语的最小源前缀</text>
+      <line class="pfx" x1="170" y1="92" x2="466" y2="92"/><circle class="pfx-end" cx="466" cy="92" r="4"/><text class="dg-s" x="460" y="86" text-anchor="end">P1 所需前缀</text>
+      <line class="pfx" x1="170" y1="112" x2="666" y2="112"/><circle class="pfx-end" cx="666" cy="112" r="4"/><text class="dg-s" x="660" y="106" text-anchor="end">P2 所需前缀</text>
+      <line class="pfx" x1="170" y1="132" x2="966" y2="132"/><circle class="pfx-end" cx="966" cy="132" r="4"/><text class="dg-s" x="960" y="126" text-anchor="end">P3 所需前缀</text>
+
+      <text class="dg-t" x="0" y="168">③ 读写标签</text><text class="dg-s" x="0" y="184">强制对齐到窗口</text>
+      <rect class="cell-wait" x="170" y="152" width="96" height="28" rx="5"/><text class="cell-wt" x="218" y="170" text-anchor="middle">WAIT</text>
+      <rect class="cell-wait" x="270" y="152" width="96" height="28" rx="5"/><text class="cell-wt" x="318" y="170" text-anchor="middle">WAIT</text>
+      <rect class="cell-write" x="370" y="152" width="96" height="28" rx="5"/><text class="cell-wr" x="418" y="170" text-anchor="middle">WRITE P1</text>
+      <rect class="cell-wait" x="470" y="152" width="96" height="28" rx="5"/><text class="cell-wt" x="518" y="170" text-anchor="middle">WAIT</text>
+      <rect class="cell-write" x="570" y="152" width="96" height="28" rx="5"/><text class="cell-wr" x="618" y="170" text-anchor="middle">WRITE P2</text>
+      <rect class="cell-wait" x="670" y="152" width="96" height="28" rx="5"/><text class="cell-wt" x="718" y="170" text-anchor="middle">WAIT</text>
+      <rect class="cell-wait" x="770" y="152" width="96" height="28" rx="5"/><text class="cell-wt" x="818" y="170" text-anchor="middle">WAIT</text>
+      <rect class="cell-write" x="870" y="152" width="96" height="28" rx="5"/><text class="cell-wr" x="918" y="170" text-anchor="middle">WRITE P3</text>
+
+      <text class="dg-t" x="0" y="222">④ 目标语音</text><text class="dg-s" x="0" y="238">多短语连续合成</text>
+      <rect class="seg-a" x="170" y="206" width="600" height="30" rx="6"/>
+      <line class="seg-dash" x1="370" y1="206" x2="370" y2="236"/><line class="seg-dash" x1="570" y1="206" x2="570" y2="236"/>
+      <text class="dg-s" x="270" y="226" text-anchor="middle">P1 的语音单元</text><text class="dg-s" x="470" y="226" text-anchor="middle">P2 的语音单元</text><text class="dg-s" x="670" y="226" text-anchor="middle">P3 的语音单元</text>
+      <text class="dg-s" x="784" y="216">一次合成，再对齐切回各次提交</text>
+      <text class="dg-xs" x="784" y="232">以源说话人语音为参考；</text>
+      <text class="dg-xs" x="784" y="246">后续合成锚定前一段目标语音</text>
+
+      <text class="dg-t" x="0" y="280">对照：逐段单独合成</text><text class="dg-s" x="0" y="296">论文要避免的做法</text>
+      <rect class="seg-w" x="170" y="266" width="186" height="26" rx="6"/><text class="dg-s" x="263" y="284" text-anchor="middle">P1</text>
+      <rect class="seg-w" x="384" y="266" width="172" height="26" rx="6"/><text class="dg-s" x="470" y="284" text-anchor="middle">P2</text>
+      <rect class="seg-w" x="584" y="266" width="186" height="26" rx="6"/><text class="dg-s" x="677" y="284" text-anchor="middle">P3</text>
+      <text class="dg-warn" x="370" y="262" text-anchor="middle">↺</text><text class="dg-warn" x="570" y="262" text-anchor="middle">↺</text>
+      <text class="dg-xs" x="784" y="284">每个提交边界处韵律重置</text>
+
+      <text class="dg-t" x="0" y="330">⑤ 过滤</text><text class="dg-s" x="0" y="346">按轨迹逐条筛</text>
+      <rect class="dg-good" x="170" y="314" width="150" height="28" rx="6"/><text class="dg-s" x="245" y="332" text-anchor="middle">内容准确率</text>
+      <rect class="dg-good" x="330" y="314" width="110" height="28" rx="6"/><text class="dg-s" x="385" y="332" text-anchor="middle">时长</text>
+      <rect class="dg-good" x="450" y="314" width="250" height="28" rx="6"/><text class="dg-s" x="575" y="332" text-anchor="middle">每个提交边界处的起始对齐</text>
+    </svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">示意，按 §4.2 的文字绘制，非论文原图。窗口数、短语切分位置都是虚构示例；目标语音一行只表示合成与切分方式，不对应源语音时间轴。改写所用的 LLM 与提示词、强制对齐工具、三项过滤的阈值<span class="nd">原文未披露</span>。</div>
+  </div>
+  <ul class="prose">
+    <li><b>为什么不按固定间隔切</b>：固定间隔会把短语从成分中间切开，或者在源语境不足时就逼模型翻译<span class="src">§4.2</span>。</li>
+    <li><b>为什么连续合成</b>：模型按短语逐段提交，如果每段单独合成，每个边界都会重置韵律；连续合成让训练用的声学与流式交付时一致<span class="src">§4.2</span>。</li>
+    <li><b>标签与停顿解耦</b>：WAIT 只请求更多源音频，不插入静音；连续的 WRITE 共享连续的目标语音；FILL 在本段单元说完后立即交回控制<span class="src">§5.2</span>。</li>
+  </ul>
+
+  <h3 class="wide">每类标签怎么产出、怎么校验</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>标签</th><th class="l">怎么产出</th><th class="l">怎么校验</th><th class="l">没写的</th></tr></thead>
+      <tbody>
+        <tr><td>源转写</td><td>多个 ASR 模型独立转写<span class="src">§4.1</span></td><td>跨 ASR 共识 + 质量过滤</td><td>用了哪些 ASR、共识规则、阈值</td></tr>
+        <tr><td>目标译文</td><td>多个 MT 模型给出候选<span class="src">§4.1</span></td><td>交叉校验后选定</td><td>用了哪些 MT、校验方式</td></tr>
+        <tr><td>目标语音</td><td>跨语种 TTS，以选定译文和源说话人参考语音为条件<span class="src">§4.1</span></td><td>流式轨迹按内容准确率、时长、边界起始对齐过滤<span class="src">§4.2</span></td><td>TTS 合成器是哪个；离线 S2ST 是否另有过滤</td></tr>
+        <tr><td>同传短语 + 最小源前缀</td><td>LLM 改写离线译文并标注<span class="src">§4.2</span></td><td>没有写单独的校验</td><td>LLM、提示词、改写质量</td></tr>
+        <tr><td>WAIT / WRITE</td><td>强制对齐把短语边界映射到 640 ms 窗口，短语就绪的窗口记 WRITE<span class="src">§4.2</span></td><td>—</td><td>对齐工具；4B 用 m = 3 时标签如何换算</td></tr>
+        <tr><td>语音单元</td><td>25 Hz 单码本 FSQ<span class="src">§4.1 图 2</span></td><td>—</td><td>分词器来源、码本大小</td></tr>
+        <tr><td>「保持沉默」样本</td><td>纯噪声音频配空译文；另加同语言对<span class="src">§4.1</span></td><td>—</td><td>两类各占多少</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">其他<span class="nd">原文未披露</span>的项：具体开源数据集名单、网络音频来源、合成音频如何生成、除 S2ST 72 / 28 之外的语种和方向配比、去重方法、与评测集（RealSI、ACL 60/60、FLEURS）的污染检查。</p>
+</section>
+
+<!-- 05 TRAIN -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：五阶段课程，最后一步只训 LoRA</h2>
+  <p class="sec-intro">两个规模走同一套课程，0.6B 只用 zh↔en 子集，4B 用全部 10 个方向。Voxtral 编码器、Talker 词嵌入表、Fun-CosyVoice 3 声学后端在五个阶段中都冻结；作者称这样分阶段能保住预训练的翻译能力<span class="src">§5.1</span>。</p></div>
+
+  <div class="flow five wide">
+    <div class="card stage"><div class="sid">STAGE 1</div><h4>TTS 预训练</h4><dl><dt>数据</dt><dd>TTS ≈191k h</dd><dt>训练</dt><dd>Talker：文本 → FSQ</dd><dt>出处</dt><dd>§5.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 2</div><h4>离线 S2TT 预训练</h4><dl><dt>数据</dt><dd>S2TT ≈170k h</dd><dt>训练</dt><dd>投影层 + Thinker</dd><dt>出处</dt><dd>§5.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 3</div><h4>Bridge 对齐（TTS）</h4><dl><dt>数据</dt><dd>TTS 单元</dd><dt>训练</dt><dd>先预热 Bridge，再联合训练 Bridge + Talker</dd><dt>出处</dt><dd>§5.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 4</div><h4>离线 S2ST</h4><dl><dt>数据</dt><dd>S2ST ≈154k h</dd><dt>训练</dt><dd>先预热 Bridge，再联合训练四个模块</dd><dt>出处</dt><dd>§5.1</dd></dl></div>
+    <div class="card stage"><div class="sid">STAGE 5</div><h4>流式适配</h4><dl><dt>数据</dt><dd>轨迹 ≈16k h</dd><dt>训练</dt><dd>两侧 LoRA + Bridge + 控制 token 嵌入</dd><dt>出处</dt><dd>§5.1 §5.2</dd></dl></div>
+  </div>
+
+  <h3 class="wide">各阶段哪些模块在训练</h3>
+  <div class="tbl-wrap wide">
+    <table class="mx">
+      <thead><tr><th>模块</th><th>S1 · TTS</th><th>S2 · S2TT</th><th>S3 · Bridge 对齐</th><th>S4 · S2ST</th><th>S5 · 流式</th></tr></thead>
+      <tbody>
+        <tr><td>Voxtral Realtime 编码器</td><td colspan="5"><span class="fz">全程冻结</span></td></tr>
+        <tr><td>音频投影层</td><td><span class="na">—</span></td><td><span class="on">训练</span></td><td><span class="fz">冻结</span></td><td><span class="on">训练</span></td><td><span class="fz">冻结</span></td></tr>
+        <tr><td>Thinker</td><td><span class="na">—</span></td><td><span class="on">训练</span></td><td><span class="fz">冻结</span></td><td><span class="on">训练</span></td><td><span class="lo">LoRA</span></td></tr>
+        <tr><td>Dual-Path Gating Bridge</td><td><span class="na">—</span></td><td><span class="na">—</span></td><td><span class="on">预热 → 联合</span></td><td><span class="on">预热 → 联合</span></td><td><span class="on">训练</span></td></tr>
+        <tr><td>Talker</td><td><span class="on">训练</span></td><td><span class="na">—</span></td><td><span class="on">联合训练</span></td><td><span class="on">训练</span></td><td><span class="lo">LoRA</span></td></tr>
+        <tr><td>Talker 词嵌入表</td><td colspan="5"><span class="fz">全程冻结</span></td></tr>
+        <tr><td>流式控制 token 嵌入</td><td><span class="na">—</span></td><td><span class="na">—</span></td><td><span class="na">—</span></td><td><span class="na">—</span></td><td><span class="on">训练</span></td></tr>
+        <tr><td>Fun-CosyVoice 3 声学后端</td><td colspan="5"><span class="fz">全程冻结</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">按 §5.1 的文字整理。「—」表示该阶段原文没有提到此模块参与（S1 只训 Talker；S2 只训投影层与 Thinker；Bridge 从 S3 开始接入）。Talker 词嵌入表全程冻结，原文没写它的初始化来源。</p>
+
+  <h3 class="wide">损失与监督</h3>
+  <div class="formula wide">
+    L<sub>Stage 5</sub> = CE(读写动作) + CE(增量译文) + CE(语音单元) <span class="c">// §5.2：三项交叉熵之和，原文未给权重</span>
+  </div>
+  <ul class="prose">
+    <li>Stage 5 联合监督三件事：何时等、何时提交（Thinker），提交哪些 token（Thinker），以及由 Bridge 状态预测 FSQ 单元并在段尾发 FILL（Talker）<span class="src">§5.2</span>。</li>
+    <li>Stage 1–4 各自的损失形式原文没有单独写出，只说明了每阶段的任务（文本 → FSQ、语音 → 译文、联合 S2ST）<span class="src">§5.1</span>。</li>
+    <li>没有强化学习阶段；读写策略完全来自轨迹的监督学习，推理时再用 τ 调整<span class="src">§5.2 §9.2</span>。</li>
+  </ul>
+  <p class="tbl-note wide">以下超参<span class="nd">原文未披露</span>：学习率与调度、batch、步数或 epoch、优化器、LoRA 秩与插入位置、Bridge 预热步数、算力与训练时长。</p>
+</section>
+
+<!-- 06 EVAL -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：质量、延迟、连续性、音色四条线</h2>
+  <p class="sec-intro">三个数据集：RealSI（en↔zh）、ACL 60/60（en→zh）、FLEURS（10 个方向）。0.6B 评 5 个中英子集；4B 另加 FLEURS 上 8 个涉及日韩的方向<span class="src">§7.1</span>。</p></div>
+
+  <div class="card mod wide"><h4>先看口径 <span class="tag">§7.1–§7.5</span></h4>
+    <ul>
+      <li><b>质量</b>：先转写合成语音，再与参考译文算 ASR-BLEU / ASR-COMET。中日韩目标语音用 Qwen3-ASR，英语目标语音用 Whisper；两者版本未写。</li>
+      <li><b>对手</b>：SimulS2ST-Omni（学术模型，只评中英）；Qwen3.8-LiveTranslate-Flash-Realtime（API，开实时音色克隆，说话人检测阈值 0.5、静音时长 2,500 ms）；GPT-Realtime-Translate（API）；Seed LiveInterpret 2.0（火山引擎同传 API，只覆盖 5 个中英子集，FLEURS 质量分每句只用一条录音，不计入十方向均值）。</li>
+      <li><b>十方向均值</b>：10 个 FLEURS 方向等权，只计入三个评满 10 个方向的系统（4B、Qwen3.8、GPT）。</li>
+      <li><b>延迟</b>：句级中位数，分首音延迟、LAAL-BOW（播放中的滞后）、完成偏移三项。LIVoice 报的是本地计算口径（0.6B 含在线逐块声码；4B 把整句声码时间按 token 数分摊到各段）；API 对手的延迟含网络与服务端时间。</li>
+      <li><b>音色 / 韵律</b>：只评 4B（m = 3、argmax），生成段直接拼接、去掉播放等待。SIM-o 用 wavlm-base-plus-sv，16 kHz 单声道，取前 30 s；AutoPCP Δ = 匹配源的韵律一致性分 − 错配源（同数据集另一场演讲）的分。</li>
+      <li><b>表格记号</b>：原表没有 * / † 记号。原表<b>粗体</b> = 该子集、该指标最优，本页用 ● 标出；原表阴影行 = 本文模型，本页用暖色行；「—」= 0.6B 不支持的日韩方向，或缺少测量。</li>
+    </ul></div>
+
+  <h3 class="wide">FluentS2STBench 与 GAP 怎么算</h3>
+  <p class="prose">FluentS2STBench 共 13 个子集，每个子集是「数据集 × 方向」：RealSI 2 个、ACL 60/60 1 个、FLEURS 10 个；只在同一子集内比较系统，因为不同语言表达同一短语所需的字符数不同<span class="src">§7.4</span>。GAP 只看译文开始播放之后：用 VAD 找出播放时间轴上的内部停顿（包括译文段之间的等待），去掉开头等待和结尾静音，再把停顿对齐到目标转写，判断它落在什么句法位置<span class="src">§7.4</span>。</p>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="chart" viewBox="0 0 800 244" role="img" aria-label="GAP 的四档容忍与 0.80 秒停顿示例">
+      <text class="ch-t" x="0" y="15">同一个 0.80 s 停顿，在不同位置计入的超额静音</text><text class="ch-src" x="0" y="30">§7.4 · 横轴为停顿时长（s）</text>
+      <line class="grid-l" x1="210" y1="38" x2="210" y2="206"/><text class="ch-ax" x="210" y="222" text-anchor="middle">0</text>
+      <line class="grid-l" x1="290" y1="38" x2="290" y2="206"/><text class="ch-ax" x="290" y="222" text-anchor="middle">0.2</text>
+      <line class="grid-l" x1="370" y1="38" x2="370" y2="206"/><text class="ch-ax" x="370" y="222" text-anchor="middle">0.4</text>
+      <line class="grid-l" x1="450" y1="38" x2="450" y2="206"/><text class="ch-ax" x="450" y="222" text-anchor="middle">0.6</text>
+      <line class="grid-l" x1="530" y1="38" x2="530" y2="206"/><text class="ch-ax" x="530" y="222" text-anchor="middle">0.8</text>
+      <line class="grid-l" x1="610" y1="38" x2="610" y2="206"/><text class="ch-ax" x="610" y="222" text-anchor="middle">1.0</text>
+      <line class="grid-l" x1="690" y1="38" x2="690" y2="206"/><text class="ch-ax" x="690" y="222" text-anchor="middle">1.2</text>
+
+      <text class="ch-lbl" x="200" y="56" text-anchor="end">词内</text><text class="ch-ax" x="200" y="69" text-anchor="end">容忍 0.15 s</text>
+      <rect class="tol" x="210" y="44" width="60" height="28" rx="3"/>
+      <rect class="p-in" x="210" y="52" width="60" height="12"/><rect class="p-ex" x="270" y="52" width="260" height="12"/>
+      <line class="tol-l" x1="270" y1="40" x2="270" y2="76"/>
+      <text class="ch-val" x="700" y="62">超出 0.65 s</text>
+
+      <text class="ch-lbl" x="200" y="98" text-anchor="end">紧密句法单元内</text><text class="ch-ax" x="200" y="111" text-anchor="end">容忍 0.30 s</text>
+      <rect class="tol" x="210" y="86" width="120" height="28" rx="3"/>
+      <rect class="p-in" x="210" y="94" width="120" height="12"/><rect class="p-ex" x="330" y="94" width="200" height="12"/>
+      <line class="tol-l" x1="330" y1="82" x2="330" y2="118"/>
+      <text class="ch-val" x="700" y="104">超出 0.50 s *</text>
+
+      <text class="ch-lbl" x="200" y="140" text-anchor="end">短语 / 从句边界</text><text class="ch-ax" x="200" y="153" text-anchor="end">容忍 0.50 s</text>
+      <rect class="tol" x="210" y="128" width="200" height="28" rx="3"/>
+      <rect class="p-in" x="210" y="136" width="200" height="12"/><rect class="p-ex" x="410" y="136" width="120" height="12"/>
+      <line class="tol-l" x1="410" y1="124" x2="410" y2="160"/>
+      <text class="ch-val" x="700" y="146">超出 0.30 s</text>
+
+      <text class="ch-lbl" x="200" y="182" text-anchor="end">句间</text><text class="ch-ax" x="200" y="195" text-anchor="end">容忍 1.00 s</text>
+      <rect class="tol" x="210" y="170" width="400" height="28" rx="3"/>
+      <rect class="p-in" x="210" y="178" width="320" height="12"/>
+      <line class="tol-l" x1="610" y1="166" x2="610" y2="202"/>
+      <text class="ch-val" x="700" y="188">超出 0</text>
+      <line class="axis" x1="210" y1="38" x2="210" y2="206"/>
+    </svg></div>
+    <div class="chart-legend"><span class="lg-tol">该位置的容忍区间</span><span class="lg-in">0.80 s 停顿：容忍以内</span><span class="lg-ex">超出容忍、计入 GAP</span></div>
+    <div class="cap">按原文数字绘制。四档容忍值出自 §7.4；词内、从句边界、句间三个超额值是原文给的例子，带 * 的「紧密句法单元内 0.50 s」为本页按同一规则推算<span class="src calc">推算</span>。</div>
+  </div>
+  <div class="formula wide">
+    GAP = 100 · Σ<sub>i∈V</sub> Σ<sub>j</sub> max(0, p<sub>ij</sub> − τ<sub>ij</sub>) ／ Σ<sub>i∈V</sub> N<sub>i</sub> <span class="c">// p：停顿时长；τ：该位置的容忍；N：目标转写的非空白字符数；V：有效语句</span>
+  </div>
+  <p class="tbl-note wide">每个系统、每个子集把所有有效语句的超额静音合在一起算；没有超额静音的语句也计入分母<span class="src">§7.4</span>。与 NaturalFlow 的静音占比相比，GAP 会区分停顿出现在哪里<span class="src">§2.1</span>。</p>
+
+  <h3 class="wide">起播快 ≠ 播得顺：0.6B 与 4B</h3>
+  <div class="grid2 wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 470 300" role="img" aria-label="首音延迟中位数（s，越低越好）">
+<text class="ch-t" x="0" y="15">首音延迟中位数（s，越低越好）</text><text class="ch-src" x="0" y="30">表 4 · 0.6B 用 m=1，4B 用 m=3</text>
+<line class="grid-l" x1="120.0" y1="40" x2="120.0" y2="276"/><text class="ch-ax" x="120.0" y="290" text-anchor="middle">0</text>
+<line class="grid-l" x1="180.0" y1="40" x2="180.0" y2="276"/><text class="ch-ax" x="180.0" y="290" text-anchor="middle">1</text>
+<line class="grid-l" x1="240.0" y1="40" x2="240.0" y2="276"/><text class="ch-ax" x="240.0" y="290" text-anchor="middle">2</text>
+<line class="grid-l" x1="300.0" y1="40" x2="300.0" y2="276"/><text class="ch-ax" x="300.0" y="290" text-anchor="middle">3</text>
+<line class="grid-l" x1="360.0" y1="40" x2="360.0" y2="276"/><text class="ch-ax" x="360.0" y="290" text-anchor="middle">4</text>
+<line class="grid-l" x1="420.0" y1="40" x2="420.0" y2="276"/><text class="ch-ax" x="420.0" y="290" text-anchor="middle">5</text>
+<text class="ch-lbl" x="112" y="64" text-anchor="end">RealSI en→zh</text>
+<rect class="bar-qi" x="120" y="46" width="80.0" height="13" rx="3"/><text class="ch-val" x="205.0" y="57">1.333</text>
+<rect class="bar-q" x="120" y="62" width="149.2" height="13" rx="3"/><text class="ch-val" x="274.2" y="73">2.487</text>
+<text class="ch-lbl" x="112" y="110" text-anchor="end">RealSI zh→en</text>
+<rect class="bar-qi" x="120" y="92" width="82.6" height="13" rx="3"/><text class="ch-val" x="207.6" y="103">1.376</text>
+<rect class="bar-q" x="120" y="108" width="151.3" height="13" rx="3"/><text class="ch-val" x="276.3" y="119">2.522</text>
+<text class="ch-lbl" x="112" y="156" text-anchor="end">ACL en→zh</text>
+<rect class="bar-qi" x="120" y="138" width="76.9" height="13" rx="3"/><text class="ch-val" x="201.9" y="149">1.282</text>
+<rect class="bar-q" x="120" y="154" width="145.5" height="13" rx="3"/><text class="ch-val" x="270.5" y="165">2.425</text>
+<text class="ch-lbl" x="112" y="202" text-anchor="end">FLEURS en→zh</text>
+<rect class="bar-qi" x="120" y="184" width="124.5" height="13" rx="3"/><text class="ch-val" x="249.5" y="195">2.075</text>
+<rect class="bar-q" x="120" y="200" width="253.3" height="13" rx="3"/><text class="ch-val" x="378.3" y="211">4.221</text>
+<text class="ch-lbl" x="112" y="248" text-anchor="end">FLEURS zh→en</text>
+<rect class="bar-qi" x="120" y="230" width="191.8" height="13" rx="3"/><text class="ch-val" x="316.8" y="241">3.196</text>
+<rect class="bar-q" x="120" y="246" width="271.0" height="13" rx="3"/><text class="ch-val" x="396.0" y="257">4.516</text>
+<line class="axis" x1="120" y1="40" x2="120" y2="276"/></svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 470 300" role="img" aria-label="GAP（s / 100 字符，越低越好）">
+<text class="ch-t" x="0" y="15">GAP（s / 100 字符，越低越好）</text><text class="ch-src" x="0" y="30">表 6 · 同 5 个中英子集</text>
+<line class="grid-l" x1="120.0" y1="40" x2="120.0" y2="276"/><text class="ch-ax" x="120.0" y="290" text-anchor="middle">0</text>
+<line class="grid-l" x1="195.0" y1="40" x2="195.0" y2="276"/><text class="ch-ax" x="195.0" y="290" text-anchor="middle">1</text>
+<line class="grid-l" x1="270.0" y1="40" x2="270.0" y2="276"/><text class="ch-ax" x="270.0" y="290" text-anchor="middle">2</text>
+<line class="grid-l" x1="345.0" y1="40" x2="345.0" y2="276"/><text class="ch-ax" x="345.0" y="290" text-anchor="middle">3</text>
+<line class="grid-l" x1="420.0" y1="40" x2="420.0" y2="276"/><text class="ch-ax" x="420.0" y="290" text-anchor="middle">4</text>
+<text class="ch-lbl" x="112" y="64" text-anchor="end">RealSI en→zh</text>
+<rect class="bar-qi" x="120" y="46" width="256.2" height="13" rx="3"/><text class="ch-val" x="381.2" y="57">3.4155</text>
+<rect class="bar-q" x="120" y="62" width="214.2" height="13" rx="3"/><text class="ch-val" x="339.2" y="73">2.8562</text>
+<text class="ch-lbl" x="112" y="110" text-anchor="end">RealSI zh→en</text>
+<rect class="bar-qi" x="120" y="92" width="144.5" height="13" rx="3"/><text class="ch-val" x="269.5" y="103">1.9268</text>
+<rect class="bar-q" x="120" y="108" width="77.1" height="13" rx="3"/><text class="ch-val" x="202.1" y="119">1.0283</text>
+<text class="ch-lbl" x="112" y="156" text-anchor="end">ACL en→zh</text>
+<rect class="bar-qi" x="120" y="138" width="292.2" height="13" rx="3"/><text class="ch-val" x="417.2" y="149">3.8957</text>
+<rect class="bar-q" x="120" y="154" width="283.5" height="13" rx="3"/><text class="ch-val" x="408.5" y="165">3.7804</text>
+<text class="ch-lbl" x="112" y="202" text-anchor="end">FLEURS en→zh</text>
+<rect class="bar-qi" x="120" y="184" width="245.9" height="13" rx="3"/><text class="ch-val" x="370.9" y="195">3.2787</text>
+<rect class="bar-q" x="120" y="200" width="194.8" height="13" rx="3"/><text class="ch-val" x="319.8" y="211">2.5975</text>
+<text class="ch-lbl" x="112" y="248" text-anchor="end">FLEURS zh→en</text>
+<rect class="bar-qi" x="120" y="230" width="135.5" height="13" rx="3"/><text class="ch-val" x="260.5" y="241">1.8067</text>
+<rect class="bar-q" x="120" y="246" width="51.6" height="13" rx="3"/><text class="ch-val" x="176.6" y="257">0.6876</text>
+<line class="axis" x1="120" y1="40" x2="120" y2="276"/></svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l2">LIVoice-Simul 0.6B</span><span class="l1">LIVoice-Simul 4B</span></div>
+  <p class="tbl-note wide">5 个中英子集上，0.6B 的首音中位数都更低，4B 的 GAP 都更低。例如 FLEURS zh→en：0.6B 首音 3.196 s、GAP 1.8067；4B 首音 4.516 s、GAP 0.6876<span class="src">表 4 表 6 §8.4</span>。两者的输入块也不同（0.6B m = 1，4B m = 3），所以这一组对比同时包含了模型规模和推理设置两方面的差别。</p>
+
+  <h3 class="wide">13 个子集的 GAP 全貌</h3>
+  <div class="chart-cell wide"><svg class="chart" viewBox="0 0 770 444" role="img" aria-label="FluentS2STBench 13 个子集的 GAP 点图">
+<text class="ch-t" x="0" y="15">FluentS2STBench：13 个子集的 GAP（s / 100 字符，越靠左越好）</text><text class="ch-src" x="0" y="30">表 6 · 横轴 0–9 · 同一行内比较</text>
+<line class="grid-l" x1="140.0" y1="40" x2="140.0" y2="408"/><text class="ch-ax" x="140.0" y="422" text-anchor="middle">0</text>
+<line class="grid-l" x1="206.7" y1="40" x2="206.7" y2="408"/><text class="ch-ax" x="206.7" y="422" text-anchor="middle">1</text>
+<line class="grid-l" x1="273.3" y1="40" x2="273.3" y2="408"/><text class="ch-ax" x="273.3" y="422" text-anchor="middle">2</text>
+<line class="grid-l" x1="340.0" y1="40" x2="340.0" y2="408"/><text class="ch-ax" x="340.0" y="422" text-anchor="middle">3</text>
+<line class="grid-l" x1="406.7" y1="40" x2="406.7" y2="408"/><text class="ch-ax" x="406.7" y="422" text-anchor="middle">4</text>
+<line class="grid-l" x1="473.3" y1="40" x2="473.3" y2="408"/><text class="ch-ax" x="473.3" y="422" text-anchor="middle">5</text>
+<line class="grid-l" x1="540.0" y1="40" x2="540.0" y2="408"/><text class="ch-ax" x="540.0" y="422" text-anchor="middle">6</text>
+<line class="grid-l" x1="606.7" y1="40" x2="606.7" y2="408"/><text class="ch-ax" x="606.7" y="422" text-anchor="middle">7</text>
+<line class="grid-l" x1="673.3" y1="40" x2="673.3" y2="408"/><text class="ch-ax" x="673.3" y="422" text-anchor="middle">8</text>
+<line class="grid-l" x1="740.0" y1="40" x2="740.0" y2="408"/><text class="ch-ax" x="740.0" y="422" text-anchor="middle">9</text>
+<text class="ch-lbl" x="130" y="60" text-anchor="end">RealSI en→zh</text>
+<line class="row-l" x1="140" y1="56" x2="740" y2="56"/>
+<circle class="d-om" cx="387.8" cy="56" r="4.6"><title>RealSI en→zh · 3.7166</title></circle>
+<circle class="d-gpt" cx="415.3" cy="56" r="4.6"><title>RealSI en→zh · 4.1300</title></circle>
+<circle class="d-sd" cx="384.6" cy="56" r="4.6"><title>RealSI en→zh · 3.6690</title></circle>
+<circle class="d-06" cx="367.7" cy="56" r="4.6"><title>RealSI en→zh · 3.4155</title></circle>
+<circle class="d-qw" cx="240.1" cy="56" r="4.6"><title>RealSI en→zh · 1.5011</title></circle>
+<circle class="d-4b" cx="330.4" cy="56" r="6"><title>RealSI en→zh · 2.8562</title></circle>
+<text class="ch-val4" x="330.4" y="47" text-anchor="middle">2.86</text>
+<text class="ch-lbl" x="130" y="88" text-anchor="end">RealSI zh→en</text>
+<line class="row-l" x1="140" y1="84" x2="740" y2="84"/>
+<circle class="d-om" cx="245.3" cy="84" r="4.6"><title>RealSI zh→en · 1.5789</title></circle>
+<circle class="d-gpt" cx="248.0" cy="84" r="4.6"><title>RealSI zh→en · 1.6200</title></circle>
+<circle class="d-sd" cx="263.7" cy="84" r="4.6"><title>RealSI zh→en · 1.8555</title></circle>
+<circle class="d-06" cx="268.5" cy="84" r="4.6"><title>RealSI zh→en · 1.9268</title></circle>
+<circle class="d-qw" cx="189.7" cy="84" r="4.6"><title>RealSI zh→en · 0.7452</title></circle>
+<circle class="d-4b" cx="208.6" cy="84" r="6"><title>RealSI zh→en · 1.0283</title></circle>
+<text class="ch-val4" x="208.6" y="75" text-anchor="middle">1.03</text>
+<text class="ch-lbl" x="130" y="116" text-anchor="end">ACL en→zh</text>
+<line class="row-l" x1="140" y1="112" x2="740" y2="112"/>
+<circle class="d-om" cx="496.7" cy="112" r="4.6"><title>ACL en→zh · 5.3504</title></circle>
+<circle class="d-gpt" cx="427.3" cy="112" r="4.6"><title>ACL en→zh · 4.3100</title></circle>
+<circle class="d-sd" cx="426.9" cy="112" r="4.6"><title>ACL en→zh · 4.3028</title></circle>
+<circle class="d-06" cx="399.7" cy="112" r="4.6"><title>ACL en→zh · 3.8957</title></circle>
+<circle class="d-qw" cx="292.0" cy="112" r="4.6"><title>ACL en→zh · 2.2796</title></circle>
+<circle class="d-4b" cx="392.0" cy="112" r="6"><title>ACL en→zh · 3.7804</title></circle>
+<text class="ch-val4" x="392.0" y="103" text-anchor="middle">3.78</text>
+<text class="ch-lbl" x="130" y="144" text-anchor="end">FLEURS en→zh</text>
+<line class="row-l" x1="140" y1="140" x2="740" y2="140"/>
+<circle class="d-om" cx="419.8" cy="140" r="4.6"><title>FLEURS en→zh · 4.1969</title></circle>
+<circle class="d-gpt" cx="448.7" cy="140" r="4.6"><title>FLEURS en→zh · 4.6302</title></circle>
+<circle class="d-sd" cx="306.4" cy="140" r="4.6"><title>FLEURS en→zh · 2.4967</title></circle>
+<circle class="d-06" cx="358.6" cy="140" r="4.6"><title>FLEURS en→zh · 3.2787</title></circle>
+<circle class="d-qw" cx="211.5" cy="140" r="4.6"><title>FLEURS en→zh · 1.0732</title></circle>
+<circle class="d-4b" cx="313.2" cy="140" r="6"><title>FLEURS en→zh · 2.5975</title></circle>
+<text class="ch-val4" x="313.2" y="131" text-anchor="middle">2.60</text>
+<text class="ch-lbl" x="130" y="172" text-anchor="end">FLEURS zh→en</text>
+<line class="row-l" x1="140" y1="168" x2="740" y2="168"/>
+<circle class="d-om" cx="203.9" cy="168" r="4.6"><title>FLEURS zh→en · 0.9584</title></circle>
+<circle class="d-gpt" cx="224.4" cy="168" r="4.6"><title>FLEURS zh→en · 1.2656</title></circle>
+<circle class="d-sd" cx="191.7" cy="168" r="4.6"><title>FLEURS zh→en · 0.7761</title></circle>
+<circle class="d-06" cx="260.4" cy="168" r="4.6"><title>FLEURS zh→en · 1.8067</title></circle>
+<circle class="d-qw" cx="163.8" cy="168" r="4.6"><title>FLEURS zh→en · 0.3572</title></circle>
+<circle class="d-4b" cx="185.8" cy="168" r="6"><title>FLEURS zh→en · 0.6876</title></circle>
+<text class="ch-val4" x="185.8" y="159" text-anchor="middle">0.69</text>
+<text class="ch-lbl" x="130" y="200" text-anchor="end">FLEURS en→ja</text>
+<line class="row-l" x1="140" y1="196" x2="740" y2="196"/>
+<circle class="d-gpt" cx="549.4" cy="196" r="4.6"><title>FLEURS en→ja · 6.1409</title></circle>
+<circle class="d-qw" cx="207.8" cy="196" r="4.6"><title>FLEURS en→ja · 1.0166</title></circle>
+<circle class="d-4b" cx="270.5" cy="196" r="6"><title>FLEURS en→ja · 1.9570</title></circle>
+<text class="ch-val4" x="270.5" y="187" text-anchor="middle">1.96</text>
+<text class="ch-lbl" x="130" y="228" text-anchor="end">FLEURS en→ko</text>
+<line class="row-l" x1="140" y1="224" x2="740" y2="224"/>
+<circle class="d-gpt" cx="635.7" cy="224" r="4.6"><title>FLEURS en→ko · 7.4358</title></circle>
+<circle class="d-qw" cx="243.6" cy="224" r="4.6"><title>FLEURS en→ko · 1.5538</title></circle>
+<circle class="d-4b" cx="235.5" cy="224" r="6"><title>FLEURS en→ko · 1.4324</title></circle>
+<text class="ch-val4" x="235.5" y="215" text-anchor="middle">1.43</text>
+<text class="ch-lbl" x="130" y="256" text-anchor="end">FLEURS zh→ja</text>
+<line class="row-l" x1="140" y1="252" x2="740" y2="252"/>
+<circle class="d-gpt" cx="386.7" cy="252" r="4.6"><title>FLEURS zh→ja · 3.7010</title></circle>
+<circle class="d-qw" cx="232.3" cy="252" r="4.6"><title>FLEURS zh→ja · 1.3843</title></circle>
+<circle class="d-4b" cx="239.0" cy="252" r="6"><title>FLEURS zh→ja · 1.4843</title></circle>
+<text class="ch-val4" x="239.0" y="243" text-anchor="middle">1.48</text>
+<text class="ch-lbl" x="130" y="284" text-anchor="end">FLEURS zh→ko</text>
+<line class="row-l" x1="140" y1="280" x2="740" y2="280"/>
+<circle class="d-gpt" cx="417.9" cy="280" r="4.6"><title>FLEURS zh→ko · 4.1685</title></circle>
+<circle class="d-qw" cx="241.0" cy="280" r="4.6"><title>FLEURS zh→ko · 1.5153</title></circle>
+<circle class="d-4b" cx="239.6" cy="280" r="6"><title>FLEURS zh→ko · 1.4946</title></circle>
+<text class="ch-val4" x="239.6" y="271" text-anchor="middle">1.49</text>
+<text class="ch-lbl" x="130" y="312" text-anchor="end">FLEURS ja→zh</text>
+<line class="row-l" x1="140" y1="308" x2="740" y2="308"/>
+<circle class="d-gpt" cx="707.4" cy="308" r="4.6"><title>FLEURS ja→zh · 8.5115</title></circle>
+<circle class="d-qw" cx="293.5" cy="308" r="4.6"><title>FLEURS ja→zh · 2.3027</title></circle>
+<circle class="d-4b" cx="379.2" cy="308" r="6"><title>FLEURS ja→zh · 3.5877</title></circle>
+<text class="ch-val4" x="379.2" y="299" text-anchor="middle">3.59</text>
+<text class="ch-lbl" x="130" y="340" text-anchor="end">FLEURS ja→en</text>
+<line class="row-l" x1="140" y1="336" x2="740" y2="336"/>
+<circle class="d-gpt" cx="324.8" cy="336" r="4.6"><title>FLEURS ja→en · 2.7723</title></circle>
+<circle class="d-qw" cx="176.2" cy="336" r="4.6"><title>FLEURS ja→en · 0.5423</title></circle>
+<circle class="d-4b" cx="190.6" cy="336" r="6"><title>FLEURS ja→en · 0.7584</title></circle>
+<text class="ch-val4" x="190.6" y="327" text-anchor="middle">0.76</text>
+<text class="ch-lbl" x="130" y="368" text-anchor="end">FLEURS ko→zh</text>
+<line class="row-l" x1="140" y1="364" x2="740" y2="364"/>
+<circle class="d-gpt" cx="675.7" cy="364" r="4.6"><title>FLEURS ko→zh · 8.0358</title></circle>
+<circle class="d-qw" cx="322.0" cy="364" r="4.6"><title>FLEURS ko→zh · 2.7295</title></circle>
+<circle class="d-4b" cx="335.8" cy="364" r="6"><title>FLEURS ko→zh · 2.9375</title></circle>
+<text class="ch-val4" x="335.8" y="355" text-anchor="middle">2.94</text>
+<text class="ch-lbl" x="130" y="396" text-anchor="end">FLEURS ko→en</text>
+<line class="row-l" x1="140" y1="392" x2="740" y2="392"/>
+<circle class="d-gpt" cx="376.3" cy="392" r="4.6"><title>FLEURS ko→en · 3.5447</title></circle>
+<circle class="d-qw" cx="177.5" cy="392" r="4.6"><title>FLEURS ko→en · 0.5618</title></circle>
+<circle class="d-4b" cx="216.3" cy="392" r="6"><title>FLEURS ko→en · 1.1443</title></circle>
+<text class="ch-val4" x="216.3" y="383" text-anchor="middle">1.14</text>
+<line class="axis" x1="140" y1="40" x2="140" y2="408"/></svg></div>
+  <div class="chart-legend wide"><span class="lg lg-4b">LIVoice-Simul 4B</span><span class="lg lg-06">LIVoice-Simul 0.6B</span><span class="lg lg-qw">Qwen3.8-LiveTranslate</span><span class="lg lg-gpt">GPT-Realtime-Translate</span><span class="lg lg-sd">Seed LiveInterpret 2.0</span><span class="lg lg-om">SimulS2ST-Omni</span></div>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>子集</th><th class="q">0.6B</th><th class="q">4B</th><th>SimulS2ST-Omni</th><th>Qwen3.8-LiveTranslate</th><th>GPT-Realtime-Translate</th><th>Seed LiveInterpret 2.0</th><th>4B 名次 <span class="src calc">推算</span></th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="8">RealSI · ACL 60/60</td></tr>
+        <tr><td>RealSI en→zh</td><td class="q">3.4155</td><td class="q">2.8562</td><td>3.7166</td><td class="best">1.5011</td><td>4.1300</td><td>3.6690</td><td>2 / 6</td></tr>
+        <tr><td>RealSI zh→en</td><td class="q">1.9268</td><td class="q">1.0283</td><td>1.5789</td><td class="best">0.7452</td><td>1.6200</td><td>1.8555</td><td>2 / 6</td></tr>
+        <tr><td>ACL en→zh</td><td class="q">3.8957</td><td class="q">3.7804</td><td>5.3504</td><td class="best">2.2796</td><td>4.3100</td><td>4.3028</td><td>2 / 6</td></tr>
+        <tr class="grp"><td colspan="8">FLEURS · 中英</td></tr>
+        <tr><td>FLEURS en→zh</td><td class="q">3.2787</td><td class="q">2.5975</td><td>4.1969</td><td class="best">1.0732</td><td>4.6302</td><td>2.4967</td><td>3 / 6</td></tr>
+        <tr><td>FLEURS zh→en</td><td class="q">1.8067</td><td class="q">0.6876</td><td>0.9584</td><td class="best">0.3572</td><td>1.2656</td><td>0.7761</td><td>2 / 6</td></tr>
+        <tr class="grp"><td colspan="8">FLEURS · 涉及日韩</td></tr>
+        <tr><td>FLEURS en→ja</td><td class="q">—</td><td class="q">1.9570</td><td>—</td><td class="best">1.0166</td><td>6.1409</td><td>—</td><td>2 / 3</td></tr>
+        <tr><td>FLEURS en→ko</td><td class="q">—</td><td class="q best">1.4324</td><td>—</td><td>1.5538</td><td>7.4358</td><td>—</td><td>1 / 3</td></tr>
+        <tr><td>FLEURS zh→ja</td><td class="q">—</td><td class="q">1.4843</td><td>—</td><td class="best">1.3843</td><td>3.7010</td><td>—</td><td>2 / 3</td></tr>
+        <tr><td>FLEURS zh→ko</td><td class="q">—</td><td class="q best">1.4946</td><td>—</td><td>1.5153</td><td>4.1685</td><td>—</td><td>1 / 3</td></tr>
+        <tr><td>FLEURS ja→zh</td><td class="q">—</td><td class="q">3.5877</td><td>—</td><td class="best">2.3027</td><td>8.5115</td><td>—</td><td>2 / 3</td></tr>
+        <tr><td>FLEURS ja→en</td><td class="q">—</td><td class="q">0.7584</td><td>—</td><td class="best">0.5423</td><td>2.7723</td><td>—</td><td>2 / 3</td></tr>
+        <tr><td>FLEURS ko→zh</td><td class="q">—</td><td class="q">2.9375</td><td>—</td><td class="best">2.7295</td><td>8.0358</td><td>—</td><td>2 / 3</td></tr>
+        <tr><td>FLEURS ko→en</td><td class="q">—</td><td class="q">1.1443</td><td>—</td><td class="best">0.5618</td><td>3.5447</td><td>—</td><td>2 / 3</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">原表粗体：该行 GAP 最低</span><span class="k-q">本文模型列</span><span>单位：s / 100 非空白字符，越低越好</span><span>「—」：不支持或无测量</span></div>
+  <p class="tbl-note wide">出自<span class="src">表 6</span>。4B 在 12 / 13 个子集排第一或第二，唯一的第三是 FLEURS en→zh；名次列由本页按表中数值排出。4B 日韩方向的数值用 τ = 0.2、m = 3 的设置<span class="src">§7.2</span>。</p>
+
+  <figure class="fig card mid">
+    <div class="img-pad"><img src="figures/fig4.png" alt="论文图 4：FLEURS 十个方向的气泡图，横轴首音延迟，纵轴 ASR-COMET，气泡面积表示 GAP；对比 LIVoice-Simul 4B、Qwen3.8-LiveTranslate、GPT-Realtime-Translate 和 Seed LiveInterpret 2.0" loading="lazy"></div>
+    <figcaption><b>按方向合看质量、起播与连续性。</b>每个小图一个 FLEURS 方向：越靠左起播越早，越靠上 ASR-COMET 越高，气泡越小 GAP 越低；所有小图坐标一致。紫色（4B）在 10 个方向上都比青色（Qwen3.8-LiveTranslate）靠左，但普遍略低；灰色（GPT-Realtime-Translate）气泡最大。Seed LiveInterpret 2.0 只有中英两个方向。<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+
+  <h3 class="wide">翻译质量</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th rowspan="2">系统</th><th colspan="2">RealSI en→zh</th><th colspan="2">RealSI zh→en</th><th colspan="2">ACL 60/60 en→zh</th></tr>
+      <tr><th>ASR-BLEU</th><th>ASR-COMET</th><th>ASR-BLEU</th><th>ASR-COMET</th><th>ASR-BLEU</th><th>ASR-COMET</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>LIVoice-Simul 0.6B</td><td>23.90</td><td>0.7446</td><td>15.40</td><td>0.7142</td><td>40.22</td><td>0.7648</td></tr>
+        <tr class="hl"><td>LIVoice-Simul 4B</td><td>27.13</td><td class="best">0.7785</td><td>19.44</td><td>0.7475</td><td>43.08</td><td>0.8094</td></tr>
+        <tr><td>SimulS2ST-Omni</td><td>25.24</td><td>0.7126</td><td>20.44</td><td>0.7340</td><td>46.47</td><td>0.7670</td></tr>
+        <tr><td>Qwen3.8-LiveTranslate</td><td>25.69</td><td>0.7716</td><td>21.00</td><td class="best">0.7774</td><td>44.21</td><td class="best">0.8202</td></tr>
+        <tr><td>GPT-Realtime-Translate</td><td>23.13</td><td>0.7014</td><td>15.43</td><td>0.7229</td><td>34.01</td><td>0.7274</td></tr>
+        <tr><td>Seed LiveInterpret 2.0</td><td class="best">28.98</td><td>0.7769</td><td class="best">22.38</td><td>0.7634</td><td class="best">47.74</td><td>0.8041</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">出自<span class="src">表 2</span>。从 0.6B 到 4B，三个子集的 ASR-BLEU 分别 +3.23、+4.04、+2.86<span class="src">§8.1</span>。4B 的 ASR-COMET 排名为 1 / 3 / 2（按子集顺序）；ASR-BLEU 排名为 2 / 4 / 4<span class="src calc">推算</span>。Seed LiveInterpret 2.0 在三个子集的 ASR-BLEU 都最高。</p>
+
+  <details class="more wide">
+    <summary>FLEURS 10 个方向全表（表 3，ASR-BLEU 与 ASR-COMET）<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>ASR-BLEU ↑</th><th class="q">0.6B</th><th class="q">4B</th><th>SimulS2ST-Omni</th><th>Qwen3.8</th><th>GPT-Realtime</th><th>Seed 2.0</th></tr></thead>
+          <tbody>
+            <tr><td>en→zh</td><td class="q">30.18</td><td class="q">35.47</td><td>34.91</td><td>38.78</td><td>25.20</td><td class="best">40.23</td></tr>
+            <tr><td>zh→en</td><td class="q">14.35</td><td class="q">17.85</td><td>16.33</td><td class="best">23.86</td><td>16.97</td><td>22.41</td></tr>
+            <tr><td>en→ja</td><td class="q">—</td><td class="q">25.39</td><td>—</td><td class="best">26.39</td><td>16.64</td><td>—</td></tr>
+            <tr><td>en→ko</td><td class="q">—</td><td class="q best">23.40</td><td>—</td><td>23.13</td><td>11.68</td><td>—</td></tr>
+            <tr><td>zh→ja</td><td class="q">—</td><td class="q">20.27</td><td>—</td><td class="best">20.60</td><td>15.12</td><td>—</td></tr>
+            <tr><td>zh→ko</td><td class="q">—</td><td class="q">16.86</td><td>—</td><td class="best">17.99</td><td>10.31</td><td>—</td></tr>
+            <tr><td>ja→zh</td><td class="q">—</td><td class="q">27.07</td><td>—</td><td class="best">28.00</td><td>19.97</td><td>—</td></tr>
+            <tr><td>ja→en</td><td class="q">—</td><td class="q">19.28</td><td>—</td><td class="best">21.13</td><td>15.12</td><td>—</td></tr>
+            <tr><td>ko→zh</td><td class="q">—</td><td class="q">27.90</td><td>—</td><td class="best">31.31</td><td>21.23</td><td>—</td></tr>
+            <tr><td>ko→en</td><td class="q">—</td><td class="q">18.25</td><td>—</td><td class="best">23.89</td><td>17.86</td><td>—</td></tr>
+            <tr class="hl"><td>十方向均值</td><td class="q">—</td><td class="q">23.17</td><td>—</td><td class="best">25.51</td><td>17.01</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>ASR-COMET ↑</th><th class="q">0.6B</th><th class="q">4B</th><th>SimulS2ST-Omni</th><th>Qwen3.8</th><th>GPT-Realtime</th><th>Seed 2.0</th></tr></thead>
+          <tbody>
+            <tr><td>en→zh</td><td class="q">0.7591</td><td class="q">0.8254</td><td>0.7789</td><td class="best">0.8388</td><td>0.6429</td><td>0.8327</td></tr>
+            <tr><td>zh→en</td><td class="q">0.7589</td><td class="q">0.8123</td><td>0.7665</td><td class="best">0.8492</td><td>0.7882</td><td>0.8338</td></tr>
+            <tr><td>en→ja</td><td class="q">—</td><td class="q">0.8572</td><td>—</td><td class="best">0.8871</td><td>0.7277</td><td>—</td></tr>
+            <tr><td>en→ko</td><td class="q">—</td><td class="q">0.8640</td><td>—</td><td class="best">0.8787</td><td>0.6666</td><td>—</td></tr>
+            <tr><td>zh→ja</td><td class="q">—</td><td class="q">0.8570</td><td>—</td><td class="best">0.8780</td><td>0.7596</td><td>—</td></tr>
+            <tr><td>zh→ko</td><td class="q">—</td><td class="q">0.8474</td><td>—</td><td class="best">0.8636</td><td>0.6930</td><td>—</td></tr>
+            <tr><td>ja→zh</td><td class="q">—</td><td class="q">0.8224</td><td>—</td><td class="best">0.8314</td><td>0.6963</td><td>—</td></tr>
+            <tr><td>ja→en</td><td class="q">—</td><td class="q">0.8288</td><td>—</td><td class="best">0.8493</td><td>0.7835</td><td>—</td></tr>
+            <tr><td>ko→zh</td><td class="q">—</td><td class="q">0.8169</td><td>—</td><td class="best">0.8331</td><td>0.6923</td><td>—</td></tr>
+            <tr><td>ko→en</td><td class="q">—</td><td class="q">0.8245</td><td>—</td><td class="best">0.8583</td><td>0.8008</td><td>—</td></tr>
+            <tr class="hl"><td>十方向均值</td><td class="q">—</td><td class="q">0.8356</td><td>—</td><td class="best">0.8568</td><td>0.7251</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">出自<span class="src">表 3</span>。4B 在 8 个日韩方向的 ASR-BLEU 中，en→ko 第一，其余第二：在 zh→ja、ja→zh、en→ja 上落后 Qwen3.8-LiveTranslate 0.33–1.00，在 ko→en 上落后 5.64（18.25 对 23.89）<span class="src">§8.2</span>。4B 日韩方向用 τ = 0.2；若用 argmax，这 8 个方向的 ASR-BLEU 均值为 23.51<span class="src">§9.2</span>。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">延迟</h3>
+  <ul class="prose">
+    <li><b>中英</b>：0.6B（m = 1）在 5 个子集的首音中位数都是 6 个系统中最低（1.282–3.196 s），LAAL-BOW 有 4 个子集最低（2.145–3.011 s）<span class="src">表 4 §8.3</span>。4B（m = 3）在 RealSI 与 ACL 上首音为 2.425–2.522 s，FLEURS zh→en 的完成偏移从 0.6B 的 4.466 s 降到 3.269 s。</li>
+    <li><b>日韩 8 个方向</b>：4B 首音延迟 7 个方向最低（只有 ja→en 的 6.881 s 略慢于 GPT-Realtime-Translate 的 6.854 s），LAAL-BOW 6 个最低，完成偏移 8 个都最低<span class="src">表 5 §8.3</span>。</li>
+  </ul>
+  <details class="more wide">
+    <summary>延迟全表（表 4 中英 5 个子集、表 5 日韩 8 个方向）<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>子集（首音 / LAAL-BOW / 完成偏移，s）</th><th class="q">0.6B</th><th class="q">4B</th><th>SimulS2ST-Omni</th><th>Qwen3.8</th><th>GPT-Realtime</th><th>Seed 2.0</th></tr></thead>
+          <tbody>
+            <tr><td>RealSI en→zh</td><td class="q"><b class="bx">1.333</b> / <b class="bx">2.258</b> / 3.407</td><td class="q">2.487 / 3.144 / 3.895</td><td>3.531 / 3.780 / 4.350</td><td>4.420 / 4.521 / 6.231</td><td>2.428 / 2.924 / 4.312</td><td>2.798 / 2.644 / <b class="bx">2.556</b></td></tr>
+            <tr><td>RealSI zh→en</td><td class="q"><b class="bx">1.376</b> / <b class="bx">2.378</b> / 3.846</td><td class="q">2.522 / 2.984 / 3.972</td><td>3.622 / 3.737 / 4.447</td><td>4.099 / 4.459 / 6.253</td><td>2.460 / 2.812 / 3.627</td><td>2.572 / 2.511 / <b class="bx">2.601</b></td></tr>
+            <tr><td>ACL en→zh</td><td class="q"><b class="bx">1.282</b> / <b class="bx">2.145</b> / 2.858</td><td class="q">2.425 / 2.951 / 3.421</td><td>3.450 / 3.725 / 4.199</td><td>4.481 / 4.452 / 5.422</td><td>2.464 / 2.778 / 3.472</td><td>2.758 / 2.818 / <b class="bx">2.698</b></td></tr>
+            <tr><td>FLEURS en→zh</td><td class="q"><b class="bx">2.075</b> / <b class="bx">3.011</b> / <b class="bx">3.175</b></td><td class="q">4.221 / 4.028 / 3.767</td><td>3.494 / 4.084 / 3.729</td><td>5.344 / 5.335 / 5.361</td><td>3.329 / 3.764 / 3.728</td><td>4.446 / 4.180 / 3.849</td></tr>
+            <tr><td>FLEURS zh→en</td><td class="q"><b class="bx">3.196</b> / 4.143 / 4.466</td><td class="q">4.516 / 4.406 / 3.269</td><td>5.427 / 6.199 / 6.434</td><td>5.455 / 5.194 / 4.435</td><td>4.412 / <b class="bx">3.785</b> / <b class="bx">2.439</b></td><td>5.169 / 4.184 / 2.667</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>方向（首音 / LAAL-BOW / 完成偏移，s）</th><th class="q">LIVoice-Simul 4B</th><th>Qwen3.8-LiveTranslate</th><th>GPT-Realtime-Translate</th></tr></thead>
+          <tbody>
+            <tr><td>en→ja</td><td class="q"><b class="bx">2.800</b> / <b class="bx">4.480</b> / <b class="bx">5.275</b></td><td>5.532 / 5.867 / 8.235</td><td>5.299 / 5.848 / 7.380</td></tr>
+            <tr><td>en→ko</td><td class="q"><b class="bx">4.723</b> / <b class="bx">5.163</b> / <b class="bx">5.353</b></td><td>5.418 / 5.641 / 6.763</td><td>5.145 / 5.713 / 6.498</td></tr>
+            <tr><td>zh→ja</td><td class="q"><b class="bx">4.368</b> / <b class="bx">4.401</b> / <b class="bx">3.557</b></td><td>5.535 / 5.559 / 6.306</td><td>5.529 / 5.164 / 4.718</td></tr>
+            <tr><td>zh→ko</td><td class="q"><b class="bx">4.792</b> / 4.829 / <b class="bx">3.554</b></td><td>5.877 / 5.414 / 4.566</td><td>5.205 / <b class="bx">4.661</b> / 3.763</td></tr>
+            <tr><td>ja→zh</td><td class="q"><b class="bx">6.141</b> / <b class="bx">4.878</b> / <b class="bx">2.181</b></td><td>6.878 / 5.783 / 3.663</td><td>7.445 / 7.396 / 5.855</td></tr>
+            <tr><td>ja→en</td><td class="q">6.881 / 6.432 / <b class="bx">3.953</b></td><td>7.031 / <b class="bx">6.283</b> / 4.391</td><td><b class="bx">6.854</b> / 6.655 / 5.078</td></tr>
+            <tr><td>ko→zh</td><td class="q"><b class="bx">4.351</b> / <b class="bx">3.822</b> / <b class="bx">1.320</b></td><td>6.212 / 5.259 / 3.309</td><td>6.208 / 6.159 / 3.833</td></tr>
+            <tr><td>ko→en</td><td class="q"><b class="bx">4.407</b> / <b class="bx">4.321</b> / <b class="bx">2.315</b></td><td>6.434 / 5.800 / 4.002</td><td>7.239 / 7.419 / 6.656</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">出自<span class="src">表 4 表 5</span>。紫色粗体 = 原表粗体（该子集该项最低）。LIVoice 为本地计算口径，API 对手含网络与服务端时间<span class="src">§7.3</span>。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">音色与韵律（表 7）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th rowspan="2">系统</th><th colspan="2">RealSI en→zh</th><th colspan="2">RealSI zh→en</th><th colspan="2">ACL 60/60 en→zh</th></tr>
+      <tr><th>SIM-o ↑</th><th>AutoPCP Δ ↑</th><th>SIM-o ↑</th><th>AutoPCP Δ ↑</th><th>SIM-o ↑</th><th>AutoPCP Δ ↑</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>LIVoice-Simul 4B</td><td>0.790</td><td class="best">0.594</td><td>0.853</td><td class="best">0.549</td><td class="best">0.946</td><td class="best">0.631</td></tr>
+        <tr><td>Qwen3.8-LiveTranslate（克隆模式）</td><td>0.727</td><td>0.462</td><td class="best">0.860</td><td>0.548</td><td>0.924</td><td>0.470</td></tr>
+        <tr><td>GPT-Realtime-Translate</td><td>0.730</td><td>0.255</td><td>0.657</td><td>0.100</td><td>0.857</td><td>0.206</td></tr>
+        <tr><td>Seed LiveInterpret 2.0（克隆模式）</td><td class="best">0.812</td><td>0.582</td><td>0.854</td><td>0.523</td><td>0.934</td><td>0.627</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">出自<span class="src">表 7</span>。4B 的 SIM-o 排名为 2 / 3 / 1；AutoPCP Δ 三个子集都第一，但领先次名只有 0.012、0.001、0.004<span class="src calc">推算</span>。表中没有 0.6B 和 SimulS2ST-Omni。</p>
+
+  <h3 class="wide">推理旋钮消融（权重固定）</h3>
+  <h4 class="wide">输入块倍数 m：质量几乎不变，连续性因方向而异</h4>
+  <figure class="fig card mid">
+    <div class="img-pad crop" style="--crop:72.3%"><img src="figures/fig5.png" alt="论文图 5：11 个子集上 ASR-BLEU 随输入块倍数 m=1、2、3 的变化折线" loading="lazy"></div>
+    <figcaption><b>ASR-BLEU 随 m 的变化（4B，argmax）。</b>11 个子集（RealSI、ACL 60/60 三个，加 FLEURS 日韩相关 8 个），每个小图纵轴跨度 4 个 ASR-BLEU 点；三档 m 之间的最大差值在 0.13–1.19 之间。本页隐去了裁图上方重复的 §8.5 结尾与 §9 开头正文，只显示图示部分。<span class="from">来源：论文图 5</span></figcaption>
+  </figure>
+  <p class="tbl-note wide">m 从 1 增到 3：RealSI 与 ACL 三个子集的 GAP 都下降，两个 en→zh 子集的 ASR-BLEU 上升；FLEURS 上方向间不一致，ko→zh 的 GAP 从 4.8069 降到 4.4370，en→ja 从 0.5406 升到 1.2717<span class="src">§9.1 图 6</span>。GAP 随 m 的变化见论文图 6（本页未收录原图）。</p>
+
+  <h4 class="wide">写入阈值 τ：首音降四成，ASR-BLEU 降 1.21</h4>
+  <div class="chart-grid wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 300 232" role="img" aria-label="首音延迟均值（s）↓">
+<text class="ch-t" x="0" y="15">首音延迟均值（s）↓</text><text class="ch-src" x="0" y="30">图 7c · §9.2 · 轴 0–10</text>
+<line class="grid-l" x1="36" y1="190.0" x2="296" y2="190.0"/><text class="ch-ax" x="30" y="193.0" text-anchor="end">0</text>
+<line class="grid-l" x1="36" y1="161.2" x2="296" y2="161.2"/><text class="ch-ax" x="30" y="164.2" text-anchor="end">2</text>
+<line class="grid-l" x1="36" y1="132.4" x2="296" y2="132.4"/><text class="ch-ax" x="30" y="135.4" text-anchor="end">4</text>
+<line class="grid-l" x1="36" y1="103.6" x2="296" y2="103.6"/><text class="ch-ax" x="30" y="106.6" text-anchor="end">6</text>
+<line class="grid-l" x1="36" y1="74.8" x2="296" y2="74.8"/><text class="ch-ax" x="30" y="77.8" text-anchor="end">8</text>
+<line class="grid-l" x1="36" y1="46.0" x2="296" y2="46.0"/><text class="ch-ax" x="30" y="49.0" text-anchor="end">10</text>
+<rect class="bar-o" x="56" y="74.7" width="54" height="115.3" rx="3"/><text class="ch-val" x="83" y="69.7" text-anchor="middle">8.010</text><text class="ch-lbl" x="83" y="206" text-anchor="middle">argmax</text>
+<rect class="bar-qi" x="136" y="105.3" width="54" height="84.7" rx="3"/><text class="ch-val" x="163" y="100.3" text-anchor="middle">5.880</text><text class="ch-lbl" x="163" y="206" text-anchor="middle">τ = 0.3</text>
+<rect class="bar-q" x="216" y="120.8" width="54" height="69.2" rx="3"/><text class="ch-val" x="243" y="115.8" text-anchor="middle">4.808</text><text class="ch-lbl" x="243" y="206" text-anchor="middle">τ = 0.2</text>
+<line class="axis" x1="36" y1="190" x2="296" y2="190"/></svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 300 232" role="img" aria-label="ASR-BLEU 均值 ↑">
+<text class="ch-t" x="0" y="15">ASR-BLEU 均值 ↑</text><text class="ch-src" x="0" y="30">图 7a · §9.2 · 轴 0–30</text>
+<line class="grid-l" x1="36" y1="190.0" x2="296" y2="190.0"/><text class="ch-ax" x="30" y="193.0" text-anchor="end">0</text>
+<line class="grid-l" x1="36" y1="142.0" x2="296" y2="142.0"/><text class="ch-ax" x="30" y="145.0" text-anchor="end">10</text>
+<line class="grid-l" x1="36" y1="94.0" x2="296" y2="94.0"/><text class="ch-ax" x="30" y="97.0" text-anchor="end">20</text>
+<line class="grid-l" x1="36" y1="46.0" x2="296" y2="46.0"/><text class="ch-ax" x="30" y="49.0" text-anchor="end">30</text>
+<rect class="bar-o" x="56" y="77.2" width="54" height="112.8" rx="3"/><text class="ch-val" x="83" y="72.2" text-anchor="middle">23.51</text><text class="ch-lbl" x="83" y="206" text-anchor="middle">argmax</text>
+<rect class="bar-qi" x="136" y="79.6" width="54" height="110.4" rx="3"/><text class="ch-val" x="163" y="74.6" text-anchor="middle">23.00</text><text class="ch-lbl" x="163" y="206" text-anchor="middle">τ = 0.3</text>
+<rect class="bar-q" x="216" y="83.0" width="54" height="107.0" rx="3"/><text class="ch-val" x="243" y="78.0" text-anchor="middle">22.30</text><text class="ch-lbl" x="243" y="206" text-anchor="middle">τ = 0.2</text>
+<line class="axis" x1="36" y1="190" x2="296" y2="190"/></svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 300 232" role="img" aria-label="ASR-COMET 均值 ↑">
+<text class="ch-t" x="0" y="15">ASR-COMET 均值 ↑</text><text class="ch-src" x="0" y="30">图 7b · §9.2 · 轴 0–1</text>
+<line class="grid-l" x1="36" y1="190.0" x2="296" y2="190.0"/><text class="ch-ax" x="30" y="193.0" text-anchor="end">0</text>
+<line class="grid-l" x1="36" y1="154.0" x2="296" y2="154.0"/><text class="ch-ax" x="30" y="157.0" text-anchor="end">0.25</text>
+<line class="grid-l" x1="36" y1="118.0" x2="296" y2="118.0"/><text class="ch-ax" x="30" y="121.0" text-anchor="end">0.5</text>
+<line class="grid-l" x1="36" y1="82.0" x2="296" y2="82.0"/><text class="ch-ax" x="30" y="85.0" text-anchor="end">0.75</text>
+<line class="grid-l" x1="36" y1="46.0" x2="296" y2="46.0"/><text class="ch-ax" x="30" y="49.0" text-anchor="end">1</text>
+<rect class="bar-o" x="56" y="67.7" width="54" height="122.3" rx="3"/><text class="ch-val" x="83" y="62.7" text-anchor="middle">0.8494</text><text class="ch-lbl" x="83" y="206" text-anchor="middle">argmax</text>
+<rect class="bar-qi" x="136" y="68.3" width="54" height="121.7" rx="3"/><text class="ch-val" x="163" y="63.3" text-anchor="middle">0.8453</text><text class="ch-lbl" x="163" y="206" text-anchor="middle">τ = 0.3</text>
+<rect class="bar-q" x="216" y="69.1" width="54" height="120.9" rx="3"/><text class="ch-val" x="243" y="64.1" text-anchor="middle">0.8398</text><text class="ch-lbl" x="243" y="206" text-anchor="middle">τ = 0.2</text>
+<line class="axis" x1="36" y1="190" x2="296" y2="190"/></svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l3">argmax（默认）</span><span class="l2">τ = 0.3</span><span class="l1">τ = 0.2（采用）</span></div>
+  <p class="tbl-note wide">按原文数字重绘，均为 4B、m = 3 下日韩 8 个方向各自中位数（或分数）的均值<span class="src">§9.2 图 7</span>。τ = 0.2 相对 argmax：首音 −3.202 s（−40.0%），ASR-BLEU 23.51 → 22.30，ASR-COMET 0.8494 → 0.8398。逐方向看，首音降幅 3.1%–61.3%，LAAL-BOW 降幅 13.3%–52.8%；en→ja 的首音从 7.234 s 降到 2.800 s。质量轴从 0 起画，所以三根柱看起来几乎等高。</p>
+</section>
+
+<!-- 07 NOVEL -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+  <p class="sec-intro">Thinker–Talker 解耦（Qwen2.5-Omni、SimulS2ST-Omni）、Fun-CosyVoice 3 声学后端、Voxtral 流式编码器、异步队列与 VAD 门控都是已有做法或常规工程。可以核对的新点集中在下面五处。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>交接只发生在提交处的双路门控桥，加 FILL 交回</h4><p>Bridge 用提交掩码，只在 WRITE 位置把 Thinker 隐状态和一张独立词嵌入表给出的词汇信息门控融合；Talker 每说完一段发 FILL 交回控制，EOS 只留给源语音结束。</p><p class="why">可核对：§3.2 式 (1)(2)、§3.3。和对话式 Thinker–Talker 的区别在于接口绑定在不可撤回的提交上<span class="src">§2.3</span>。桥的结构没有做消融。</p></div>
+    <div class="card nv"><h4>读写决策与声学停顿解耦的训练轨迹</h4><p>LLM 切同传短语并标最小源前缀，强制对齐后打 WAIT / WRITE 标签；相邻短语连续合成，并锚定前一段目标语音，使提交边界处不产生声学停顿。</p><p class="why">可核对：§4.2、§5.2。间接证据：5 个中英子集上 4B 的 GAP 都低于 0.6B<span class="src">表 6</span>；但没有「逐段合成」的对照组。</p></div>
+    <div class="card nv"><h4>FluentS2STBench 与 GAP：停顿按位置计分</h4><p>同样的静音，在句间可以接受，在词内就是卡顿。GAP 对四种句法位置给 0.15–1.00 s 的容忍，只计超额，按字符归一；覆盖 13 个子集、4 种语言、10 个方向。</p><p class="why">可核对：§7.4、表 6。NaturalFlow 的静音占比在停顿位置不同时可能给出相同分数<span class="src">§2.1</span>。</p></div>
+    <div class="card nv"><h4>RelayCache：给混合线性注意力骨干用的长流缓存</h4><p>Gated DeltaNet 的递归状态压缩了整个前缀，不能像 KV cache 那样原地剔除；改为两个共享权重的缓冲区，在句末边界原子切换，丢掉中间旧历史。</p><p class="why">可核对：§6.2。论文没有给显存占用或长会话的实测数据。</p></div>
+    <div class="card nv"><h4>免重训的写入阈值，给出了完整的权衡数据</h4><p>把 WRITE 与 WAIT 两个概率归一化后与 τ 比较；做法本身简单，价值在于给出了 8 个方向在三种策略下的首音、LAAL-BOW 和质量数据。</p><p class="why">可核对：§9.2、图 7。τ = 0.2 时首音均值 −40.0%，ASR-BLEU −1.21<span class="src calc">推算</span>。</p></div>
+  </div>
+</section>
+
+<!-- 08 IMPLICATIONS -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">这篇是语音同传，但它的数据流水线（多模型交叉校验、LLM 切分并标注依赖、连续生成后再切分）和评测设计（按位置分级容忍）都能对应到图像编辑。每条先写论文的做法（带出处），灰底框里的内容都是<b>迁移建议，不是论文内容</b>。</p>
+
+    <div class="impl-group">编辑数据构建</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>标签由多个模型独立产出，取共识</h4>
+        <p class="paper">论文：每段音频由多个 ASR 模型独立转写，只保留通过跨 ASR 共识与质量过滤的对；译文由多个 MT 模型给候选，交叉校验后选定<span class="src">§4.1 图 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑指令和 caption 让 2–3 个 VLM 独立生成，抽出对象、属性、动作做一致性比对；一致的进训练，有分歧的进复核队列。把「几个模型同意」记成样本字段，后续配比和清洗都能按它筛选。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>造「不该动」的样本</h4>
+        <p class="paper">论文：S2ST 池加入同语言对，以及纯噪声音频配空译文，让模型在非语音输入上保持沉默<span class="src">§4.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据里加入「输出应等于输入」的样本：指令与图无关、指令对象在图中不存在、指令无法执行等，监督模型不做多余修改。论文没给这两类样本的占比，比例需要自己测。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>难类目上调权重，并把比例写进数据卡</h4>
+        <p class="paper">论文：S2ST 池中日韩 8 个方向的权重为 72%，zh↔en 为 28%，用来加强语序差异大的方向<span class="src">§4.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>按类目难度（多主体、文字编辑、细粒度局部编辑等）上调采样权重，在数据卡里写明比例。论文没有比较 72 / 28 与其他配比，自己做时至少跑一组 A/B。</p></div>
+    </div>
+
+    <div class="impl-group">标注与 caption</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>按语义单元切分，标出「最小前提」</h4>
+        <p class="paper">论文：不按固定间隔切，而是让 LLM 把整句译文改写成同传短语，并标出每个短语至少需要多长的源前缀；再用强制对齐映射到 640 ms 窗口，打 WAIT / WRITE 标签<span class="src">§4.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>复合编辑指令拆成原子步骤，每步标出依赖的图像区域或前置步骤；dense caption 按对象、部件切分而不是按固定长度切，每段配区域框。这样的数据既能训练多轮编辑，也能逐步评测。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>连续生成后再切分，避免拼接断层</h4>
+        <p class="paper">论文：相邻短语放在一次合成里生成，再把语音单元对齐回各自的提交；后续合成锚定前一段目标语音，并在每个边界检查起始对齐<span class="src">§4.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多轮编辑数据按链式生成：第 k 轮以第 k−1 轮的输出为输入，而不是每轮都从原图独立生成再拼成序列。质检时逐轮检查边界处的一致性（光照、人物身份、未编辑区域）。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>身份参考始终取原始输入</h4>
+        <p class="paper">论文：声学后端以已到达的源语音为参考，不用目标 mel 自回馈，防止误差在多次提交之间累积<span class="src">§3.3 §6.2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多轮编辑时，人物身份和风格的参考固定取原图（或从原图裁出的参考区域），不取上一轮的输出；评测多轮漂移时也以原图为基准，而不是和上一轮比。</p></div>
+    </div>
+
+    <div class="impl-group">评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>按位置分级容忍，只计超出部分</h4>
+        <p class="paper">论文：GAP 对词内、紧密句法单元、短语边界、句间分别给 0.15 / 0.30 / 0.50 / 1.00 s 的容忍，只累计超出部分，再按每 100 字符归一<span class="src">§7.4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑保真度按区域语义分级给容忍（例如人脸身份最严，其次皮肤纹理，背景色调最宽），只累计超出容忍的差异，再按编辑面积归一。这比单一的全图 LPIPS 更能分清「该改的改了、不该改的没动」。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>「开头做得好」和「一直做得好」分开报</h4>
+        <p class="paper">论文：5 个中英子集上，0.6B 的首音都早于 4B，GAP 却都更高<span class="src">表 4 表 6</span>；单看首音会得出相反的结论。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多轮编辑分别报首轮质量和 N 轮后的累计漂移，单张编辑分别报指令执行和非编辑区保持；只报一个均分会掩盖这类差异。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>固定权重扫推理旋钮，并写清每个对手的调用方式</h4>
+        <p class="paper">论文：固定 4B 权重，扫输入块倍数 m 和写入阈值 τ，报告质量、延迟、GAP 的变化<span class="src">§9</span>；评测口径中分开写了本地计时与 API 计时<span class="src">§7.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>CFG、图像引导强度、步数等推理参数在固定权重下扫一遍，报整条曲线；对比表注明每个对手的推理设置与调用方式（API 或本地），避免把设置差异当成模型差异。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS &amp; DOUBTS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>训练超参基本空白。</b>学习率、batch、步数、优化器、LoRA 秩与插入位置、Bridge 预热长度、算力都没有给出；损失只写了 Stage 5<span class="src">§5</span>。0.6B 所用 zh↔en 子集的规模也未披露。</li>
+    <li class="key"><b>延迟口径不对等。</b>LIVoice 报的是本地计算口径，测速硬件没写；4B 的声码时间按 token 数分摊，不是在线逐块实测。API 对手的延迟含网络与服务端时间<span class="src">§7.3</span>。首音与 LAAL 的领先中，有多少来自部署方式，无法拆开。</li>
+    <li><b>没有模块级消融。</b>双路门控桥与单路的对比、多短语连续合成与逐段合成的对比、日韩 72% 的权重、五阶段课程的必要性，都没有对照实验；仅有的消融是推理期的 m 和 τ<span class="src">§9</span>。</li>
+    <li><b>RelayCache 没有实测。</b>没有报告显存占用，也没有超出训练上下文的长会话质量或延迟；评测集都是句级<span class="src">§6.2 §7</span>。</li>
+    <li><b>GAP 是自建指标，没有做听感验证。</b>四档容忍值没有给出依据或标定过程，结果还依赖 VAD 和停顿与文本的对齐（工具未写）。论文结论部分也承认需要听感研究<span class="src">§7.4 §10</span>。</li>
+    <li><b>排名要看分母。</b>日韩 8 个子集只有 3 个系统参评，「12 / 13 排前二」多数是排在 Qwen3.8-LiveTranslate 之后，后者在 11 / 13 个子集 GAP 最低<span class="src calc">推算</span>。表 2 题注说的「三个子集都进前三」只对 ASR-COMET 成立；ASR-BLEU 上 4B 在 RealSI zh→en 和 ACL en→zh 都排第 4<span class="src calc">推算</span>。</li>
+    <li><b>不同设置的结果混在一起看。</b>表 6 中 4B 日韩方向用 τ = 0.2<span class="src">§7.2</span>，§9.1 的输入块消融用 argmax：ko→zh 的 GAP 在 argmax、m = 3 时为 4.4370，表 6 为 2.9375；en→ja 为 1.2717 对 1.9570<span class="src">§9.1 表 6</span>。τ 的消融（图 7）没有报 GAP，阈值对连续性的影响没有量化。</li>
+    <li><b>没有置信区间。</b>AutoPCP Δ 的领先幅度只有 0.001–0.012<span class="src calc">推算</span>，所有表都没有方差或显著性检验。</li>
+    <li><b>对手设置不完全一致。</b>Seed LiveInterpret 2.0 的 FLEURS 质量分每句只用一条录音；SimulS2ST-Omni 的运行方式和延迟计时口径没有说明；ASR 评测模型的版本未写<span class="src">§7.1–§7.3</span>。</li>
+    <li><b>小处。</b>§9.2 说 τ 从 0.3 到 0.2 首音再降 1.073 s，按图 7 的 5.880 − 4.808 算是 1.072 s<span class="src calc">推算</span>，应是舍入造成的差异。许可证和总参数量原文未披露。</li>
+  </ul>
+</section>
+
+<!-- 10 INDEX -->
+<section class="sec" id="figs">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>编号</th><th>页码</th><th style="text-align:left">内容</th><th style="text-align:left">本页位置</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">本页引用的论文原图</td></tr>
+        <tr><td>图 1</td><td>p.1</td><td>FLEURS 总览：质量、首音延迟、按目标语言分组的 GAP</td><td><a href="#">页首</a></td></tr>
+        <tr><td>图 2</td><td>p.5</td><td>统一的流式 Thinker–Talker 架构</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 3</td><td>p.6</td><td>离线语音翻译数据的自动化生产流水线</td><td><a href="#data">数据</a></td></tr>
+        <tr><td>图 4</td><td>p.15</td><td>FLEURS 各方向：首音延迟 × ASR-COMET × GAP 气泡图</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 5</td><td>p.16</td><td>ASR-BLEU 随输入块倍数 m 的变化</td><td><a href="#eval">评测 · 消融</a></td></tr>
+        <tr class="grp"><td colspan="4">未收录原图（本页引用其数字）</td></tr>
+        <tr><td>图 6</td><td>p.17</td><td>GAP 随输入块倍数 m 的变化</td><td><a href="#eval">评测 · 消融</a>（文字引用）</td></tr>
+        <tr><td>图 7</td><td>p.17</td><td>三种读写策略下的质量与首音延迟</td><td><a href="#eval">评测 · 消融</a>（按原文数字重绘）</td></tr>
+        <tr class="grp"><td colspan="4">论文表格</td></tr>
+        <tr><td>表 1</td><td>p.2</td><td>两个规模的 Thinker / Talker 参数与支持方向</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>表 2</td><td>p.11</td><td>RealSI 与 ACL 60/60 上的中英翻译质量</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 3</td><td>p.12</td><td>FLEURS 10 个方向的 ASR-BLEU 与 ASR-COMET</td><td><a href="#eval">评测（折叠）</a></td></tr>
+        <tr><td>表 4</td><td>p.13</td><td>5 个中英子集的流式延迟</td><td><a href="#eval">评测（折叠）</a></td></tr>
+        <tr><td>表 5</td><td>p.13</td><td>日韩 8 个方向的流式延迟</td><td><a href="#eval">评测（折叠）</a></td></tr>
+        <tr><td>表 6</td><td>p.14</td><td>FluentS2STBench 13 个子集的 GAP</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 7</td><td>p.15</td><td>说话人相似度 SIM-o 与韵律保持 AutoPCP Δ</td><td><a href="#eval">评测</a></td></tr>
+        <tr class="grp"><td colspan="4">本页自绘示意（非论文原图）</td></tr>
+        <tr><td>示意 A</td><td>—</td><td>推理四段异步队列与 RelayCache 双缓冲（据 §6.1–§6.2）</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>示意 B</td><td>—</td><td>流式训练轨迹的构造（据 §4.2）</td><td><a href="#data">数据</a></td></tr>
+        <tr><td>示意 C</td><td>—</td><td>GAP 四档容忍与 0.80 s 停顿示例（据 §7.4）</td><td><a href="#eval">评测</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 <a href="https://arxiv.org/abs/2612.26159" target="_blank" rel="noopener">LIVoice-Simul Technical Report: 0.6B and 4B End-to-End Streaming Speech-to-Speech Simultaneous Translation Models（arXiv:2612.26159）</a> v1（2026-12-16）全文，作者单位 IEGG, Tencent。文中数字均来自原文；标注 <span class="src calc">推算</span> 的为本页自行计算；「迁移建议」为本页观点，不是论文内容；标「示意」的图为本页按原文文字绘制。论文图片版权归原作者所有。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

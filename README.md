@@ -49,6 +49,9 @@
 | VLM（视觉编码器） | [CausalViT](./reports/vlm/causalvit/) | KlingAI Research, Kuaishou | 2026-12-07 | [arXiv:2612.11463](https://arxiv.org/abs/2612.11463) |
 | VLM（全模态嵌入模型） | [WeMM-Embedding-Omni](./reports/vlm/wemm-embedding-omni/) | WeChat Vision, Tencent | 2026-12-09 | [arXiv:2612.15097](https://arxiv.org/abs/2612.15097) |
 | VLM（音频 caption 模型） | [Qwen-Audio-3.1-Captioner](./reports/vlm/qwen-audio-3.1-captioner/) | Qwen-Audio Team, Alibaba | 2026-12-09 | [arXiv:2612.14740](https://arxiv.org/abs/2612.14740) |
+| 多模态（离线 / 流式视频理解） | [TileStream](./reports/vlm/tilestream/) | HKU & Tencent Youtu Lab | 2026-12-15 | [arXiv:2612.24502](https://arxiv.org/abs/2612.24502) |
+| 语音同传（开放权重 · 归入 VLM） | [LIVoice-Simul](./reports/vlm/livoice-simul/) | IEGG, Tencent | 2026-12-16 | [arXiv:2612.26159](https://arxiv.org/abs/2612.26159) |
+| 多模态（短记 · 全双工音视频系统卡） | [【短记】GPT-Live-1.2 System Card](./reports/vlm/gpt-live-1.2-card/) | OpenAI | 2026-12-18 | [安全中心](https://deploymentsafety.openai.com/gpt-live-1-2) · [PDF](https://deploymentsafety.openai.com/gpt-live-1-2/gpt-live-1-2.pdf) |
 | LLM（短记） | [【短记】Gemini 3 Pro Model Card](./reports/llm/gemini-3-pro-card/) | Google DeepMind | 2025-11（目录取 2025-11-01） | [官方 PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-3-Pro-Model-Card.pdf) |
 | LLM（短记） | [【短记】GPT-5.5 System Card](./reports/llm/gpt-5.5-card/) | OpenAI | 2026-04-23 | [官方 PDF](https://deploymentsafety.openai.com/gpt-5-5/gpt-5-5.pdf) |
 | LLM（短记） | [【短记】Claude Opus 5.5 System Card](./reports/llm/claude-opus-5.5-card/) | Anthropic | 2026-09-22 | [官方 PDF](https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf) |
@@ -62,6 +65,9 @@
 | LLM（短记） | [【短记】Qwen4-35B-A3B](./reports/llm/qwen4-35b-a3b/) | Qwen Team, Alibaba | 2026-12-04（HF 博客发布日） | [HF 模型卡](https://huggingface.co/Qwen/Qwen4-35B-A3B) · [HF 博客](https://huggingface.co/blog/qwen4) |
 | LLM（短记） | [【短记】Amazon Ergo](./reports/llm/amazon-ergo-card/) | Amazon Frontier Model Research | 2026-12-01 | [HF 模型卡](https://huggingface.co/Amazon-FMR/Ergo) · [AWS 模型卡](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) |
 | LLM（短记） | [【短记】GPT-6.3 Astra System Card](./reports/llm/gpt-6.3-astra-card/) | OpenAI | 2026-12-11 | [官方 PDF](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf) |
+| 语言模型（短记 · 开放权重） | [【短记】Mistral 5（Nano & Flash）](./reports/llm/mistral-5-blog/) | Mistral AI | 2026-12-17 | [官方博客](https://mistral.ai/news/mistral-5/) · [发布说明](https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview) |
+| 语言模型（短记 · 模型卡） | [【短记】Gemini Helium](./reports/llm/gemini-helium-card/) | Google DeepMind | 2026-12-18 | [官方模型卡](https://deepmind.google/models/model-cards/gemini-helium/) · [官方博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/) |
+| 语言模型（短记 · Agentic Coding） | [【短记】Nemotron-Labs Cascade-3](./reports/llm/nemotron-labs-cascade-3/) | NVIDIA | 2026-12-18 | [项目页](https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/) · [HF 模型卡](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) |
 | 图像生成 | [Z-Image](./reports/image/z-image/) | Alibaba Group / Z-Image Team | 2025-11-27 | [arXiv:2511.22699](https://arxiv.org/abs/2511.22699) |
 | 图像生成（短记） | [【短记】FLUX.2](./reports/image/flux-2/) | Black Forest Labs | 2025-11-25 | [官方博客](https://bfl.ai/blog/flux-2) · [VAE 博文](https://bfl.ai/techblog/representation-comparison) |
 | 图像生成 / 编辑 | [FireRed-Image-Edit](./reports/image/firered-image-edit/) | 小红书 Super Intelligence Team | 2026-02-12 | [arXiv:2602.13344](https://arxiv.org/abs/2602.13344) |

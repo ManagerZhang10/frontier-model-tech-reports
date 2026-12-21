@@ -1,5 +1,16 @@
 # 更新日志
 
+## 2026-12-21
+
+- 本周（2026-12-14 至 12-21）新增 6 篇：2 篇深读 + 4 篇【短记】（短记仅依据官方博客 / 模型卡 / 系统卡，不是完整深读）：
+  - [TileStream](./reports/vlm/tilestream/)（VLM · 编解码器 bitcost 引导的离线与流式全模态视频理解；HKU & 腾讯优图，arXiv v1 2026-12-15）
+  - [LIVoice-Simul](./reports/vlm/livoice-simul/)（语音同传 · 0.6B / 4B 开放权重端到端流式同声传译，归入 VLM 分区；腾讯 IEGG，arXiv v1 2026-12-16）
+  - [【短记】Mistral 5（Nano & Flash）](./reports/llm/mistral-5-blog/)（LLM · 短记，开放权重 MoE，与 NVIDIA Nemotron Coalition 联合预训练，2026-12-17）
+  - [【短记】Gemini Helium](./reports/llm/gemini-helium-card/)（LLM · 短记，仅模型卡 + 官方博客，2026-12-18）
+  - [【短记】GPT-Live-1.2 System Card](./reports/vlm/gpt-live-1.2-card/)（VLM · 短记，仅 13 页系统卡，首个原生全双工实时视频语音模型，2026-12-18）
+  - [【短记】Nemotron-Labs Cascade-3](./reports/llm/nemotron-labs-cascade-3/)（LLM · 短记，30B-A3B 开放权重 Agentic Coding 模型，仅项目页 + HF 模型卡，2026-12-18）
+- 其余本周候选与跳过项（Meta Muse Glimmer 1.5、NVIDIA Nemotron 3.5 Decision、Gemini Live 1 / Live Duplex 1、Tencent Hy Image 3.5、Kling 4.5 Preview、Lyria 4、SEE-Attn、DeepSeek-V4.1-Flash-1214 等）记入 CANDIDATES.md。
+
 ## 2026-12-14
 
 - 本周（2026-12-07 至 12-14）新增 6 篇：4 篇深读 + 2 篇【短记】（短记仅依据官方模型卡 / 系统卡，不是完整深读）：

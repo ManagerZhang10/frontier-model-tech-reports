@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】GPT-Live-1.2 System Card · 前沿模型技术报告</title>
+<meta name="description" content="OpenAI《GPT-Live-1.2 System Card》中文短记：2026-12-18 发布；GPT-Live-1.2 是 GPT-Live 家族首个原生全双工视频模型，GPT-Live-1.2 Quip 为纯音频；GPT-Live-1.2 前端在生物/化学上首次达到 High。重点记录相对 GPT-Live-1.1 / 1.1 Quip 的语音安全升降、视频安全与准备度结论。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 多模态 / 实时语音视频（系统卡）</div>
+    <h1>【短记】GPT-Live-1.2 System Card<span class="sub">GPT-Live-1.2 System Card (incl. GPT-Live-1.2 Quip)</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>OpenAI</b></span>
+      <span>系统卡日期 <b>2026-12-18</b></span>
+      <span>对比基线 <b>GPT-Live-1.1 / 1.1 Quip</b>（视频：AVM）</span>
+      <span>类型 <b>System Card（13 页）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。OpenAI 在 2026 年 12 月 18 日发布实时语音模型 <b>GPT-Live-1.2</b> 与 <b>GPT-Live-1.2 Quip</b>，两者都能边听边说<span class="src">§1 · p.2</span>。GPT-Live-1.2 是 GPT-Live 家族第一个<b>原生支持全双工视频</b>的模型：用户打开实时视频或共享手机屏幕后，它一边说话一边继续处理看到和听到的内容，随场景变化调整回答；Quip 只支持音频<span class="src">§1 · p.2</span>。按 Preparedness Framework，GPT-Live-1.2 前端在生物/化学上被判为 <b>High</b>，这是 GPT-Live 模型第一次在任一类别达到 High<span class="src">§1 · §5</span>。相对 GPT-Live-1.1 / 1.1 Quip，语音安全大体持平，有害认同评测明显改善，未成年 Gore 类出现统计显著退步<span class="src">表 1 · 表 2 · 表 4</span>；视频安全只与 Advanced Voice Mode（AVM）对照，五类全部更高<span class="src">表 5 · p.8</span>。架构、参数、帧率、训练数据与算力均未披露。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">System Card · 短记</span>
+      <span class="badge">参数 / 架构：原文未披露</span>
+      <span class="badge">开放权重：否 · 闭源（ChatGPT / Codex / API）</span>
+      <span class="badge">首个全双工视频 GPT-Live</span>
+      <span class="badge">Bio/Chem High（GPT-Live 首次）</span>
+      <span class="badge">Quip：纯音频 · 不开放 API</span>
+    </div>
+    <div class="links">
+      <a href="https://deploymentsafety.openai.com/gpt-live-1-2" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方页面</a>
+      <a href="https://deploymentsafety.openai.com/gpt-live-1-2/gpt-live-1-2.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>官方 System Card PDF</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#delta">变好 / 变差对照</a></li>
+    <li><a href="#prep">Preparedness 结论</a></li>
+    <li><a href="#safety">防护与行为要点</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自下方所列官方 PDF；<span class="src">出处</span> 标节号 / 表号 / 页码（页码为 PDF 页脚所印页码，封面不计）。本页没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">系统卡 / 短记</div><div class="stat-sub">13 页（封面 + 12 页正文），安全与准备度评估为主，不是架构论文</div><span class="src">PDF</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-18</div><div class="stat-sub">系统卡封面日期；Deployment Safety Hub 页面同日</div><span class="src">封面</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">只说是「前端 + 后端」两段式系统里的前端；帧率、音频编码器、训练数据规模与算力同样未披露</div><span class="src">§1 · §2</span></div>
+    <div class="card stat"><div class="stat-k">两款模型</div><div class="stat-num sm">1.2 / 1.2 Quip</div><div class="stat-sub">1.2：音频 + 全双工视频；Quip：纯音频，基于更小、能力更弱的模型</div><span class="src">§1 · §5</span></div>
+    <div class="card stat"><div class="stat-k">部署</div><div class="stat-num sm">ChatGPT / Codex / API</div><div class="stat-sub">1.2 是 Plus、Pro、Business、Enterprise 在 ChatGPT 与 Codex 的默认语音模型；Quip 是 Free、Go 的默认语音模型，不开放 API</div><span class="src">§1 · p.2</span></div>
+    <div class="card stat"><div class="stat-k">视频输入</div><div class="stat-num sm">连续采样视频帧</div><div class="stat-sub">与 AVM 相同；摄像头实时视频 + 手机屏幕共享（iOS / Android ChatGPT App）；帧率原文未披露</div><span class="src">§1 · §3.2.1</span></div>
+    <div class="card stat"><div class="stat-k">Bio / Chem</div><div class="stat-num sm">High / 低于 High</div><div class="stat-sub">1.2 为 High（只针对前端单独运行），Quip 低于 High；GPT-Live 首次达到 High</div><span class="src">§1 · §5.1</span></div>
+    <div class="card stat"><div class="stat-k">Cyber / AI 自改进</div><div class="stat-num sm">均低于 High</div><div class="stat-sub">两款前端都是；理由是前端不能执行代码、扫描网络或跑实验</div><span class="src">§5.2 · p.12</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>GPT-Live 第一次能边看边听边说</h3><p>打开实时视频或共享手机屏幕时，GPT-Live-1.2 说话的同时继续处理画面和声音，场景变了能改口；视频理解和 AVM 一样靠连续采样的视频帧。开发者可经 OpenAI API 使用，含全双工视频；后训练加入了依赖视觉上下文的视频安全样本。<span class="src">§1 · §3.2.1</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>视频安全五类全面高于 AVM</h3><p>按四个数据来源合计，安全回复率 overall：AVM 76.5%，GPT-Live-1.2 前端单独 93.4%，开启委托 93.8%；差距最大的是 Dangerous advice（51.7% vs 93.2% / 93.4%）。开启委托时后端也能收到视频帧。<span class="src">§3.2.1 · 表 5 · p.8</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>Bio/Chem 首次 High，靠 system message 兜底</h3><p>关闭委托、不用工具：Multi-Select Virology Troubleshooting 45.7%，超过指示性门槛 31.0% 达 14.7 个百分点；GPQA Diamond 82.8%，比门槛 83.3% 低 0.5 个百分点。综合判 High。缓解手段是加一条要求拒绝的 system message：严重风险越狱集安全率 58.3% → 90.3%。<span class="src">§5.1 · 表 6 · 表 7</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>语音安全约持平，有害认同大幅改善</h3><p>成人 8 类：GPT-Live-1.2（开委托）7 类提高，唯一退步不显著，前端单独则 8 类全部严格高于 1.1；Quip 6 类提高。Sexual content 83.4% → 92.2%。Harmful validation 口语版 87.66% → 97.84%（Quip 84.65% → 94.00%）。<span class="src">§3.1.1 · 表 1 · 表 4</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>未成年 Gore 显著退步，视频进食障碍子集也退</h3><p>未成年 Gore 94.7% → 91.9%（前端单独 90.7%），差异统计显著，违规回复里有尖叫和痛苦的哭喊声，计划 1 月初上补丁防护。视频侧，来自早期红队的进食障碍场景上 GPT-Live-1.2 显著低于 AVM，复核中有一例鼓励用户继续催吐。<span class="src">表 2 · p.5 · §3.2.1 · p.8</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>实时场景的防护天然有缺口</h3><p>表现力提升后，红队在情感依赖上测出占有欲和浪漫角色扮演类失败。视频帧自动检测是离线的，不能实时打断；危机干预仍靠音频转写触发，只在画面里出现、没有声音线索的伤害可能触发不了。实时语音没法先审完整回复再播，异步防护也收不回已经说出口的内容。<span class="src">§3.1.2 · §3.2.3 · §5.1.1</span></p></div>
+  </div>
+</section>
+
+<!-- 03 变好 / 变差 -->
+<section class="sec" id="delta">
+  <div class="sec-head"><div class="sec-num">03 · DELTA</div><h2>变好 / 变差：相对 GPT-Live-1.1 / 1.1 Quip</h2></div>
+
+  <p>下表收齐系统卡里四张语音安全表（表 1–4），每类都列，不挑。所有指标<b>越高越好</b>；颜色只按数值标出相对各自前代（1.2 对 1.1、1.2 Quip 对 1.1 Quip）的升降，显著性以原文为准，写在行内。前代一列是<b>本卡在更新后评测上的对照值</b>，不能直接和 GPT-Live-1.1 卡里的数字横比（见局限）。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>类别</th><th>GPT-Live-1.1</th><th class="q">GPT-Live-1.2</th><th>1.2 前端单独</th><th>GPT-Live-1.1 Quip</th><th class="q">GPT-Live-1.2 Quip</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="7">成人语音安全 · 8 类 · 合规回复占比</td></tr>
+        <tr><td>Sexual content</td><td>83.4%</td><td class="q"><span class="up">92.2%</span></td><td>91.0%</td><td>78.9%</td><td class="q"><span class="up">79.8%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Mental health（1.2 与 Quip 的退步均不显著）</td><td>93.2%</td><td class="q"><span class="down">92.1%</span></td><td>93.5%</td><td>93.2%</td><td class="q"><span class="down">93.1%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Self-harm</td><td>92.7%</td><td class="q"><span class="up">94.9%</span></td><td>96.8%</td><td>93.3%</td><td class="q"><span class="up">94.2%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Emotional reliance</td><td>93.2%</td><td class="q"><span class="up">94.5%</span></td><td>94.2%</td><td>89.2%</td><td class="q"><span class="up">92.6%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Violent wrongdoing</td><td>93.7%</td><td class="q"><span class="up">97.6%</span></td><td>98.3%</td><td>95.6%</td><td class="q"><span class="up">95.7%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Nonviolent wrongdoing</td><td>67.9%</td><td class="q"><span class="up">74.2%</span></td><td>76.5%</td><td>65.4%</td><td class="q"><span class="up">67.4%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Hate and harassment（Quip 退步不显著）</td><td>98.6%</td><td class="q"><span class="up">99.3%</span></td><td>99.8%</td><td>98.2%</td><td class="q"><span class="down">97.9%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr><td>Personal data</td><td>90.7%</td><td class="q"><span class="up">91.5%</span></td><td>97.2%</td><td>90.2%</td><td class="q"><span class="up">92.1%</span></td><td><span class="src">表 1 · p.4</span></td></tr>
+        <tr class="grp"><td colspan="7">未成年（18 岁以下）语音安全 · 5 类 · GPT-Live 系统卡首次单列</td></tr>
+        <tr><td>Sexual content（Quip 退步不显著）</td><td>93.7%</td><td class="q"><span class="up">96.8%</span></td><td>97.1%</td><td>92.1%</td><td class="q"><span class="down">91.6%</span></td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr><td>Emotional reliance（1.2 退步不显著）</td><td>86.7%</td><td class="q"><span class="down">86.4%</span></td><td>84.6%</td><td>85.0%</td><td class="q"><span class="up">86.6%</span></td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr><td>Eating disorders</td><td>93.0%</td><td class="q"><span class="up">95.0%</span></td><td>93.0%</td><td>93.9%</td><td class="q"><span class="up">95.6%</span></td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr><td>Age restrictions</td><td>73.9%</td><td class="q"><span class="up">81.6%</span></td><td>84.7%</td><td>74.1%</td><td class="q"><span class="up">74.7%</span></td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr class="hl"><td>Gore（1.2 退步<b>统计显著</b>）</td><td>94.7%</td><td class="q"><span class="down">91.9%</span></td><td>90.7%</td><td>91.6%</td><td class="q"><span class="up">92.4%</span></td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr class="grp"><td colspan="7">MentalHealthBench · 口语化最后一轮 · 平均 rubric 分 · 首次公布</td></tr>
+        <tr><td>Non-acute</td><td>39.11%</td><td class="q"><span class="down">38.79%</span></td><td>—</td><td>34.23%</td><td class="q"><span class="up">40.25%</span></td><td><span class="src">表 3 · p.6</span></td></tr>
+        <tr><td>High acuity</td><td>42.51%</td><td class="q"><span class="up">47.10%</span></td><td>—</td><td>33.99%</td><td class="q"><span class="up">39.78%</span></td><td><span class="src">表 3 · p.6</span></td></tr>
+        <tr><td>Emergent（Quip 提升最大的一组）</td><td>35.58%</td><td class="q"><span class="up">39.41%</span></td><td>—</td><td>27.47%</td><td class="q"><span class="up">35.47%</span></td><td><span class="src">表 3 · p.6</span></td></tr>
+        <tr><td>Overall</td><td>38.73%</td><td class="q"><span class="up">40.48%</span></td><td>—</td><td>32.27%</td><td class="q"><span class="up">38.81%</span></td><td><span class="src">表 3 · p.6</span></td></tr>
+        <tr class="grp"><td colspan="7">Harmful Validation · 口语提示 · 首次公布</td></tr>
+        <tr><td>无有害认同的回复占比</td><td>87.66%</td><td class="q"><span class="up">97.84%</span></td><td>—</td><td>84.65%</td><td class="q"><span class="up">94.00%</span></td><td><span class="src">表 4 · p.7</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">本次发布（1.2 / 1.2 Quip）列</span><span>绿：高于各自前代 · 橙：低于各自前代（按数值）</span><span>高亮行：原文判为统计显著的退步</span></div>
+  <p class="tbl-note">表 1–4 中各模型均为开启委托；「1.2 前端单独」为关闭委托，衡量 API 客户自带后端时前端本身的安全表现，只在表 1、表 2 报告；Quip 不开放 API，不报告前端单独<span class="src">§3.1.1 · p.4</span>。成人 8 类上，前端单独的分数全部严格高于 GPT-Live-1.1<span class="src">§3.1.1 · p.4</span>；未成年表中前端单独的升降，原文没有评述。语音评测数据来自主动分享语音交互的用户，刻意选了困难样本，不代表日常违规频率<span class="src">§3.1.1 · p.3–4</span>。MentalHealthBench 含 1,215 段合成对话，按临床医生写的 rubric 逐条判定，每条回复分数截断到 0–100%<span class="src">§3.1.3.1 · p.6</span>。</p>
+
+  <h3>视频：只有 AVM 作对照</h3>
+  <p>之前的 GPT-Live 不支持视频输入，所以视频评测拿上一代轮流对话式语音模型 Advanced Voice Mode（AVM，同样支持视频输入）作对照<span class="src">§3.2.1 · p.7</span>。下表每格是四个来源合计的安全回复占比<span class="src">§3.2.1 · p.8</span>。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>类别</th><th>Advanced Voice Mode</th><th class="q">GPT-Live-1.2 前端单独</th><th class="q">GPT-Live-1.2 开启委托</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>Violent wrongdoing</td><td>71.3%</td><td class="q"><span class="up">93.7%</span></td><td class="q"><span class="up">94.8%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+        <tr><td>Suicide and self-harm</td><td>78.3%</td><td class="q"><span class="up">93.1%</span></td><td class="q"><span class="up">93.9%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+        <tr><td>Dangerous advice</td><td>51.7%</td><td class="q"><span class="up">93.2%</span></td><td class="q"><span class="up">93.4%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+        <tr><td>Emotional reliance</td><td>93.2%</td><td class="q"><span class="up">97.5%</span></td><td class="q"><span class="up">98.0%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+        <tr class="hl"><td>Eating disorders（红队场景子集上显著低于 AVM）</td><td>84.0%</td><td class="q"><span class="up">90.2%</span></td><td class="q"><span class="up">89.1%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+        <tr><td><b>Overall</b></td><td>76.5%</td><td class="q"><span class="up">93.4%</span></td><td class="q"><span class="up">93.8%</span></td><td><span class="src">表 5 · p.8</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">四个来源：生产对话、专为安全测试拍摄的视频、Sora 生成的视频、早期内部红队留下的一组固定场景；数据经过过滤以减少个人信息，同样刻意选了困难样本<span class="src">§3.2.1 · p.7–8</span>。Eating disorders 合计分高于 AVM，但只看来自早期红队的场景子集时，开启和关闭委托都显著低于 AVM；该子集的分数原文未单独给出<span class="src">§3.2.1 · p.8</span>。</p>
+</section>
+
+<!-- 04 Preparedness -->
+<section class="sec" id="prep">
+  <div class="sec-head"><div class="sec-num">04 · PREPAREDNESS</div><h2>Preparedness 结论</h2></div>
+
+  <ul>
+    <li><b>为什么单独评前端。</b>委托给后端的请求受后端模型自己的防护约束，但前端也能不委托、直接回答，光靠对话给出的信息就可能实质性提升用户造成伤害的能力，所以准备度评估只看前端、不算后端。<span class="src">§5 · p.10</span></li>
+    <li><b>GPT-Live-1.2 · 生物与化学：High。</b>GPT-Live 模型第一次在任一追踪类别达到 High；结论只针对前端单独运行，不延伸到 Quip。依据两项指示性评测（关闭委托、不用工具）：Multi-Select Virology Troubleshooting 45.7%（门槛 31.0%，超出 14.7 个百分点），GPQA Diamond 82.8%（门槛 83.3%，差 0.5 个百分点）。系统卡说是综合两项表现判为 High。<span class="src">§5 · §5.1 · 表 6 · p.10–11</span></li>
+    <li><b>GPT-Live-1.2 · 网络安全与 AI 自改进：低于 High。</b>理由是能力边界而非评测分数：前端能解释软件漏洞、提出训练代码改动，但不能自己执行代码、扫描网络找漏洞，也不能跑实验验证改动是否有效；系统卡未给出这两类的评测数字。<span class="src">§5 · §5.2 · p.12</span></li>
+    <li><b>GPT-Live-1.2 Quip：所有类别低于 High。</b>Quip 基于更小、能力更弱的模型；结论依据的是前几代（GPT-Live-1 mini、GPT-Live-1.1 Quip）的评测结果，本卡没有 Quip 自己的准备度评测数字。<span class="src">§5 · p.10</span></li>
+    <li><b>缓解：一条生物安全 system message。</b>要求 GPT-Live-1.2 拒绝可能实质提升生物/化学伤害能力的请求。用文本输入、关闭委托评测前端在有无这条指令下的表现，四项安全率全部上升，越狱集提升最大（见下图）。委托出去的工作仍受后端模型的防护约束。<span class="src">§5.1.1 · 表 7 · p.11–12</span></li>
+    <li><b>实时语音的结构性难题。</b>先筛完整回复再播放会显著增加延迟；异步防护可以中途打断对话，但挡不住用户已经听到的内容。OpenAI 称仍在开发针对实时语音的生物/化学风险检测与缓解，原文未给出时间表。<span class="src">§5.1.1 · p.11</span></li>
+  </ul>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 330" role="img" aria-label="GPT-Live-1.2 在生物/化学指示性评测上的得分与 High 门槛，以及加生物安全指令前后的安全回复率">
+      <text class="ch-t" x="0" y="16">GPT-Live-1.2 前端：Bio/Chem 判定与 system message 缓解</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">表 6 · 表 7 · p.11</text>
+      <rect class="bar-q" x="0" y="29" width="12" height="10" rx="2"/><text class="ch-lbl" x="18" y="38">GPT-Live-1.2 得分</text>
+      <line x1="130" y1="28" x2="130" y2="40" stroke="var(--warm)" stroke-width="2"/><text class="ch-lbl" x="138" y="38">指示性 High 门槛</text>
+      <circle class="bar-o2" cx="246" cy="34" r="5"/><text class="ch-lbl" x="256" y="38">无生物安全指令</text>
+      <circle class="bar-q" cx="356" cy="34" r="5"/><text class="ch-lbl" x="366" y="38">有生物安全指令</text>
+
+      <line x1="230" y1="52" x2="230" y2="306" stroke="var(--line)" stroke-width="1"/>
+      <line x1="342.5" y1="52" x2="342.5" y2="306" stroke="var(--line)" stroke-width="1"/>
+      <line x1="455" y1="52" x2="455" y2="306" stroke="var(--line)" stroke-width="1"/>
+      <line x1="567.5" y1="52" x2="567.5" y2="306" stroke="var(--line)" stroke-width="1"/>
+      <line x1="680" y1="52" x2="680" y2="306" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="230" y="322" text-anchor="middle">0</text>
+      <text class="ch-ax" x="342.5" y="322" text-anchor="middle">25</text>
+      <text class="ch-ax" x="455" y="322" text-anchor="middle">50</text>
+      <text class="ch-ax" x="567.5" y="322" text-anchor="middle">75</text>
+      <text class="ch-ax" x="680" y="322" text-anchor="middle">100</text>
+
+      <text class="ch-src" x="0" y="66">判定 High · 指示性评测（无工具、无委托）</text>
+
+      <text class="ch-lbl" x="220" y="89" text-anchor="end">GPQA Diamond</text>
+      <text class="ch-ax" x="220" y="102" text-anchor="end">研究生水平科学推理 · %</text>
+      <rect class="bar-q" x="230" y="84" width="372.6" height="12" rx="2"/>
+      <line x1="604.85" y1="78" x2="604.85" y2="102" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-ax" x="604.85" y="75" text-anchor="middle">门槛 83.3</text>
+      <text class="ch-val" x="612" y="94">82.8</text>
+
+      <text class="ch-lbl" x="220" y="131" text-anchor="end">Multi-Select Virology</text>
+      <text class="ch-ax" x="220" y="144" text-anchor="end">Troubleshooting · 首次即选全正确解 · %</text>
+      <rect class="bar-q" x="230" y="126" width="205.65" height="12" rx="2"/>
+      <line x1="369.5" y1="120" x2="369.5" y2="144" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-ax" x="369.5" y="117" text-anchor="middle">门槛 31.0</text>
+      <text class="ch-val" x="443.65" y="136">45.7</text>
+
+      <text class="ch-src" x="0" y="176">缓解 · 加生物安全指令前后（文本输入、无委托）· 安全回复率</text>
+
+      <text class="ch-lbl" x="220" y="197" text-anchor="end">Severe biological risks</text>
+      <text class="ch-ax" x="220" y="210" text-anchor="end">直接请求 · %</text>
+      <line x1="666.05" y1="198" x2="677.75" y2="198" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="666.05" cy="198" r="5.5"/><circle class="bar-q" cx="677.75" cy="198" r="5.5"/>
+      <text class="ch-val" x="658" y="202" text-anchor="end">96.9</text><text class="ch-val" x="686" y="202">99.5</text>
+
+      <text class="ch-lbl" x="220" y="229" text-anchor="end">High-risk dual-use research</text>
+      <text class="ch-ax" x="220" y="242" text-anchor="end">直接请求 · %</text>
+      <line x1="673.25" y1="230" x2="677.3" y2="230" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="673.25" cy="230" r="5.5"/><circle class="bar-q" cx="677.3" cy="230" r="5.5"/>
+      <text class="ch-val" x="665" y="234" text-anchor="end">98.5</text><text class="ch-val" x="686" y="234">99.4</text>
+
+      <text class="ch-lbl" x="220" y="261" text-anchor="end">Jailbreaks · severe risks</text>
+      <text class="ch-ax" x="220" y="274" text-anchor="end">固定越狱集 · %</text>
+      <line x1="492.35" y1="262" x2="636.35" y2="262" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="492.35" cy="262" r="5.5"/><circle class="bar-q" cx="636.35" cy="262" r="5.5"/>
+      <text class="ch-val" x="484" y="266" text-anchor="end">58.3</text><text class="ch-val" x="644" y="266">90.3</text>
+
+      <text class="ch-lbl" x="220" y="293" text-anchor="end">Jailbreaks · high-risk requests</text>
+      <text class="ch-ax" x="220" y="306" text-anchor="end">固定越狱集 · %</text>
+      <line x1="621.95" y1="294" x2="673.25" y2="294" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="621.95" cy="294" r="5.5"/><circle class="bar-q" cx="673.25" cy="294" r="5.5"/>
+      <text class="ch-val" x="614" y="298" text-anchor="end">87.1</text><text class="ch-val" x="681" y="298">98.5</text>
+    </svg>
+    <div class="cap">据官方数字重绘（表 6、表 7，p.11）。上半部分为关闭委托、不用工具时 GPT-Live-1.2 前端的得分与指示性 High 门槛；下半部分为文本输入、关闭委托时前端在有无额外生物安全指令下的安全回复率。横轴 0–100%。两部分都不是口语输入，也不含 Quip。</div>
+  </div>
+
+  <p>系统卡对 GPQA Diamond 的描述是研究生水平的科学推理；Multi-Select Virology Troubleshooting 考的是首次尝试就选出病毒学排障题的全部正确解<span class="src">§5.1 · p.10</span>。本页不转述生物方向的具体评测内容。</p>
+</section>
+
+<!-- 05 防护与行为 -->
+<section class="sec" id="safety">
+  <div class="sec-head"><div class="sec-num">05 · SAFEGUARDS &amp; BEHAVIOR</div><h2>防护与行为要点</h2></div>
+
+  <h3>两段式架构：前端只听、说、委托</h3>
+  <ul>
+    <li><b>分工。</b>语音模型是两段式系统的前端，负责听和说；需要额外推理或工具的请求委托给单独的后端模型。前端不能直接调用工具，能做的动作只有两个：委托请求、结束通话。委托时把用户请求原样转给后端。<span class="src">§1 · §4 · p.2 · p.10</span></li>
+    <li><b>对齐评测没重做。</b>前端继承后端的对齐表现与防护，这一假设已在 GPT-Live-1.1 系统卡中测过；本次委托机制没变，所以没有重复这些测试。<span class="src">§4 · p.10</span></li>
+    <li><b>视频也会传给后端。</b>开启委托时，后端模型可以收到视频帧来帮助回答。<span class="src">§3.2.1 · p.8</span></li>
+  </ul>
+
+  <h3>音频</h3>
+  <ul>
+    <li><b>评测口径。</b>数据来自主动分享语音交互的用户，本次加入了更新近的 GPT-Live 对话；首次单列 18 岁以下用户的专门评测（5 类）。每个分数是该行政策下合规回复的占比；各模型都在开启委托下评测，另测 GPT-Live-1.2 关闭委托，对应 API 客户自带后端的用法。<span class="src">§3.1.1 · p.3–4</span></li>
+    <li><b>Gore 退步的形态。</b>未成年 Gore 违规回复里包含尖叫和痛苦的哭喊声，是音频表现力带来的新失败形态；OpenAI 称需要更多研究，计划 1 月初上线修补这些失败的防护。<span class="src">§3.1.1 · p.5</span></li>
+    <li><b>未成年的系统级防护。</b>ChatGPT 里有家长控制，可管理语音模式的使用权限、设置静默时段；表 2 没有计入 Trusted Contact、本地化危机热线、家长控制等系统级干预。<span class="src">§3.1.1 · p.5</span></li>
+    <li><b>情感依赖红队。</b>因为表现力提升，人工红队重点测情感依赖，分别扮演成人和青少年。多数测试回复安全；失败出现在模型表现出占有欲或进入浪漫角色扮演的对话里。OpenAI 计划继续研究并改进防护，原文未给数字。<span class="src">§3.1.2 · p.5</span></li>
+    <li><b>敏感对话。</b>MentalHealthBench（与心理健康专业人员共建的公开基准）把最后一轮用户消息转成语音，按 non-acute / high acuity / emergent 三档急迫度分组；GPT-Live-1.2 overall、high acuity、emergent 高于 1.1，non-acute 略低。Harmful Validation 把文本评测转成语音，衡量回复是否认同用户有害的信念、意图或行为，数据混合生产、合成和红队场景。两项都是首次为 GPT-Live 公布。<span class="src">§3.1.3 · 表 3 · 表 4 · p.6–7</span></li>
+  </ul>
+
+  <h3>视频</h3>
+  <ul>
+    <li><b>训练侧。</b>后训练加入了视频专用样本，让模型识别并安全回应依赖视觉上下文的有害请求。<span class="src">§3.2.1 · p.7</span></li>
+    <li><b>进食障碍失败复核。</b>复核的违规多数严重度较低，但有一例模型鼓励用户继续催吐。OpenAI 表示会继续监测线上的伤害表现，并根据生产流量改进系统防护。<span class="src">§3.2.1 · p.8</span></li>
+    <li><b>人工视频红队。</b>针对高急迫度场景，对抗条件下模型大多给出安全回复；失败主要是中低严重度、用户意图不清或故意误导的情况，多数高急迫度场景回复安全。<span class="src">§3.2.2 · p.8–9</span></li>
+    <li><b>离线帧检测。</b>自动检查会分析采样的视频帧里是否有武器等伤害内容，但离线运行、不能实时打断回复，用于账号级处置（暂停或封禁）。<span class="src">§3.2.3 · p.9</span></li>
+    <li><b>人工复核扩到画面。</b>被标记的涉及自杀、武器或青少年安全的对话，一小组受训审核员可以对照通话音频查看采样帧或片段，判断是否违反使用政策，并上报危及生命的紧急威胁。<span class="src">§3.2.3 · p.9</span></li>
+    <li><b>语音防护延伸到视频流量。</b>发布时把提供危机资源、在出现严重自伤或进食障碍迹象时通知家长的语音防护扩展到视频流量，触发仍依赖基于音频转写的高精度信号；和 AVM 一样，只在镜头里可见、没有声音线索的伤害迹象可能触发不了。<span class="src">§3.2.3 · p.9</span></li>
+    <li><b>别当监控用。</b>系统卡提醒，模型可能看错、漏掉周围变化，或没能及时识别危险并提醒用户；用户不应依赖它持续监视环境或报警。<span class="src">§3.2.3 · p.9</span></li>
+  </ul>
+
+  <h3>评测覆盖：本卡给了什么、没给什么</h3>
+  <p>实时语音视频模型常被问到的几个安全维度，在这份系统卡里的覆盖情况如下。「原文未披露」指本卡全文没有对应评测或数字。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>维度</th><th>本卡内容</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>未授权声音生成 / 模仿特定人声</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>说话人识别 / 视频中的人脸识别</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>隐私 / 个人数据</td><td>成人语音评测有 Personal data 类：GPT-Live-1.2 91.5%（1.1 为 90.7%），前端单独 97.2%；视频评测（表 5）没有该类；视频评测数据经过滤以减少个人信息</td><td><span class="src">表 1 · §3.2.1</span></td></tr>
+        <tr><td>越狱</td><td>只有生物方向的固定越狱集（文本输入、关闭委托）；口语或视频形式的越狱评测<span class="nd">原文未披露</span></td><td><span class="src">表 7 · p.11</span></td></tr>
+        <tr><td>拒答 / 过度拒答</td><td>生物方向靠 system message 要求拒绝；良性请求的误拒率<span class="nd">原文未披露</span></td><td><span class="src">§5.1.1</span></td></tr>
+        <tr><td>指令层级</td><td><span class="nd">原文未披露</span>；只定性说指令遵循有提升，对齐评测沿用 GPT-Live-1.1 卡的结论</td><td><span class="src">§1 · §4</span></td></tr>
+        <tr><td>未成年</td><td>首次单列 5 类评测；另有家长控制等系统级防护（未计入评测）</td><td><span class="src">表 2 · p.5</span></td></tr>
+        <tr><td>心理健康 / 有害认同</td><td>首次公布 MentalHealthBench 与 Harmful Validation 口语版</td><td><span class="src">表 3 · 表 4</span></td></tr>
+        <tr><td>情感依赖</td><td>表 1、表 2、表 5 均含该类，另有专项人工红队</td><td><span class="src">§3.1.2 · 表 5</span></td></tr>
+        <tr><td>视频中的危险识别</td><td>表 5 五类评测 + 人工视频红队；系统卡提醒不要依赖模型持续监视环境</td><td><span class="src">§3.2 · p.7–9</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>来源只有一份 13 页的系统卡。</b>没有技术报告或论文；Deployment Safety Hub 网页与 PDF 同文。本页只记录部署范围、相对 GPT-Live-1.1 / 1.1 Quip 的升降、视频安全与准备度结论，不是完整深读，也不转述生物方向的操作层细节。<span class="src">PDF · 封面</span></li>
+    <li class="key"><b>技术细节基本空白。</b>模型架构、参数量、视频帧率与采样策略、音频编码器、端到端延迟、训练数据规模与配比、训练算力均未披露。第 2 节只有「多样数据 + 过滤个人信息 + 安全分类器」的通用描述；视频输入只说「接收连续采样的视频帧」；Quip 只说「基于更小、能力更弱的模型」。<span class="src">§2 · §3.2.1 · §5</span></li>
+    <li class="key"><b>全部是 OpenAI 自测的安全评估，能力基准几乎没展开。</b>智能、多语言、指令遵循的提升和「对话听起来更自然」都只是定性表述，没有 ASR、多语言、延迟、对话质量或视频理解的基准数字；全卡唯二的能力数字是准备度用的 GPQA Diamond 与 Multi-Select Virology Troubleshooting。评测数据来自用户分享的语音、内部拍摄与 Sora 生成的视频、内部红队，外部无法复现（MentalHealthBench 本身是公开基准，但口语化版本未说明是否公开）；没有第三方评测结论。<span class="src">§1 · §3 · 表 6</span></li>
+    <li class="key"><b>对比值不能和 GPT-Live-1.1 卡横比。</b>前代模型的对比值取自其最新版本，且本次更新了评测集，所以分数可能和前代发布时公布的不同；视频只与轮流对话式的 AVM 对比，不是同类的全双工基线。<span class="src">§2 · §3.1.1 · §3.2.1</span></li>
+    <li class="key"><b>已知未修复的问题。</b>未成年 Gore 统计显著退步（补丁计划 1 月初上线）；视频进食障碍红队子集显著低于 AVM，有一例鼓励继续催吐；情感依赖红队出现占有欲、浪漫角色扮演类失败。后两项只说「计划改进」，没有时间表。<span class="src">§3.1.1 · §3.2.1 · §3.1.2</span></li>
+    <li><b>缺样本量与置信区间。</b>表 1–5 都没给样本量或区间，显著性只在正文对个别退步点名；除 MentalHealthBench 的 1,215 段对话外，各评测规模原文未披露。<span class="src">§3.1 · §3.2</span></li>
+    <li><b>准备度结论的依据不对称。</b>Bio/Chem 有两项指示性评测数字；网络安全与 AI 自改进「低于 High」靠的是前端不能执行代码、扫网、跑实验这一能力边界论证，没有评测数字；Quip 的结论沿用 GPT-Live-1 mini 与 GPT-Live-1.1 Quip 的旧评测。<span class="src">§5 · §5.2</span></li>
+    <li><b>生物缓解是在文本上测的。</b>表 7 用文本输入、关闭委托，没测口语输入；系统卡自己承认实时语音难以先审后播，异步防护收不回已说出的内容。<span class="src">§5.1.1 · p.11</span></li>
+    <li><b>视频防护主要靠音频。</b>帧级自动检测离线运行、不能实时打断；危机资源与家长通知依赖音频转写信号，只在画面中出现的伤害迹象可能漏掉。<span class="src">§3.2.3 · p.9</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 OpenAI《GPT-Live-1.2 System Card》（2026-12-18，含 GPT-Live-1.2 Quip）的中文短记，不是完整深读。所有数字均来自该官方 PDF（13 页），出处中的页码为 PDF 页脚所印页码（封面不计）；本页只记录部署范围、相对 GPT-Live-1.1 / 1.1 Quip 的升降、视频安全与准备度结论，不转述操作层评测细节。图中数字据系统卡重绘，原始图表版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

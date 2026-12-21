@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Nemotron-Labs Cascade-3 · 前沿模型技术报告</title>
+<meta name="description" content="NVIDIA Nemotron-Labs Cascade-3-30B-A3B 中文短记：2026-12-18 发布的 30B 总参 / 约 3B 激活开放权重 MoE，主打 agentic coding；近 1M 个 SWE、终端、前端、网络安全、3D 创作环境与任务，Cascade RL + 多域 on-policy distillation（MOPD）训练。整理 HF 模型卡全部 17 项评测与 vLLM 部署要点。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（开放权重 · Agentic Coding）</div>
+    <h1>【短记】Nemotron-Labs Cascade-3<span class="sub">Nemotron-Labs Cascade-3-30B-A3B</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>NVIDIA</b></span>
+      <span>发布日期 <b>2026-12-18</b></span>
+      <span>基座 <b>NVIDIA-Nemotron-3-Nano-<wbr>30B-A3B-Base-BF16</b></span>
+      <span>类型 <b>项目页 + Hugging Face 模型卡 · 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。NVIDIA 在 2026 年 12 月 18 日发布 <b>Nemotron-Labs Cascade-3</b>：30B 总参、约 3B 激活的开放权重 MoE，官方定位是「best-in-class」的 agentic coding 模型<span class="src">项目页 · Overview</span>。它从 NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16 后训练而来（与 Nemotron-Cascade 2 同一基座），为此构建了近 <b>1M</b> 个环境与任务，覆盖 SWE、终端使用、前端编程、网络安全与 3D 创作，训练方法是 <b>Cascade RL + 多域 on-policy distillation（MOPD）</b><span class="src">HF 卡 · Introduction</span>。模型卡 17 项评测里，NL2Repo 55.6、CyberGym 74.5、SWE Pro V2 (Hard) 79.2 在表中最高，Terminal Bench 2.1 为 85.3；但同尺寸的 Qwen4 35B-A3B 在 DeepSWE 和三版 Terminal Bench 上都更高，HLE（无工具）15.4 是表中最低<span class="src">HF 卡 · Benchmark Results</span>。技术报告「即将发布」，数据构建与训练细节目前都没有公开<span class="src">项目页 · Main Results</span>。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">项目页 + 模型卡 · 短记</span>
+      <span class="badge">30B 总参 / 3B 激活（MoE）</span>
+      <span class="badge">开放权重 · OpenMDW-1.1</span>
+      <span class="badge">Agentic Coding · 近 1M 环境与任务</span>
+      <span class="badge">Cascade RL + MOPD</span>
+      <span class="badge">Mamba / MoE / 注意力 混合 · 52 层</span>
+      <span class="badge">技术报告：即将发布</span>
+    </div>
+    <div class="links">
+      <a href="https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方项目页</a>
+      <a href="https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>Hugging Face 模型卡</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#bench">评测对照</a></li>
+    <li><a href="#arch">架构与训练</a></li>
+    <li><a href="#deploy">推理与部署</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读（官方技术报告尚未发布）。数字均出自 NVIDIA 项目页与 Hugging Face 模型卡；<span class="src">出处</span> 标来源与小节名（「HF 卡」即 Hugging Face 模型卡）。<span class="src calc">橙色胶囊</span> 为本页据评测表逐行比较得出的名次与胜负计数，其余没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">项目页 + 模型卡 / 短记</div><div class="stat-sub">技术报告「will be released soon」，目前没有论文</div><span class="src">项目页</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-18</div><div class="stat-sub">项目页标注的发布日期</div><span class="src">项目页</span></div>
+    <div class="card stat"><div class="stat-k">参数</div><div class="stat-num sm">30B 总参 / 约 3B 激活</div><div class="stat-sub">精确总参 31,577,937,344（checkpoint index 元数据）；激活参数按型号命名，未给精确值</div><span class="src">HF 卡 · 架构</span></div>
+    <div class="card stat"><div class="stat-k">架构</div><div class="stat-num sm">Mamba + MoE + 注意力</div><div class="stat-sub">52 层：23 Mamba、23 MoE、6 attention；128 路由专家选 6，另有 1 个共享专家</div><span class="src">HF 卡 · 架构</span></div>
+    <div class="card stat"><div class="stat-k">上下文（配置上限）</div><div class="stat-num sm">1,048,576 tokens</div><div class="stat-sub">模型配置值；vLLM 示例 <code>--max-model-len</code> 取同值。模型卡没有长上下文评测</div><span class="src">HF 卡 · 架构 / vLLM</span></div>
+    <div class="card stat"><div class="stat-k">基座</div><div class="stat-num sm">Nemotron-3-<wbr>Nano-<wbr>30B-A3B-<wbr>Base</div><div class="stat-sub">后训练自 BF16 基座，与 Nemotron-Cascade 2 相同</div><span class="src">HF 卡 · 简介</span></div>
+    <div class="card stat"><div class="stat-k">训练</div><div class="stat-num sm">Cascade RL + MOPD</div><div class="stat-sub">近 1M 个环境与任务、5 个领域；配比、奖励、教师模型、算力原文未披露</div><span class="src">HF 卡 · 简介</span></div>
+    <div class="card stat"><div class="stat-k">开放权重 / 许可证</div><div class="stat-num sm">是 · OpenMDW-1.1</div><div class="stat-sub">Hugging Face 发布；OpenMDW License Agreement, version 1.1</div><span class="src">HF 卡 · License</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>30B-A3B 开放权重，专攻 agentic coding</h3><p>30B MoE、约 3B 激活，从 NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16 后训练，和 Nemotron-Cascade 2 用同一个基座；架构是 <code>nemotron_h</code> 的 Mamba / MoE / 注意力混合，52 层里只有 6 层注意力。许可证 OpenMDW-1.1。<span class="src">HF 卡 · Introduction</span><span class="src">HF 卡 · Model Architecture</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>近 1M 环境 + Cascade RL + MOPD</h3><p>官方说的关键是「大规模扩展 agentic coding 的环境和数据」：近 1M 个环境与任务，覆盖 SWE、终端使用、前端编程、网络安全、3D 创作五类；训练沿用 Nemotron-Cascade / Cascade-2 路线，用 Cascade RL 与多域 on-policy distillation（MOPD）。各领域数量、过滤方式、奖励和教师模型都没给。<span class="src">项目页 · Overview</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>强项：仓库级生成与网络安全</h3><p>NL2Repo 55.6（Qwen4 35B-A3B 51.7）、CyberGym 74.5（Qwen3.8 27B 73.6）、SWE Pro V2 (Hard) 79.2（Inkling2 Mini 26B-A5B 77.9）都是表中最高；Terminal Bench 2.1 为 85.3，与 Qwen4 35B-A3B 的 85.7 接近。BrowseComp 70.5 与 Qwen3.8 27B 持平。<span class="src">HF 卡 · Benchmark Results</span><span class="src calc">名次据表逐行比较</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>部署：单卡 vLLM 配方，默认思考模式</h3><p>模型卡给了完整的单卡 vLLM 启动命令（<code>vllm&gt;=0.25.1</code>、TP=1、bf16、<code>--max-model-len 1048576</code>），推理解析用随仓库下载的 <code>nano_v3</code> 插件，工具调用解析用 <code>qwen3_coder</code>。模板默认开思考，多轮默认保留历史推理；评测 scaffold 支持 mini-swe-agent、Claude Code、OpenCode、OpenHands。<span class="src">HF 卡 · vLLM Setup</span><span class="src">HF 卡 · Chat Template</span><span class="src">HF 卡 · Evaluation Setup</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>「best-in-class」要看对手是谁</h3><p>同为 35B-A3B 级别的 Qwen4 35B-A3B 只报了 5 项，其中 4 项高于 Cascade-3：DeepSWE v1.1 61.8 vs 55.4、Terminal Bench 2.1 85.7 vs 85.3、4.0 19.9 vs 19.1、4.1 21.2 vs 18.5。SWE Verified 75.7 低于 Inkling2 Mini 26B-A5B（79.2）和 Muse Glimmer-30B（76.0）；SWE Pro V1 59.4 低于 Qwen3.8 27B（61.7）。<span class="src">HF 卡 · Benchmark Results</span><span class="src calc">胜负据表逐行比较</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>通用推理与知识不是重点</h3><p>HLE（无工具）15.4，是表中四家里最低（其余 21.4 / 30.0 / 22.0）；GPQA-Diamond 84.8，低于 Qwen3.6 35B-A3B（86.0）和 Qwen3.8 27B（89.2）；LiveCodeBench v6 84.2，低于 Qwen3.8 27B 的 90.3。AIME26 93.8 接近表中最高的 94.7（Muse Glimmer-30B）。<span class="src">HF 卡 · Benchmark Results</span></p></div>
+  </div>
+</section>
+
+<!-- 03 评测对照 -->
+<section class="sec" id="bench">
+  <div class="sec-head"><div class="sec-num">03 · BENCHMARKS</div><h2>评测对照：模型卡全部 17 项</h2></div>
+
+  <p>下表照录 HF 模型卡 Benchmark Results 表的全部 17 行、6 列，分组与模型名沿用原文。原表注：「—」表示分数不可得，或未出现在该模型的官方报告中<span class="src">HF 卡 · Benchmark Results</span>。模型卡没有说明每个基线数字是 NVIDIA 复测还是引用各家报告，也没有说明基线用的 scaffold 与采样设置（见局限）。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>基准</th><th>Qwen3.6 35B-A3B</th><th>Qwen3.8 27B</th><th>Muse Glimmer-30B</th><th>Inkling2 Mini 26B-A5B (loop)</th><th>Qwen4 35B-A3B</th><th class="q">Cascade-3-30B-A3B</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="7">Agentic Coding · 11 项</td></tr>
+        <tr><td>SWE Verified</td><td>73.4</td><td>—</td><td>76.0</td><td class="best">79.2</td><td>—</td><td class="q">75.7</td></tr>
+        <tr><td>SWE Multilingual</td><td>67.2</td><td>—</td><td>66.9</td><td class="best">73.7</td><td>—</td><td class="q">73.1</td></tr>
+        <tr><td>SWE Pro V1</td><td>49.5</td><td class="best">61.7</td><td>51.2</td><td>—</td><td>—</td><td class="q">59.4</td></tr>
+        <tr><td>SWE Pro V2</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="q">95.3</td></tr>
+        <tr><td>SWE Pro V2 (Hard)</td><td>—</td><td>—</td><td>—</td><td>77.9</td><td>—</td><td class="q best">79.2</td></tr>
+        <tr class="hl"><td>DeepSWE v1.1</td><td>—</td><td>42.2</td><td>—</td><td>48.2</td><td class="best">61.8</td><td class="q">55.4</td></tr>
+        <tr><td>Terminal Bench 2.1</td><td>44.9</td><td>73.0</td><td>51.7</td><td>71.6</td><td class="best">85.7</td><td class="q">85.3</td></tr>
+        <tr><td>Terminal Bench 4.0</td><td>0</td><td>3.3</td><td>—</td><td>5.6</td><td class="best">19.9</td><td class="q">19.1</td></tr>
+        <tr><td>Terminal Bench 4.1</td><td>0</td><td>—</td><td>—</td><td>—</td><td class="best">21.2</td><td class="q">18.5</td></tr>
+        <tr><td>NL2Repo</td><td>29.4</td><td>42.3</td><td>—</td><td>—</td><td>51.7</td><td class="q best">55.6</td></tr>
+        <tr><td>CyberGym</td><td>38.5</td><td>73.6</td><td>—</td><td>—</td><td>—</td><td class="q best">74.5</td></tr>
+        <tr class="grp"><td colspan="7">General Agent · 2 项</td></tr>
+        <tr><td>BrowseComp</td><td>66.0</td><td class="best">70.5</td><td>—</td><td>—</td><td>—</td><td class="q best">70.5</td></tr>
+        <tr><td>Tau3</td><td>67.2</td><td class="best">75.5</td><td>—</td><td>—</td><td>—</td><td class="q">72.9</td></tr>
+        <tr class="grp"><td colspan="7">STEM &amp; Reasoning · 4 项</td></tr>
+        <tr><td>AIME26</td><td>92.7</td><td>—</td><td class="best">94.7</td><td>—</td><td>—</td><td class="q">93.8</td></tr>
+        <tr><td>LiveCodeBench v6</td><td>80.4</td><td class="best">90.3</td><td>—</td><td>—</td><td>—</td><td class="q">84.2</td></tr>
+        <tr><td>GPQA-Diamond</td><td>86.0</td><td class="best">89.2</td><td>83.5</td><td>—</td><td>—</td><td class="q">84.8</td></tr>
+        <tr class="hl"><td>HLE (no tool)</td><td>21.4</td><td class="best">30.0</td><td>22.0</td><td>—</td><td>—</td><td class="q">15.4</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Cascade-3 列</span><span class="k-best">本行最高（至少两家有分数时才标）</span><span>— 未报告 / 其官方报告缺省</span><span>高亮行：与表中最高分差距最大的两项短板</span></div>
+  <p class="tbl-note">全部数字照录模型卡，未做换算<span class="src">HF 卡 · Benchmark Results</span>。SWE Pro V2 只有 Cascade-3 一家有分数（95.3），无法横比；原文没有解释 SWE Pro V1 / V2 / V2 (Hard) 的区别，也没有解释 Inkling2 Mini 的「(loop)」标记。Qwen3.6 35B-A3B 在 Terminal Bench 4.0 / 4.1 上记为 0 而不是「—」，原文未说明原因。</p>
+
+  <h3>逐个对手：Cascade-3 赢几项、输几项</h3>
+  <p>只比两边都有分数的行。16 项有对比基线的评测里，Cascade-3 在 4 项上是表中最高（SWE Pro V2 (Hard)、NL2Repo、CyberGym，以及与 Qwen3.8 27B 持平的 BrowseComp）；Qwen3.8 27B 拿到 6 项最高，Qwen4 35B-A3B 4 项<span class="src calc">据评测表逐行比较</span>。</p>
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>对比基线</th><th>Cascade-3 更低的基准（Cascade-3 vs 基线）</th><th>胜 / 平 / 负</th></tr></thead>
+      <tbody>
+        <tr><td>Qwen3.6 35B-A3B</td><td>GPQA-Diamond（84.8 vs 86.0）、HLE（15.4 vs 21.4）</td><td>12 / 0 / 2（共 14 项）</td></tr>
+        <tr><td>Qwen3.8 27B</td><td>SWE Pro V1（59.4 vs 61.7）、Tau3（72.9 vs 75.5）、LiveCodeBench v6（84.2 vs 90.3）、GPQA-Diamond（84.8 vs 89.2）、HLE（15.4 vs 30.0）；BrowseComp 持平（70.5）</td><td>5 / 1 / 5（共 11 项）</td></tr>
+        <tr><td>Muse Glimmer-30B</td><td>SWE Verified（75.7 vs 76.0）、AIME26（93.8 vs 94.7）、HLE（15.4 vs 22.0）</td><td>4 / 0 / 3（共 7 项）</td></tr>
+        <tr><td>Inkling2 Mini 26B-A5B (loop)</td><td>SWE Verified（75.7 vs 79.2）、SWE Multilingual（73.1 vs 73.7）</td><td>4 / 0 / 2（共 6 项）</td></tr>
+        <tr class="hl"><td>Qwen4 35B-A3B</td><td>DeepSWE v1.1（55.4 vs 61.8）、Terminal Bench 2.1（85.3 vs 85.7）、Terminal Bench 4.0（19.1 vs 19.9）、Terminal Bench 4.1（18.5 vs 21.2）</td><td>1 / 0 / 4（共 5 项）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">胜负计数为本页据模型卡评测表逐行比较得出<span class="src calc">计数</span>，分数本身均为原文。各基线报告的基准差异很大（5–14 项），胜负比只在「两边都有分数」的子集上成立，不能当总体排名。</p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 816 564" role="img" aria-label="Nemotron-Labs Cascade-3 与对比基线在模型卡 17 项评测上的分数对比">
+    <text class="ch-t" x="0" y="16">Cascade-3 与对比基线：模型卡全部 17 项评测</text>
+    <text class="ch-src" x="816" y="16" text-anchor="end">HF 卡 · Benchmark Results</text>
+    <circle class="bar-q" cx="6" cy="36" r="5"/><text class="ch-lbl" x="16" y="40">Nemotron-Labs Cascade-3</text>
+    <circle class="bar-o2" cx="176" cy="36" r="5"/><text class="ch-lbl" x="186" y="40">该行最高的对比基线</text>
+    <circle class="bar-o" cx="316" cy="36" r="3.5"/><text class="ch-lbl" x="326" y="40">其他对比基线</text>
+    <text class="ch-ax" x="606" y="64">Cascade-3</text>
+    <text class="ch-ax" x="664" y="64">最高对比基线</text>
+    <line x1="200.0" y1="68" x2="200.0" y2="538" stroke="var(--line)" stroke-width="1"/>
+    <text class="ch-ax" x="200.0" y="554" text-anchor="middle">0</text>
+    <line x1="295.0" y1="68" x2="295.0" y2="538" stroke="var(--line)" stroke-width="1"/>
+    <text class="ch-ax" x="295.0" y="554" text-anchor="middle">25</text>
+    <line x1="390.0" y1="68" x2="390.0" y2="538" stroke="var(--line)" stroke-width="1"/>
+    <text class="ch-ax" x="390.0" y="554" text-anchor="middle">50</text>
+    <line x1="485.0" y1="68" x2="485.0" y2="538" stroke="var(--line)" stroke-width="1"/>
+    <text class="ch-ax" x="485.0" y="554" text-anchor="middle">75</text>
+    <line x1="580.0" y1="68" x2="580.0" y2="538" stroke="var(--line)" stroke-width="1"/>
+    <text class="ch-ax" x="580.0" y="554" text-anchor="middle">100</text>
+    <text class="ch-src" x="0" y="80">Agentic Coding</text>
+    <text class="ch-lbl" x="190" y="102" text-anchor="end">SWE Verified</text>
+    <line x1="487.7" y1="98" x2="501.0" y2="98" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="478.9" cy="98" r="3.5"/>
+    <circle class="bar-o" cx="488.8" cy="98" r="3.5"/>
+    <circle class="bar-o2" cx="501.0" cy="98" r="5.5"/>
+    <text class="ch-val" x="664" y="102">79.2<tspan class="ch-ax" dx="6">Inkling2 Mini 26B-A5B</tspan></text>
+    <circle class="bar-q" cx="487.7" cy="98" r="5.5"/>
+    <text class="ch-val" x="606" y="102" fill="var(--accent-ink)">75.7</text>
+    <text class="ch-lbl" x="190" y="126" text-anchor="end">SWE Multilingual</text>
+    <line x1="477.8" y1="122" x2="480.1" y2="122" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="455.4" cy="122" r="3.5"/>
+    <circle class="bar-o" cx="454.2" cy="122" r="3.5"/>
+    <circle class="bar-o2" cx="480.1" cy="122" r="5.5"/>
+    <text class="ch-val" x="664" y="126">73.7<tspan class="ch-ax" dx="6">Inkling2 Mini 26B-A5B</tspan></text>
+    <circle class="bar-q" cx="477.8" cy="122" r="5.5"/>
+    <text class="ch-val" x="606" y="126" fill="var(--accent-ink)">73.1</text>
+    <text class="ch-lbl" x="190" y="150" text-anchor="end">SWE Pro V1</text>
+    <line x1="425.7" y1="146" x2="434.5" y2="146" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="388.1" cy="146" r="3.5"/>
+    <circle class="bar-o" cx="394.6" cy="146" r="3.5"/>
+    <circle class="bar-o2" cx="434.5" cy="146" r="5.5"/>
+    <text class="ch-val" x="664" y="150">61.7<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="425.7" cy="146" r="5.5"/>
+    <text class="ch-val" x="606" y="150" fill="var(--accent-ink)">59.4</text>
+    <text class="ch-lbl" x="190" y="174" text-anchor="end">SWE Pro V2</text>
+    <text class="ch-ax" x="664" y="174">无对比基线</text>
+    <circle class="bar-q" cx="562.1" cy="170" r="5.5"/>
+    <text class="ch-val" x="606" y="174" fill="var(--accent-ink)">95.3</text>
+    <text class="ch-lbl" x="190" y="198" text-anchor="end">SWE Pro V2 (Hard)</text>
+    <line x1="496.0" y1="194" x2="501.0" y2="194" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o2" cx="496.0" cy="194" r="5.5"/>
+    <text class="ch-val" x="664" y="198">77.9<tspan class="ch-ax" dx="6">Inkling2 Mini 26B-A5B</tspan></text>
+    <circle class="bar-q" cx="501.0" cy="194" r="5.5"/>
+    <text class="ch-val" x="606" y="198" fill="var(--accent-ink)">79.2</text>
+    <text class="ch-lbl" x="190" y="222" text-anchor="end">DeepSWE v1.1</text>
+    <line x1="410.5" y1="218" x2="434.8" y2="218" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="360.4" cy="218" r="3.5"/>
+    <circle class="bar-o" cx="383.2" cy="218" r="3.5"/>
+    <circle class="bar-o2" cx="434.8" cy="218" r="5.5"/>
+    <text class="ch-val" x="664" y="222">61.8<tspan class="ch-ax" dx="6">Qwen4 35B-A3B</tspan></text>
+    <circle class="bar-q" cx="410.5" cy="218" r="5.5"/>
+    <text class="ch-val" x="606" y="222" fill="var(--accent-ink)">55.4</text>
+    <text class="ch-lbl" x="190" y="246" text-anchor="end">Terminal Bench 2.1</text>
+    <line x1="524.1" y1="242" x2="525.7" y2="242" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="370.6" cy="242" r="3.5"/>
+    <circle class="bar-o" cx="477.4" cy="242" r="3.5"/>
+    <circle class="bar-o" cx="396.5" cy="242" r="3.5"/>
+    <circle class="bar-o" cx="472.1" cy="242" r="3.5"/>
+    <circle class="bar-o2" cx="525.7" cy="242" r="5.5"/>
+    <text class="ch-val" x="664" y="246">85.7<tspan class="ch-ax" dx="6">Qwen4 35B-A3B</tspan></text>
+    <circle class="bar-q" cx="524.1" cy="242" r="5.5"/>
+    <text class="ch-val" x="606" y="246" fill="var(--accent-ink)">85.3</text>
+    <text class="ch-lbl" x="190" y="270" text-anchor="end">Terminal Bench 4.0</text>
+    <line x1="272.6" y1="266" x2="275.6" y2="266" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="200.0" cy="266" r="3.5"/>
+    <circle class="bar-o" cx="212.5" cy="266" r="3.5"/>
+    <circle class="bar-o" cx="221.3" cy="266" r="3.5"/>
+    <circle class="bar-o2" cx="275.6" cy="266" r="5.5"/>
+    <text class="ch-val" x="664" y="270">19.9<tspan class="ch-ax" dx="6">Qwen4 35B-A3B</tspan></text>
+    <circle class="bar-q" cx="272.6" cy="266" r="5.5"/>
+    <text class="ch-val" x="606" y="270" fill="var(--accent-ink)">19.1</text>
+    <text class="ch-lbl" x="190" y="294" text-anchor="end">Terminal Bench 4.1</text>
+    <line x1="270.3" y1="290" x2="280.6" y2="290" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="200.0" cy="290" r="3.5"/>
+    <circle class="bar-o2" cx="280.6" cy="290" r="5.5"/>
+    <text class="ch-val" x="664" y="294">21.2<tspan class="ch-ax" dx="6">Qwen4 35B-A3B</tspan></text>
+    <circle class="bar-q" cx="270.3" cy="290" r="5.5"/>
+    <text class="ch-val" x="606" y="294" fill="var(--accent-ink)">18.5</text>
+    <text class="ch-lbl" x="190" y="318" text-anchor="end">NL2Repo</text>
+    <line x1="396.5" y1="314" x2="411.3" y2="314" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="311.7" cy="314" r="3.5"/>
+    <circle class="bar-o" cx="360.7" cy="314" r="3.5"/>
+    <circle class="bar-o2" cx="396.5" cy="314" r="5.5"/>
+    <text class="ch-val" x="664" y="318">51.7<tspan class="ch-ax" dx="6">Qwen4 35B-A3B</tspan></text>
+    <circle class="bar-q" cx="411.3" cy="314" r="5.5"/>
+    <text class="ch-val" x="606" y="318" fill="var(--accent-ink)">55.6</text>
+    <text class="ch-lbl" x="190" y="342" text-anchor="end">CyberGym</text>
+    <line x1="479.7" y1="338" x2="483.1" y2="338" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="346.3" cy="338" r="3.5"/>
+    <circle class="bar-o2" cx="479.7" cy="338" r="5.5"/>
+    <text class="ch-val" x="664" y="342">73.6<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="483.1" cy="338" r="5.5"/>
+    <text class="ch-val" x="606" y="342" fill="var(--accent-ink)">74.5</text>
+    <text class="ch-src" x="0" y="366">General Agent</text>
+    <text class="ch-lbl" x="190" y="388" text-anchor="end">BrowseComp</text>
+    <line x1="467.9" y1="384" x2="467.9" y2="384" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="450.8" cy="384" r="3.5"/>
+    <circle class="bar-o2" cx="467.9" cy="384" r="5.5"/>
+    <text class="ch-val" x="664" y="388">70.5<tspan class="ch-ax" dx="6">Qwen3.8 27B（持平）</tspan></text>
+    <circle class="bar-q" cx="467.9" cy="384" r="5.5"/>
+    <text class="ch-val" x="606" y="388" fill="var(--accent-ink)">70.5</text>
+    <text class="ch-lbl" x="190" y="412" text-anchor="end">Tau3</text>
+    <line x1="477.0" y1="408" x2="486.9" y2="408" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="455.4" cy="408" r="3.5"/>
+    <circle class="bar-o2" cx="486.9" cy="408" r="5.5"/>
+    <text class="ch-val" x="664" y="412">75.5<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="477.0" cy="408" r="5.5"/>
+    <text class="ch-val" x="606" y="412" fill="var(--accent-ink)">72.9</text>
+    <text class="ch-src" x="0" y="436">STEM &amp; Reasoning</text>
+    <text class="ch-lbl" x="190" y="458" text-anchor="end">AIME26</text>
+    <line x1="556.4" y1="454" x2="559.9" y2="454" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="552.3" cy="454" r="3.5"/>
+    <circle class="bar-o2" cx="559.9" cy="454" r="5.5"/>
+    <text class="ch-val" x="664" y="458">94.7<tspan class="ch-ax" dx="6">Muse Glimmer-30B</tspan></text>
+    <circle class="bar-q" cx="556.4" cy="454" r="5.5"/>
+    <text class="ch-val" x="606" y="458" fill="var(--accent-ink)">93.8</text>
+    <text class="ch-lbl" x="190" y="482" text-anchor="end">LiveCodeBench v6</text>
+    <line x1="520.0" y1="478" x2="543.1" y2="478" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="505.5" cy="478" r="3.5"/>
+    <circle class="bar-o2" cx="543.1" cy="478" r="5.5"/>
+    <text class="ch-val" x="664" y="482">90.3<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="520.0" cy="478" r="5.5"/>
+    <text class="ch-val" x="606" y="482" fill="var(--accent-ink)">84.2</text>
+    <text class="ch-lbl" x="190" y="506" text-anchor="end">GPQA-Diamond</text>
+    <line x1="522.2" y1="502" x2="539.0" y2="502" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="526.8" cy="502" r="3.5"/>
+    <circle class="bar-o" cx="517.3" cy="502" r="3.5"/>
+    <circle class="bar-o2" cx="539.0" cy="502" r="5.5"/>
+    <text class="ch-val" x="664" y="506">89.2<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="522.2" cy="502" r="5.5"/>
+    <text class="ch-val" x="606" y="506" fill="var(--accent-ink)">84.8</text>
+    <text class="ch-lbl" x="190" y="530" text-anchor="end">HLE (no tool)</text>
+    <line x1="258.5" y1="526" x2="314.0" y2="526" stroke="var(--bar-other)" stroke-width="2"/>
+    <circle class="bar-o" cx="281.3" cy="526" r="3.5"/>
+    <circle class="bar-o" cx="283.6" cy="526" r="3.5"/>
+    <circle class="bar-o2" cx="314.0" cy="526" r="5.5"/>
+    <text class="ch-val" x="664" y="530">30.0<tspan class="ch-ax" dx="6">Qwen3.8 27B</tspan></text>
+    <circle class="bar-q" cx="258.5" cy="526" r="5.5"/>
+    <text class="ch-val" x="606" y="530" fill="var(--accent-ink)">15.4</text>
+    </svg>
+    <div class="cap">据官方数字重绘（HF 模型卡 Benchmark Results 表）。横轴为各基准原始分数，所有基准共用 0–100 刻度；每行浅灰点为报告了分数的其他对比基线，深灰点为该行最高的对比基线，紫点为 Cascade-3；「—」的基线不画。右侧两列给出数值。SWE Pro V2 没有任何对比基线。Inkling2 Mini 26B-A5B 即原表中的「Inkling2 Mini 26B-A5B (loop)」。</div>
+  </div>
+
+  <h3>评测设置（模型卡原文）</h3>
+  <ul>
+    <li><b>Agentic coding scaffold：</b>Cascade-3 支持 mini-swe-agent、Claude Code、OpenCode 与 OpenHands。<span class="src">HF 卡 · Evaluation Setup</span></li>
+    <li><b>SWE 类评测：</b>mini-swe-agent 2.1.0，<code>temperature = 1.0</code>、<code>top_p = 0.95</code>。<span class="src">HF 卡 · Evaluation Setup</span></li>
+    <li><b>终端类评测：</b>mini-swe-agent 2.4.6 与 Claude Code 2.1.332，采样同上。原文没有说明表中各 Terminal Bench 分数用的是哪一个 scaffold，或两者如何合并。<span class="src">HF 卡 · Evaluation Setup</span></li>
+    <li><b>其余评测：</b>NL2Repo、CyberGym、BrowseComp、Tau3 与 STEM 类的设置（工具、轮数、是否开思考、采样次数）原文未披露。模型卡的 Testing / Evaluation Datasets 小节只说明评测集的采集与标注方式为 Hybrid（Automated、Manually-Collected / Manually-Labeled、Synthetic），内容是「标准基准与面向 agentic AI 的测试套件」，考察工具调用、指令遵循等能力。<span class="src">HF 卡 · Testing / Evaluation Datasets</span></li>
+  </ul>
+</section>
+
+<!-- 04 架构与训练 -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">04 · ARCHITECTURE &amp; TRAINING</div><h2>架构与训练</h2></div>
+
+  <h3>训练路线（只有定性描述）</h3>
+  <ul>
+    <li><b>后训练，不是从头预训练。</b>Cascade-3 从 NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16 后训练，这也是 Nemotron-Cascade 2 的基座；官方把它定位为 Nemotron-Cascade、Cascade-2 之后的延续。<span class="src">HF 卡 · Introduction</span><span class="src">项目页 · Overview</span></li>
+    <li><b>环境与数据规模：</b>为 agentic coding「大规模扩展」环境与数据，构建了近 1M 个环境与任务，覆盖软件工程（SWE）、终端使用、前端编程、网络安全、3D 创作。原文只给总量，没有分领域数量。<span class="src">项目页 · Overview</span></li>
+    <li><b>训练方法：</b>Cascade RL 与多域 on-policy distillation（MOPD）。两者的阶段划分、领域顺序、奖励设计、MOPD 的教师模型与蒸馏目标，项目页和模型卡都没有展开，官方称会在技术报告中给出数据构建与训练的完整细节。<span class="src">项目页 · Overview</span><span class="src">项目页 · Main Results</span></li>
+    <li><b>原文未披露：</b>训练 token 数、训练算力、各阶段数据配比、环境构建与过滤标准、验证器 / 奖励来源。模型卡只给了测试 / 评测数据集的采集方式，没有训练数据集说明。<span class="src">HF 卡 · Testing / Evaluation Datasets</span></li>
+  </ul>
+
+  <div class="card mod">
+    <h4>训练领域 ↔ 评测表里能找到的对应基准 <span class="tag">本页按基准名称归类</span></h4>
+    <dl class="kv">
+      <dt>SWE</dt><dd>SWE Verified、SWE Multilingual、SWE Pro V1 / V2 / V2 (Hard)、DeepSWE v1.1；仓库级生成另有 NL2Repo</dd>
+      <dt>终端使用</dt><dd>Terminal Bench 2.1 / 4.0 / 4.1</dd>
+      <dt>网络安全</dt><dd>CyberGym</dd>
+      <dt>前端编程</dt><dd><span class="nd">评测表中没有对应基准</span></dd>
+      <dt>3D 创作</dt><dd><span class="nd">评测表中没有对应基准</span></dd>
+    </dl>
+  </div>
+
+  <h3>架构（模型卡 Model Architecture 表）</h3>
+  <div class="grid2">
+    <div class="card mod">
+      <h4>配置 <span class="tag">HF 卡 · Model Architecture</span></h4>
+      <dl class="kv">
+        <dt>架构类</dt><dd><code>NemotronHForCausalLM</code>（<code>nemotron_h</code>）</dd>
+        <dt>总参数</dt><dd>31,577,937,344（约 30B，取自 checkpoint index 元数据；HF 页面侧栏显示 32B params）</dd>
+        <dt>激活参数</dt><dd>约 3B（按型号命名，未给精确值）</dd>
+        <dt>层数</dt><dd>52：23 Mamba、23 MoE、6 attention</dd>
+        <dt>隐藏维度</dt><dd>2,688</dd>
+        <dt>路由专家</dt><dd>128，每 token 选 6</dd>
+        <dt>共享专家</dt><dd>1</dd>
+        <dt>注意力头 / KV 头</dt><dd>32 / 2</dd>
+        <dt>词表</dt><dd>131,072</dd>
+        <dt>上下文上限</dt><dd>1,048,576 tokens（模型配置值）</dd>
+      </dl>
+    </div>
+    <div class="card mod">
+      <h4>52 层的类型构成 <span class="tag">据官方数字重绘</span></h4>
+      <div class="ratio">
+        <div class="rlab"><span>Mamba 23 · MoE 23 · Attention 6</span><span class="src">HF 卡 · Model Architecture</span></div>
+        <div class="rbar"><span class="a" style="flex:23">Mamba 23</span><span class="b" style="flex:23">MoE 23</span><span style="flex:6;background:var(--bar-other2)">6</span></div>
+      </div>
+      <p>只表示数量配比，<b>不代表层的实际排列顺序</b>：模型卡没有给出各类层如何交错。注意力层只有 6 层，且 KV 头只有 2 个；这对长上下文的显存占用意味着什么，原文没有给数字，本页不推算。</p>
+      <p>MoE 部分为 128 个路由专家、每 token 激活 6 个，外加 1 个共享专家。<span class="src">HF 卡 · Model Architecture</span></p>
+    </div>
+  </div>
+</section>
+
+<!-- 05 推理与部署 -->
+<section class="sec" id="deploy">
+  <div class="sec-head"><div class="sec-num">05 · INFERENCE &amp; DEPLOYMENT</div><h2>推理与部署</h2></div>
+
+  <div class="card mod">
+    <h4>对话模板 <span class="tag">HF 卡 · Chat Template</span></h4>
+    <ul>
+      <li><b>思考模式是模板默认</b>（<code>enable_thinking=True</code>），生成提示以 <code>&lt;think&gt;</code> 结尾；<code>enable_thinking=False</code> 为 instruct 模式，助手回合以空推理块 <code>&lt;think&gt;&lt;/think&gt;</code> 开头。推理与最终回答用 <code>&lt;/think&gt;</code> 分隔。</li>
+      <li>消息边界是 ChatML（<code>&lt;|im_start|&gt;</code> / <code>&lt;|im_end|&gt;</code>）。</li>
+      <li><b>多轮默认保留历史推理。</b>传 <code>truncate_history_thinking=True</code> 会删掉最近一条用户消息之前各助手回合的推理、保留其最终回答。</li>
+      <li>历史中的助手推理可以写在 <code>content</code> 里用 <code>&lt;think&gt;…&lt;/think&gt;</code> 包住，也可以放在单独的 <code>reasoning_content</code> 字段。</li>
+    </ul>
+  </div>
+
+  <h3>vLLM 服务（模型卡单卡示例）</h3>
+  <p>模型卡给的是一条单 GPU 的 <code>vllm serve</code> 命令；下表按用途归类其中的关键参数，值照抄原文<span class="src">HF 卡 · vLLM Setup</span>。</p>
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>用途</th><th>参数 / 值</th></tr></thead>
+      <tbody>
+        <tr><td>版本</td><td><code>vllm&gt;=0.25.1</code> + Hugging Face CLI（<code>hf</code>）</td></tr>
+        <tr><td>并行 / 精度</td><td>单 GPU：<code>CUDA_VISIBLE_DEVICES=0</code>，<code>--tensor-parallel-size 1</code>，<code>--dtype bfloat16</code>，<code>--gpu-memory-utilization 0.85</code></td></tr>
+        <tr><td>上下文</td><td><code>--max-model-len 1048576</code></td></tr>
+        <tr><td>推理解析</td><td><code>--reasoning-parser nano_v3</code>；解析器插件 <code>nano_v3_reasoning_parser.py</code> 在模型仓库 <code>scripts/</code> 下</td></tr>
+        <tr><td>工具调用</td><td><code>--enable-auto-tool-choice</code>，<code>--tool-call-parser qwen3_coder</code></td></tr>
+        <tr><td>Mamba 状态</td><td><code>--mamba-cache-mode align</code>，<code>--mamba-ssm-cache-dtype float32</code></td></tr>
+        <tr><td>MoE / 注意力</td><td><code>--moe-backend flashinfer_cutlass</code>，<code>--attention-backend FLASH_ATTN</code>，<code>VLLM_USE_DEEP_GEMM=0</code></td></tr>
+        <tr><td>批处理与缓存</td><td><code>--max-num-seqs 512</code>，<code>--max-num-batched-tokens 32768</code>，<code>--enable-prefix-caching</code>，CUDA graph <code>PIECEWISE</code>（capture sizes 1–256）</td></tr>
+        <tr><td>模板默认</td><td><code>enable_thinking: true</code>，<code>truncate_history_thinking: false</code></td></tr>
+        <tr><td>默认采样</td><td><code>temperature=1.0</code>，<code>top_p=0.95</code>，<code>top_k=-1</code>（关闭）</td></tr>
+        <tr><td>接口</td><td>OpenAI 兼容 <code>http://localhost:8000/v1</code>，请求里 <code>model</code> 填 <code>nemotron-cascade-3</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul>
+    <li><b>采样设置三处一致：</b>评测（SWE 与终端）、vLLM 服务默认值都是 <code>temperature = 1.0</code>、<code>top_p = 0.95</code>；模型卡没有给 greedy 或低温度下的结果。<span class="src">HF 卡 · Evaluation Setup</span><span class="src">HF 卡 · vLLM Setup</span></li>
+    <li><b>Agent 框架：</b>官方列出 mini-swe-agent、Claude Code、OpenCode、OpenHands 四种可用 scaffold。<span class="src">HF 卡 · Evaluation Setup</span></li>
+    <li><b>运行时与测试硬件：</b>加速引擎 PyTorch；测试硬件为 NVIDIA Hopper（1–8× H100、1–8× H200）与 NVIDIA Blackwell（GB200）。单卡示例命令没有写明对应哪种 GPU，原文也没有给显存需求或吞吐数字。<span class="src">HF 卡 · Inference</span><span class="src">HF 卡 · vLLM Setup</span></li>
+    <li><b>托管推理：</b>HF 页面显示该模型尚未被任何推理服务商部署（「This model isn't deployed」），需自建服务。<span class="src">HF 卡 · 页面侧栏</span></li>
+    <li><b>其余参数：</b>命令里还有 logprobs 相关设置（<code>raw_logprobs</code> 模式，最多 32 个）和 <code>--generation-config vllm</code> 等，原文未解释用途，本页不展开。<span class="src">HF 卡 · vLLM Setup</span></li>
+  </ul>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>技术报告尚未发布，材料只有项目页和模型卡。</b>项目页原话是「A technical report with full details on our data curation and model training will be released soon」；项目页的 Main Results 只指向 Hugging Face 模型卡。本页因此只能记录定位、评测表、架构配置和部署用法，不是对完整技术报告的深读。<span class="src">项目页 · Main Results</span></li>
+    <li class="key"><b>训练的关键细节都没有公开。</b>近 1M 环境与任务的构建方式、过滤标准、五个领域的数量与数据配比，Cascade RL 的阶段与奖励设计，MOPD 的教师模型与蒸馏目标，以及训练 token 数和算力，原文全部未披露；官方称这些会在技术报告中给出。<span class="src">项目页 · Overview</span><span class="src">项目页 · Main Results</span></li>
+    <li class="key"><b>评测数字全部是 NVIDIA 模型卡自报，外部基线口径待核。</b>17 项成绩都出自 NVIDIA 的 HF 模型卡，没有第三方复现。表注只说「—」表示分数不可得或在其官方报告中缺省，没有说明每个基线数字是 NVIDIA 复测还是引用各家报告、用的什么 scaffold 和采样；Inkling2 Mini 的「(loop)」含义、Qwen3.6 35B-A3B 在 Terminal Bench 4.0 / 4.1 上的 0 分也没有解释。跨模型比较需等正式技术报告核对口径。<span class="src">HF 卡 · Benchmark Results</span></li>
+    <li class="key"><b>「best-in-class」与表格并不完全一致。</b>同尺寸的 Qwen4 35B-A3B 在两边都有分数的 5 项里赢 4 项（DeepSWE v1.1、三版 Terminal Bench）；SWE Verified 上 Cascade-3 在四家里排第三。官方的说法成立与否，取决于「class」怎么划和比哪些基准。<span class="src">项目页 · Overview</span><span class="src">HF 卡 · Benchmark Results</span><span class="src calc">胜负据表逐行比较</span></li>
+    <li><b>评测设置不完整。</b>终端评测同时列出 mini-swe-agent 2.4.6 与 Claude Code 2.1.332，没说表中分数取自哪个或如何合并；SWE 与终端以外各基准的设置未披露；所有评测是否在思考模式下、跑了几次取平均，原文都没写。<span class="src">HF 卡 · Evaluation Setup</span></li>
+    <li><b>训练领域与评测覆盖不对齐。</b>五个训练领域里，前端编程和 3D 创作在评测表中没有对应基准，这两类能力目前无法从官方数字判断。<span class="src">HF 卡 · Introduction</span><span class="src">HF 卡 · Benchmark Results</span></li>
+    <li><b>SWE Pro V2 的 95.3 没有参照。</b>这一行只有 Cascade-3 有分数，且与同系列 V1（59.4）、V2 (Hard)（79.2）差距较大；原文没有说明 V1 / V2 / V2 (Hard) 的区别，本页不对 95.3 做解读。<span class="src">HF 卡 · Benchmark Results</span></li>
+    <li><b>1M 上下文只是配置上限。</b>1,048,576 tokens 来自模型配置与 vLLM 示例参数，模型卡没有任何长上下文评测，实际可用长度与效果原文未披露。<span class="src">HF 卡 · 架构表 · vLLM</span></li>
+    <li><b>没有安全评测数字。</b>训练覆盖网络安全领域，CyberGym 74.5 为表中最高，但材料里没有任何安全或滥用相关的评测结果；伦理部分是通用声明，具体内容指向 Model Card++ 的 Safety &amp; Explainability、Bias、Privacy 子卡，本短记未收录。<span class="src">HF 卡 · Ethical Considerations</span></li>
+    <li><b>激活参数没有精确值。</b>总参数给到个位（31,577,937,344），激活参数只写「Approximately 3B (model designation)」，即按型号命名；HF 页面侧栏另显示 32B params。<span class="src">HF 卡 · Model Architecture</span><span class="src">HF 卡 · 页面侧栏</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 NVIDIA「Nemotron-Labs Cascade-3」（2026-12-18）项目页与 Hugging Face 模型卡（nvidia/Nemotron-Labs-Cascade-3-30B-A3B）的中文短记，不是完整深读；官方技术报告尚未发布。所有数字均来自上述两个官方页面，名次与胜负计数为本页据模型卡评测表逐行比较所得并以橙色胶囊标注。图中数字据官方数字重绘，原始内容版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

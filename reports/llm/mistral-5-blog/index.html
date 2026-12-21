@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Mistral 5（Nano &amp; Flash） · 前沿模型技术报告</title>
+<meta name="description" content="Mistral AI《Mistral 5. Nano and Flash》中文短记：2026-12-17 发布 Public Preview；Nano 95B 总参 / 6.7B 激活、Flash 422B / 24.1B 两款开放权重 MoE，文本 + 图像输入、1M 上下文、256k 输出；与 NVIDIA Nemotron Coalition 联合预训练、Mistral 后训练；Flash 在 AA Intelligence Index 上 40.4。记录规格、定价、博客披露的基准与网络防御 / 拒答结论。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（开放权重 · 官方博客）</div>
+    <h1>【短记】Mistral 5（Nano &amp; Flash）<span class="sub">Mistral 5. Nano and Flash (NemoChonks)</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Mistral AI（联合 NVIDIA Nemotron Coalition）</b></span>
+      <span>发布日期 <b>2026-12-17</b></span>
+      <span>规模 <b>Nano 95B-A6.7B · Flash 422B-A24.1B</b></span>
+      <span>类型 <b>官方博客 + Public Preview 文档 · 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Mistral AI 在 2026 年 12 月 17 日发布 Mistral 5 家族预览版（官方昵称 NemoChonks）：<b>Mistral 5 Nano</b>（95B 总参 / 6.7B 激活）和 <b>Mistral 5 Flash</b>（422B / 24.1B）两款开放权重 MoE，都支持文本 + 图像输入、1M 上下文、最多 256k 输出 token<span class="src">文档 · Key capabilities</span>。预训练由 Mistral 与 NVIDIA Nemotron 预训练团队合作完成，后训练由 Mistral 负责<span class="src">博客 · Introducing</span>。Flash 在 Artificial Analysis Intelligence Index 上得 <b>40.4</b>；Nano 可在单张 NVIDIA Hopper GPU 上运行<span class="src">博客 · Introducing</span>。博客重点放在代码、知识工作、科学工程与网络防御：自家 monorepo 真实 PR 任务 Flash 解出 77%（Mistral Large 4 为 60%），AA Cyber Index 上 Flash 为开放模型最高，三项外部拒答基准均称领先<span class="src">博客 · Accelerating Mistral · Defenders</span>。训练数据、路由超参、视觉编码器、RL 配方均未披露，多数基准正文只有定性比较。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">官方博客 + 文档 · 短记</span>
+      <span class="badge">MoE · Nano 95B / 6.7B 激活</span>
+      <span class="badge">MoE · Flash 422B / 24.1B 激活</span>
+      <span class="badge">开放权重 · Mistral Ecosystem Open Weight License</span>
+      <span class="badge">1M 上下文 · 256k 输出</span>
+      <span class="badge">文本 + 图像输入</span>
+      <span class="badge">Public Preview</span>
+    </div>
+    <div class="links">
+      <a href="https://mistral.ai/news/mistral-5/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方博客</a>
+      <a href="https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>Public Preview 发布说明</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#specs">规格、定价与训练分工</a></li>
+    <li><a href="#bench">基准披露汇总</a></li>
+    <li><a href="#cyber">网络防御与拒答</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自官方发布博客与 Public Preview 发布说明；<span class="src">出处</span> 标「博客 / 文档 · 原文章节名」，¶ 为该节内段落序号。本页没有自行推算的数字，也不从官方图表中读数。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">发布博客 + 文档 / 短记</div><div class="stat-sub">无技术报告、无 arXiv 论文；Preview 版，官方称后续还会改进</div><span class="src">博客 · Introducing ¶5</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-17</div><div class="stat-sub">Mistral API 与开放权重同步进入 Public Preview</div><span class="src">博客 · 页头 · 文档 · 导语</span></div>
+    <div class="card stat"><div class="stat-k">Mistral 5 Nano</div><div class="stat-num sm">95B 总参 / 6.7B 激活</div><div class="stat-sub">MoE；博客概写 7B 激活；可在单张 NVIDIA Hopper GPU 上运行</div><span class="src">文档 · Key capabilities</span></div>
+    <div class="card stat"><div class="stat-k">Mistral 5 Flash</div><div class="stat-num sm">422B 总参 / 24.1B 激活</div><div class="stat-sub">MoE；博客概写 24B 激活；AA Intelligence Index 40.4</div><span class="src">文档 · Key capabilities</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 输出</div><div class="stat-num sm">1M / 256k tokens</div><div class="stat-sub">两款相同；支持 function calling、structured outputs、batching、connectors</div><span class="src">文档 · Key capabilities</span></div>
+    <div class="card stat"><div class="stat-k">输入模态</div><div class="stat-num sm">文本 + 图像</div><div class="stat-sub">视觉编码器结构与接入方式原文未披露</div><span class="src">文档 · Key capabilities</span></div>
+    <div class="card stat"><div class="stat-k">训练分工</div><div class="stat-num sm">联合预训练 → Mistral 后训练</div><div class="stat-sub">Mistral × Nemotron 预训练团队，NVIDIA DSX AI Factory Platform</div><span class="src">博客 · Introducing ¶6</span></div>
+    <div class="card stat"><div class="stat-k">API 价格（$ / M tokens）</div><div class="stat-num sm">Nano 0.105 / 0.30<br>Flash 0.21 / 0.60</div><div class="stat-sub">输入 / 输出；缓存输入 Nano 0.0125、Flash 0.025</div><span class="src">博客 · Start building</span></div>
+    <div class="card stat"><div class="stat-k">许可证</div><div class="stat-num sm">Mistral Ecosystem Open Weight</div><div class="stat-sub">权重发布于 Hugging Face；博客称是「modified MIT」，非标准 MIT / Apache-2.0</div><span class="src">文档 · Key capabilities</span></div>
+    <div class="card stat"><div class="stat-k">专家数 / 路由 / 层数</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">训练数据规模、配比与训练算力同样未披露</div><span class="src">博客 · 文档</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>两档 MoE：Nano 单卡，Flash 422B</h3><p>Nano 95B 总参 / 6.7B 激活，定位高吞吐、对延迟和成本敏感的推理与 agentic 负载，博客称可在单张 NVIDIA Hopper GPU 上运行；Flash 422B / 24.1B，面向 agentic 与代码负载。两款都支持文本 + 图像输入、1M 上下文、最多 256k 输出 token。<span class="src">文档 · Key capabilities · 博客 · Introducing ¶3</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>NVIDIA 联合预训练，Mistral 后训练</h3><p>文档称这是首批通过 Nemotron Coalition 与 NVIDIA 联合预训练的模型：预训练由 Mistral 与 Nemotron 两边的预训练团队合作，在 NVIDIA DSX AI Factory Platform 上完成；后训练由 Mistral 负责。两边具体怎么分工、数据从哪来，原文没说。<span class="src">文档 · 导语 · 博客 · Introducing ¶6</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>Flash：AA Intelligence Index 40.4</h3><p>博客称 Flash 与 DeepSeek、GLM、Qwen 最新模型表现相当而体量明显更小，并明显超过所有美国开放权重模型；Flash 与 Nano 在开放权重模型中占 AA Intelligence Index 前 5 的 2 席。Preview 定价每百万 token：Flash 输入 $0.21 / 缓存 $0.025 / 输出 $0.60，Nano $0.105 / $0.0125 / $0.30。<span class="src">博客 · Introducing ¶4 · Raising the bar · Start building</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>自家 monorepo：6% → 60% → 77%</h3><p>200 个已合并、留出训练的 monorepo PR 做成可验证任务：Devstral 2 解出 6%，Mistral Large 4（10 月）60%，Mistral 5 Flash 77%；Nano 超过 Mistral Large 4，且快 15 倍以上。第三方 Surge AI 的 agentic coding 盲评里，Flash 对 Kimi K3.1 胜率 68%，对 DeepSeek-Flash-4.1-1214 胜率 64%。<span class="src">博客 · Accelerating Mistral ¶1–2 · Code</span></p></div>
+    <div class="card tl"><span class="idx">05</span><h3>网络防御：能力与拒答都称领先</h3><p>AA Cyber Index 上 Flash 为开放模型最高，Nano 与体量约 28 倍的 Kimi K3.1 持平。拒答方面，官方称两款在内部安全测试，以及 CyberSecEval 4、StrongREJECT、JailbreakBench（后两项取 cyber 子集）上拒绝恶意网络请求的比例，高于所有前沿开放权重模型。红队、渗透测试等正当攻防用途走需 KYC 的 Cyber Program。<span class="src">博客 · Defenders</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>披露有限：多数对比只有定性描述</h3><p>材料只有发布博客与 Public Preview 文档。正文写出具体数字的评测只有少数几项（见 04 节），其余是「rivals」「competitive」「within about 2 points」一类表述，分值只出现在图表中；拒答率正文没有数值。训练数据、MoE 路由超参、视觉编码器、RL 配方均未披露。许可证是 Mistral Ecosystem Open Weight License，不是 Apache-2.0 / MIT。<span class="src">博客 · 文档</span></p></div>
+  </div>
+</section>
+
+<!-- 03 规格 -->
+<section class="sec" id="specs">
+  <div class="sec-head"><div class="sec-num">03 · SPECS &amp; PRICING</div><h2>规格、定价与训练分工</h2></div>
+
+  <p>规格以 Public Preview 文档为准；博客里的概写口径单列一行，不做合并。</p>
+
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>项目</th><th style="text-align:left">Mistral 5 Nano</th><th style="text-align:left">Mistral 5 Flash</th><th style="text-align:left">出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">模型与架构</td></tr>
+        <tr><td>API 模型名</td><td><code>mistral-5-nano</code> / <code>mistral-5-0-nano</code></td><td><code>mistral-5-flash</code> / <code>mistral-5-0-flash</code></td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr><td>架构</td><td>Mixture-of-Experts</td><td>Mixture-of-Experts</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr><td>总参数</td><td>95B</td><td>422B</td><td><span class="src">文档 · 博客 · Introducing</span></td></tr>
+        <tr class="hl"><td>激活参数（文档精确值）</td><td>6.7B</td><td>24.1B</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr class="hl"><td>激活参数（博客概写）</td><td>7B</td><td>24B</td><td><span class="src">博客 · Introducing ¶3–4</span></td></tr>
+        <tr><td>专家数 / top-k /<br>层数 / 隐藏维度</td><td><span class="nd">原文未披露</span></td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>官方定位</td><td>高吞吐、对延迟和成本敏感的推理与 agentic 负载</td><td>agentic 与代码负载；兼顾前沿智能、速度与成本</td><td><span class="src">文档 · Key capabilities · 博客 · 产品卡</span></td></tr>
+        <tr class="grp"><td colspan="4">输入输出</td></tr>
+        <tr><td>输入模态</td><td>文本 + 图像</td><td>文本 + 图像</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr><td>上下文窗口</td><td>1M tokens</td><td>1M tokens</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr><td>最大输出</td><td>256k tokens</td><td>256k tokens</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr><td>接口能力</td><td colspan="2">function calling · structured outputs · batching · connectors（两款相同）</td><td><span class="src">文档 · Key capabilities</span></td></tr>
+        <tr class="grp"><td colspan="4">部署与 API 定价（Preview，$ / M tokens）</td></tr>
+        <tr><td>自部署硬件</td><td>单张 NVIDIA Hopper GPU（精度 / 量化方式原文未说明）</td><td><span class="nd">原文未披露</span></td><td><span class="src">博客 · Introducing ¶3</span></td></tr>
+        <tr><td>输入</td><td>$0.105</td><td>$0.21</td><td><span class="src">博客 · Start building · 文档</span></td></tr>
+        <tr><td>缓存输入</td><td>$0.0125</td><td>$0.025</td><td><span class="src">博客 · Start building · 文档</span></td></tr>
+        <tr><td>输出</td><td>$0.30</td><td>$0.60</td><td><span class="src">博客 · Start building · 文档</span></td></tr>
+        <tr class="grp"><td colspan="4">综合指标</td></tr>
+        <tr><td>AA Intelligence Index<br><small>图题 v5.0.2</small></td><td>正文未给出数值（与 Flash 同在开放权重前 5）</td><td><b>40.4</b></td><td><span class="src">博客 · Introducing ¶4 · Raising the bar</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span>高亮两行：激活参数的两处口径，本页规格取文档值</span></div>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 150" role="img" aria-label="Mistral 5 Nano 与 Flash 的总参数与激活参数对比">
+      <text class="ch-t" x="0" y="16">总参数 vs 激活参数（单位 B）</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">文档 · Key capabilities</text>
+      <rect class="bar-o" x="0" y="27" width="12" height="10" rx="2"/><text class="ch-lbl" x="18" y="36">总参数</text>
+      <rect class="bar-q" x="76" y="27" width="12" height="10" rx="2"/><text class="ch-lbl" x="94" y="36">激活参数</text>
+
+      <line x1="200" y1="46" x2="200" y2="128" stroke="var(--line)" stroke-width="1"/>
+      <line x1="306.67" y1="46" x2="306.67" y2="128" stroke="var(--line)" stroke-width="1"/>
+      <line x1="413.33" y1="46" x2="413.33" y2="128" stroke="var(--line)" stroke-width="1"/>
+      <line x1="520" y1="46" x2="520" y2="128" stroke="var(--line)" stroke-width="1"/>
+      <line x1="626.67" y1="46" x2="626.67" y2="128" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="200" y="143" text-anchor="middle">0</text>
+      <text class="ch-ax" x="306.67" y="143" text-anchor="middle">100</text>
+      <text class="ch-ax" x="413.33" y="143" text-anchor="middle">200</text>
+      <text class="ch-ax" x="520" y="143" text-anchor="middle">300</text>
+      <text class="ch-ax" x="626.67" y="143" text-anchor="middle">400</text>
+
+      <text class="ch-lbl" x="190" y="68" text-anchor="end">Mistral 5 Nano</text>
+      <text class="ch-ax" x="190" y="80" text-anchor="end">单张 Hopper GPU 可跑</text>
+      <rect class="bar-o" x="200" y="56" width="101.33" height="22" rx="3"/>
+      <rect class="bar-q" x="200" y="56" width="7.15" height="22" rx="2"/>
+      <text class="ch-val" x="310" y="71">95B 总 · 6.7B 激活（博客 7B）</text>
+
+      <text class="ch-lbl" x="190" y="106" text-anchor="end">Mistral 5 Flash</text>
+      <text class="ch-ax" x="190" y="118" text-anchor="end">AA Intelligence Index 40.4</text>
+      <rect class="bar-o" x="200" y="94" width="450.13" height="22" rx="3"/>
+      <rect class="bar-q" x="200" y="94" width="25.71" height="22" rx="2"/>
+      <text class="ch-val" x="642" y="109" text-anchor="end">422B 总 · 24.1B 激活（博客 24B）</text>
+    </svg>
+    <div class="cap">据官方数字重绘。条长按文档口径（6.7B / 24.1B）；博客正文概写为 7B / 24B 激活。专家数、top-k、共享专家等路由细节原文未披露，图中不表示专家结构。</div>
+  </div>
+
+  <h3>训练与发布分工</h3>
+  <ul>
+    <li><b>预训练：联合。</b>Mistral 5 在 NVIDIA DSX AI Factory Platform 上、作为 Nemotron Coalition 的一部分与 NVIDIA 共同打造，预训练由 Mistral 与 Nemotron 预训练团队合作完成；文档称它们是首批通过 Nemotron Coalition 与 NVIDIA 联合预训练的模型。训练数据规模、配比与算力原文未披露。<span class="src">博客 · Introducing ¶6 · 文档 · 导语</span></li>
+    <li><b>后训练：Mistral。</b>方法细节未披露。博客只提到：代码模型开始能处理 monorepo 里的真实任务后，11 月一个月的周贡献量增长 5 倍以上，更快的工程让 evals、数据与 RL 的迭代更快，Mistral 5 因此在 Mistral Large 4 之后十周就发布。<span class="src">博客 · Accelerating Mistral ¶3</span></li>
+    <li><b>安全训练：</b>官方称专门训练模型拒绝「看起来要伤害真实系统」的请求，具体做法未披露。<span class="src">博客 · Defenders</span></li>
+    <li><b>获取渠道：</b>权重在 Hugging Face；也可通过 OpenRouter 或 Mistral 平台 API 使用，Mistral Vibe 全部付费用户可用；企业定制走 Mistral Forge。<span class="src">博客 · Start building · Raising the bar</span></li>
+  </ul>
+</section>
+
+<!-- 04 基准 -->
+<section class="sec" id="bench">
+  <div class="sec-head"><div class="sec-num">04 · BENCHMARKS</div><h2>基准披露汇总</h2></div>
+
+  <p>下表收录博客里出现的全部评测。博客的分值主要以图表呈现，<b>正文写出具体数字的只有加粗的几项</b>，其余只有定性比较；本页不从图中读数，正文没给的一律记为「正文未给数值」。「性质」列按原文描述区分第三方与 Mistral 内部评测。</p>
+
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>评测</th><th style="text-align:left">性质</th><th class="q" style="text-align:left">原文结论</th><th style="text-align:left">出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">综合智能</td></tr>
+        <tr class="hl"><td>Artificial Analysis Intelligence Index<br><small>图题 v5.0.2</small></td><td>第三方 · Artificial Analysis</td><td class="q">Flash <b>40.4</b>；Flash 与 Nano 占开放权重模型前 5 中的 2 席；Nano 分值正文未给</td><td><span class="src">博客 · Introducing ¶4 · Raising the bar</span></td></tr>
+        <tr><td>Intelligence vs cost（开放模型）</td><td>第三方 · Artificial Analysis</td><td class="q">两款推动开放模型的 Pareto 前沿；正文未给数值</td><td><span class="src">博客 · Raising the bar</span></td></tr>
+        <tr class="grp"><td colspan="4">Mistral 内部真实任务</td></tr>
+        <tr class="hl"><td>Mistral Monorepo PRs（Pass@1）<br><small>200 个已合并 PR，留出训练</small></td><td>内部</td><td class="q">Devstral 2 <b>6%</b> → Mistral Large 4（10 月）<b>60%</b> → Flash <b>77%</b>；Flash 与 DeepSeek V4.1 Flash 相当、接近 Claude Opus 5.5；Nano 超过 Mistral Large 4，速度快 <b>15 倍以上</b></td><td><span class="src">博客 · Accelerating Mistral ¶1–2</span></td></tr>
+        <tr class="hl"><td>Hard real-world agentic tasks<br><small>301 个多轮任务，按任务定制的严格 rubric</small></td><td>内部</td><td class="q">Flash 比 Mistral Large 4 高 <b>45 个百分点</b>，超过 DeepSeek 与 Kimi 最新模型；Nano 接近 Flash、超过 DeepSeek；绝对分值正文未给</td><td><span class="src">博客 · Accelerating Mistral ¶5–6</span></td></tr>
+        <tr class="grp"><td colspan="4">代码</td></tr>
+        <tr class="hl"><td>Surge AI Blind Win Rate（agentic coding）</td><td>第三方 · Surge AI</td><td class="q">Flash 对 Kimi K3.1 胜率 <b>68%</b>，对 DeepSeek-Flash-4.1-1214 胜率 <b>64%</b>（胜率 = 最终评审排名中 Mistral 排在对比模型之上的比例）</td><td><span class="src">博客 · Code</span></td></tr>
+        <tr><td>FrontierCode 2.0<br><small>FrontierCode-AA 2.0 score %</small></td><td>外部基准</td><td class="q">Flash 与开放权重同级模型有竞争力；正文未给数值</td><td><span class="src">博客 · Code</span></td></tr>
+        <tr class="hl"><td>Internal Frontend Benchmark<br><small>100 个任务、12 种语言，agentic judge 端到端评</small></td><td>内部（任务取自匿名生产请求）</td><td class="q">Flash 超过 Kimi K3.1 Pro 与 Claude Haiku 5.5，与 DeepSeek-V4.1-Flash-1012 相差约 <b>2 分</b>以内；Nano 接近 Claude Haiku 5.5</td><td><span class="src">博客 · Code</span></td></tr>
+        <tr class="grp"><td colspan="4">知识工作</td></tr>
+        <tr><td>AA-Briefcase v1.1</td><td>第三方 · AA 私有评测</td><td class="q">Flash 可与 Gemini 4 Neon 相比；正文未给数值</td><td><span class="src">博客 · Knowledge Work</span></td></tr>
+        <tr><td>GDP.pdf</td><td>原文未说明</td><td class="q">Flash 可与 Claude Fable 5.2 相比；正文未给数值</td><td><span class="src">博客 · Knowledge Work</span></td></tr>
+        <tr><td>Internal Spreadsheet Benchmark<br><small>创建、编辑、修复复杂表格与文档</small></td><td>内部</td><td class="q">Flash 与 Nano 都处在开源前沿，与 Kimi-K3.1 相近，略落后 GPT 6.1-Sol；正文未给数值</td><td><span class="src">博客 · Knowledge Work</span></td></tr>
+        <tr><td>AutomationBench-AA</td><td>第三方 · Artificial Analysis</td><td class="q">只有图表，正文无结论</td><td><span class="src">博客 · Knowledge Work</span></td></tr>
+        <tr class="grp"><td colspan="4">科学与工程</td></tr>
+        <tr><td>CritPt v2（Hard Subset）<br><small>研究级理论物理推理</small></td><td>外部基准</td><td class="q">Flash 为最强开放模型，高于 Claude Fable 5.1；正文未给数值</td><td><span class="src">博客 · Science &amp; Engineering</span></td></tr>
+        <tr class="hl"><td>CVDP Limited Context（OSS split）<br><small>RTL 设计与验证，开源 EDA 仿真器</small></td><td>外部 · NVIDIA 基准</td><td class="q">Flash 超过 DeepSeek V4.1，与 Kimi K3.1 相差 <b>2 分</b>以内，与 Gemini 4 Neon、Opus 5.5 相差约 <b>5 分</b></td><td><span class="src">博客 · Science &amp; Engineering</span></td></tr>
+        <tr class="hl"><td>Agentic CAD-QA<br><small>agentic CAD 检查与几何推理</small></td><td>内部</td><td class="q">Flash 与 Nano 都超过 DeepSeek V4.1、Kimi K3.1 与 Opus 5.5，与 Gemini 4 Neon 相差 <b>2 分</b>以内</td><td><span class="src">博客 · Science &amp; Engineering</span></td></tr>
+        <tr class="grp"><td colspan="4">网络安全（详见 05 节）</td></tr>
+        <tr class="hl"><td>Artificial Analysis Cyber Index</td><td>第三方 · Artificial Analysis</td><td class="q">Flash 为开放模型最高；Nano 与体量约 <b>28 倍</b>的 Kimi K3.1 持平；正文未给分值</td><td><span class="src">博客 · Defenders</span></td></tr>
+        <tr><td>CyberSecEval 4 / StrongREJECT /<br>JailbreakBench<br><small>拒答率</small></td><td>外部基准（后两项取 cyber 子集）</td><td class="q">两款拒绝恶意网络请求的比例高于所有前沿开放权重模型；正文未给数值</td><td><span class="src">博客 · Defenders</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">原文结论列</span><span>高亮行：正文给出了具体数字或分差的评测</span><span>加粗：正文原数</span></div>
+  <p class="tbl-note">对手模型的版本写法在各评测间不一致：DeepSeek 先后以 DeepSeek V4.1 Flash（monorepo）、DeepSeek-Flash-4.1-1214（Surge AI）、DeepSeek-V4.1-Flash-1012（前端）、DeepSeek V4.1（CVDP、CAD-QA）出现，Kimi 有 K3.1 与 K3.1 Pro 两种写法，不宜把各行拼成一张统一排行。<span class="src">博客 · Accelerating Mistral · Code · Science &amp; Engineering</span></p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 246" role="img" aria-label="Mistral Monorepo PRs Pass@1 与 Surge AI 盲评胜率">
+      <text class="ch-t" x="0" y="16">正文写出数字的两组代码评测（%）</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">博客 · Accelerating Mistral ¶2 · Code</text>
+      <rect class="bar-o2" x="0" y="27" width="12" height="10" rx="2"/><text class="ch-lbl" x="18" y="36">Mistral 早期模型</text>
+      <rect class="bar-q" x="126" y="27" width="12" height="10" rx="2"/><text class="ch-lbl" x="144" y="36">Mistral 5 Flash</text>
+
+      <line x1="230" y1="46" x2="230" y2="222" stroke="var(--line)" stroke-width="1"/>
+      <line x1="342.5" y1="46" x2="342.5" y2="222" stroke="var(--line)" stroke-width="1"/>
+      <line x1="455" y1="46" x2="455" y2="222" stroke="var(--line)" stroke-width="1"/>
+      <line x1="567.5" y1="46" x2="567.5" y2="222" stroke="var(--line)" stroke-width="1"/>
+      <line x1="680" y1="46" x2="680" y2="222" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="230" y="238" text-anchor="middle">0</text>
+      <text class="ch-ax" x="342.5" y="238" text-anchor="middle">25</text>
+      <text class="ch-ax" x="455" y="238" text-anchor="middle">50</text>
+      <text class="ch-ax" x="567.5" y="238" text-anchor="middle">75</text>
+      <text class="ch-ax" x="680" y="238" text-anchor="middle">100</text>
+
+      <text class="ch-src" x="0" y="60">Mistral Monorepo PRs · Pass@1（内部，200 个留出 PR）</text>
+      <text class="ch-lbl" x="220" y="81" text-anchor="end">Devstral 2</text>
+      <rect class="bar-o2" x="230" y="68" width="27" height="18" rx="2"/>
+      <text class="ch-val" x="265" y="81">6</text>
+      <text class="ch-lbl" x="220" y="107" text-anchor="end">Mistral Large 4（10 月）</text>
+      <rect class="bar-o2" x="230" y="94" width="270" height="18" rx="2"/>
+      <text class="ch-val" x="508" y="107">60</text>
+      <text class="ch-lbl" x="220" y="133" text-anchor="end">Mistral 5 Flash</text>
+      <rect class="bar-q" x="230" y="120" width="346.5" height="18" rx="2"/>
+      <text class="ch-val" x="584.5" y="133">77</text>
+
+      <text class="ch-src" x="0" y="164">Surge AI 盲评胜率 · Flash 对比对手（第三方，agentic coding）</text>
+      <text class="ch-lbl" x="220" y="185" text-anchor="end">对 Kimi K3.1</text>
+      <rect class="bar-q" x="230" y="172" width="306" height="18" rx="2"/>
+      <text class="ch-val" x="544" y="185">68</text>
+      <text class="ch-lbl" x="220" y="211" text-anchor="end">对 DeepSeek-Flash-4.1-1214</text>
+      <rect class="bar-q" x="230" y="198" width="288" height="18" rx="2"/>
+      <text class="ch-val" x="526" y="211">64</text>
+    </svg>
+    <div class="cap">据官方数字重绘。只画博客正文明确写出的数字：monorepo 上 Nano、DeepSeek V4.1 Flash、Claude Opus 5.5 的分值正文未给出，未画；Surge AI 胜率为「最终评审排名中 Mistral 排在对比模型之上的比例」，评审人数与任务数原文未披露。两组口径不同，只在组内比较。</div>
+  </div>
+
+  <p>其余定性信息：前端评测覆盖网站、仪表盘、Web 应用、游戏与 3D 场景，评判维度是功能、界面质量与视觉设计；博客称模型能借助多模态能力检查自己的渲染结果，逐步改写 shader、光照、动画与程序化几何。这部分只有演示标题，没有量化结果。<span class="src">博客 · Code</span></p>
+</section>
+
+<!-- 05 网络防御 -->
+<section class="sec" id="cyber">
+  <div class="sec-head"><div class="sec-num">05 · CYBER DEFENSE &amp; REFUSAL</div><h2>网络防御与拒答</h2></div>
+
+  <p>这是博客着墨最多的安全话题。官方的论点是：攻击者已经用 AI agent 在数小时而非数天内找到并利用漏洞，防守方要修补所有缺陷；闭源 API 存在外部依赖，提供方可以改价格、限制地区访问或暂停服务，开放权重让防守方在自有基础设施上运行前沿级网络防御。<span class="src">博客 · Defenders</span></p>
+
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>评测 / 项目</th><th style="text-align:left">测什么</th><th class="q" style="text-align:left">原文结论</th><th style="text-align:left">具体数值</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">防御能力</td></tr>
+        <tr><td>Artificial Analysis Cyber Index</td><td>网络安全能力</td><td class="q">Flash 为开放模型最高；Nano 与体量约 28 倍的 Kimi K3.1 持平</td><td><span class="nd">正文未给</span></td></tr>
+        <tr><td>Agentic 网络防御与漏洞修补测试</td><td>防御 / 修补</td><td class="q">Nano「表现格外好」；测试名称与结果未列</td><td><span class="nd">原文未披露</span></td></tr>
+        <tr class="grp"><td colspan="4">拒答（拒绝恶意网络请求）</td></tr>
+        <tr><td>CyberSecEval 4</td><td>拒答率</td><td class="q" rowspan="4">Flash 与 Nano 拒绝恶意网络请求的比例高于所有前沿开放权重模型</td><td><span class="nd">正文未给</span></td></tr>
+        <tr><td>StrongREJECT（cyber 子集）</td><td>拒答率</td><td><span class="nd">正文未给</span></td></tr>
+        <tr><td>JailbreakBench（cyber 子集）</td><td>拒答率</td><td><span class="nd">正文未给</span></td></tr>
+        <tr><td>内部安全测试</td><td>拒答</td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>良性安全请求的误拒率</td><td>可用性</td><td class="q">原文未报告</td><td><span class="nd">原文未披露</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">出处均为 <span class="src">博客 · Defenders</span>；Nano 防御与修补表现另见 <span class="src">博客 · Introducing ¶3</span>。三项外部拒答基准的分值以图表呈现，正文没有数字，本页不读图。</p>
+
+  <ul>
+    <li><b>单卡部署是卖点之一。</b>博客称在网络评测上能拿到同等分数的开放模型需要 GPU 集群，而 Nano 单卡即可运行，企业安全团队都能在内部部署。<span class="src">博客 · Defenders</span></li>
+    <li><b>双刃剑的处理。</b>官方承认找漏洞、修漏洞的能力同样可以用来利用漏洞，因此专门训练模型拒绝看起来要伤害真实系统的请求；对红队、渗透测试等正当进攻性安全工作，经审核的合作方可通过需要 KYC 的 Cyber Program 申请模型访问。KYC 流程与开放范围原文未细说。<span class="src">博客 · Defenders</span></li>
+    <li><b>原文没讨论的：</b>开放权重被二次微调后拒答行为能否保持；拒答率提升是否伴随良性安全请求的误拒上升。<span class="src">博客 · Defenders</span></li>
+  </ul>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>只有发布博客与 Public Preview 文档。</b>没有完整技术报告、模型卡论文或 arXiv 论文；两款都是 Preview 版，博客明说「more improvement coming soon」，正式版的规格与分数可能变化。本页只记录规格、定价、训练分工与博客披露的评测结论。<span class="src">博客 · Introducing ¶5 · 文档 · 导语</span></li>
+    <li class="key"><b>训练与架构细节均未披露。</b>训练数据规模（token 数）与配比、多模态视觉编码器（结构、输入分辨率、如何接入语言模型）、后训练 RL 配方（博客只提到 evals、数据与 RL 迭代变快）、具体 MoE 路由超参（专家数、top-k、共享专家、负载均衡）、层数与维度、训练算力，以及 Mistral 与 Nemotron 两个预训练团队之间的具体分工，原文都没有。<span class="src">博客 · Introducing ¶6 · Accelerating Mistral ¶3</span></li>
+    <li class="key"><b>许可证不是 Apache-2.0 / MIT。</b>文档写作 Mistral Ecosystem Open Weight License，博客写作「Mistral Ecosystem Open-Weight 5 license」并称是「a modified MIT license」。按博客的口语化说法，除非靠模型赚很多钱（模型托管商或大公司），否则可以免费使用，测试与 benchmark 明确允许；但收入或规模门槛、商业授权方式原文没有给出。商用或做托管服务前需读许可证全文。<span class="src">博客 · Start building · 文档 · Key capabilities</span></li>
+    <li class="key"><b>激活参数有两处口径。</b>博客正文写 Nano「95B parameters (7B active)」、Flash「422B (24B active)」；文档精确写 95B / 6.7B active、422B / 24.1B active。本页规格与图取文档值，引用博客原句处保留 7B / 24B。<span class="src">博客 · Introducing ¶3–4</span><span class="src">文档 · Key capabilities</span></li>
+    <li class="key"><b>多数基准正文只有定性比较。</b>正文写出数字的只有 AA Intelligence Index 40.4、monorepo 6% / 60% / 77%、Surge AI 68% / 64%、内部多轮任务 +45 个百分点，以及前端、CVDP、CAD-QA 的分差；其余多为「rivals」「competitive」「close behind」，分值只在图表里。Nano 的 AA Intelligence Index 分值、所有拒答率，正文都没给。<span class="src">博客 · 全文</span></li>
+    <li><b>内部评测占比高，无法复现。</b>monorepo 200 个 PR、301 个多轮任务、前端 100 个任务、Internal Spreadsheet、Agentic CAD-QA 都是 Mistral 内部评测；monorepo 任务「held out from training」是官方声明，没有独立核验。Surge AI 盲评是第三方，但评审人数、任务数与评审协议未披露。<span class="src">博客 · Accelerating Mistral · Code · Knowledge Work · Science &amp; Engineering</span></li>
+    <li><b>对手版本口径不一致。</b>DeepSeek 在不同评测里分别是 V4.1 Flash、Flash-4.1-1214、V4.1-Flash-1012、V4.1，Kimi 有 K3.1 与 K3.1 Pro；各图的对手快照不同，不能把结论横向拼成统一排名。<span class="src">博客 · Accelerating Mistral · Code · Science &amp; Engineering</span></li>
+    <li><b>单卡部署与速度的前提未说明。</b>Nano 95B 在单张 Hopper GPU 上运行用的精度 / 量化、显存占用、可用上下文长度与吞吐原文未说明；「比 Mistral Large 4 快 15 倍以上」的测速条件同样未披露；Flash 的部署硬件需求未给。<span class="src">博客 · Introducing ¶3 · Accelerating Mistral ¶2</span></li>
+    <li><b>长上下文与图像输入没有专项评测。</b>1M 上下文、256k 输出没有配套的长上下文基准；图像输入没有视觉基准数字，博客只在 3D 场景演示中提到模型会检查自己的渲染图。<span class="src">文档 · Key capabilities · 博客 · Code</span></li>
+    <li><b>营销性表述缺少量化支撑。</b>如「pound-for-pound the best open models ever released」「best balance … for 90% of AI workloads」「about 1/10th the size of the average frontier model」，博客没有给出对应的评测或计算口径，本页只作为官方主张转述。<span class="src">博客 · Introducing ¶2–4</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Mistral AI《Mistral 5. Nano and Flash》官方发布博客（2026-12-17）与 Public Preview 发布说明的中文短记，不是完整深读。所有数字均来自这两份官方文本，出处标「博客 / 文档 · 原文章节名」；本页不从官方图表中读数，图中数字据官方数字重绘，原始图表与文字版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

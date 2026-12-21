@@ -104,3 +104,17 @@
 | VLM | 2026-12 | 非名单厂商 | JoyAI-Retail-VL（京东） | [arXiv:2612.16321](https://arxiv.org/abs/2612.16321) | 待核对是否收录 |
 | 其他 | 2026-12 | 非名单厂商 | SkyAudio-V1（Skywork）、ZGCM-1.5-27B、Midjourney V9、Magenta RealTime 3、Ling 3.2 Flash、Sage Evolve 35B、Nex N3（本周出现，报告 / 链接未逐一核对） | 待补 | 待核对是否收录 |
 | — | 2026-12 | — | 传闻未发布：GLM-5.5、DeepSeek V5、Claude Opus / Sonnet 5.6、Gemini 4 Krypton | — | 未发布，不收录 |
+| VLM | 2026-12 | HKU & Tencent Youtu Lab | TileStream（离线与流式视频理解全模态；v1 2026-12-15） | [arXiv:2612.24502](https://arxiv.org/abs/2612.24502) | 已发布 |
+| VLM（语音） | 2026-12 | IEGG, Tencent | LIVoice-Simul Technical Report（0.6B / 4B 流式同声传译；v1 2026-12-16） | [arXiv:2612.26159](https://arxiv.org/abs/2612.26159) | 已发布 |
+| LLM | 2026-12 | Mistral AI | Mistral 5（Nano & Flash / NemoChonks，开放权重 Public Preview，2026-12-17） | [博客](https://mistral.ai/news/mistral-5/) · [文档](https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview) | 已发布（短记） |
+| LLM | 2026-12 | Google DeepMind | Gemini Helium（模型卡 + 博客 2026-12-18） | [模型卡](https://deepmind.google/models/model-cards/gemini-helium/) · [博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/) | 已发布（短记） |
+| VLM（音视频） | 2026-12 | OpenAI | GPT-Live-1.2 System Card（含 Quip，全双工实时视频语音，2026-12-18） | [安全中心](https://deploymentsafety.openai.com/gpt-live-1-2) · [PDF](https://deploymentsafety.openai.com/gpt-live-1-2/gpt-live-1-2.pdf) | 已发布（短记） |
+| LLM | 2026-12 | NVIDIA | Nemotron-Labs Cascade-3-30B-A3B（Agentic Coding MoE，2026-12-18，技术报告待发布） | [项目页](https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/) · [HF](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) | 已发布（短记） |
+| LLM / VLM | 2026-12 | Meta | Muse Glimmer 1.5（30B 端侧 Agentic Coding 多模态模型，官方博客 2026-12-18） | [博客](https://research.meta.ai/blog/muse-glimmer-1-5) | 待写（短记），下周优先 |
+| LLM | 2026-12 | NVIDIA | Nemotron 3.5 Decision（8B Agent 决策模型，技术博客 2026-12-15） | [博客](https://developer.nvidia.com/blog/nvidia-nemotron-3-5-decision-brings-fast-accurate-decisions-to-ai-agents/) | 待写（短记） |
+| VLM（语音） | 2026-12 | Google DeepMind | Gemini Live 1 & Gemini Live Duplex 1 Model Cards（2026-12-16） | [模型卡页](https://deepmind.google/models/model-cards/) | 待写（短记） |
+| Image | 2026-12 | Tencent Hunyuan | Hy Image 3.5（2026-12-17 GA，支持透明通道 PNG 与系列套图；无技术报告） | [官方动态](https://x.com/TencentHunyuan/status/2133395826034794800) | 跳过（无技术报告） |
+| Video | 2026-12 | Kuaishou Kling | Kling 4.5 Preview（2026-12-15 预览上线；无技术报告） | 待补 | 跳过（无技术报告） |
+| 音乐 | 2026-12 | Google DeepMind | Lyria 4 Model Card（2026-12-15；音乐生成，不在四类范围） | [模型卡页](https://deepmind.google/models/model-cards/) | 跳过 / 范围外 |
+| Video | 2026-12 | SJTU / HKU / Huawei 等 | SEE-Attn: Attention for MiniMax-H3 Video Generation（v1 2026-12-14；外部研究论文，非 MiniMax 官方报告） | [arXiv:2612.22110](https://arxiv.org/abs/2612.22110) | 跳过 / 研究论文 |
+| LLM | 2026-12 | DeepSeek | DeepSeek-V4.1-Flash-1214（2026-12-12 HF 权重更新，无单独技术报告） | [HF](https://huggingface.co/deepseek-ai) | 跳过（仅权重更新） |

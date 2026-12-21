@@ -1,0 +1,50 @@
+[
+  {
+    "file": "fig1.png",
+    "figure": 1,
+    "page": 1,
+    "width": 1456,
+    "height": 709,
+    "caption": "Figure 1. T ILE S TREAM at a glance. (a) Bitcost-guided RGB merging preserves full spatial coverage while reusing the pretrained vision encoder. (b–d) Benchmark accuracy, streaming context capacity, and comparison with codec-based VLMs. (e) Live captioning and ASR demos with interleaved responses and silence."
+  },
+  {
+    "file": "fig2.png",
+    "figure": 2,
+    "page": 3,
+    "width": 1394,
+    "height": 726,
+    "caption": "Figure 2. Overview of T ILE S TREAM . (a) Bitcost-guided GOPs retain full-grid I-frames and merge P-frames into sparse RGB tiles, preserving full spatial coverage. (b) A shared Vision Tower and an Audio Tower feed a causal LLM, whose decision token selects silence or rate-controlled output; generation overlaps the next input window."
+  },
+  {
+    "file": "fig3.png",
+    "figure": 3,
+    "page": 4,
+    "width": 1409,
+    "height": 396,
+    "caption": "Figure 3. Post-training data. Samples by task type, unique video duration by source, and annotation position within each video; all data is used in a single training stage."
+  },
+  {
+    "file": "fig4.png",
+    "figure": 4,
+    "page": 6,
+    "width": 1404,
+    "height": 420,
+    "caption": "Figure 4. Latency and context efficiency. (a) Time to first token as the video prefix grows (bands: 5th–95th percentiles over 4 videos × 3 repetitions). (b) Stream time that fits in 262K tokens. (c) Response lag at 8 and 16 FPS (bands: min–max over 3 videos)."
+  },
+  {
+    "file": "fig5.png",
+    "figure": 5,
+    "page": 7,
+    "width": 1404,
+    "height": 576,
+    "caption": "Figure 5. Accuracy at matched visual-token budgets. Each point compares T ILE S TREAM (32–256 frame caps) with Qwen3.5-9B on dense uniform frames at equal mean visual-token counts; shading marks the score difference between the two complete systems."
+  },
+  {
+    "file": "fig6.png",
+    "figure": 6,
+    "page": 8,
+    "width": 1387,
+    "height": 633,
+    "caption": "Figure 6. Codec-guided tiles vs. patch selection on the same video (QA mode, adaptive GOPs). Rows 1–2: sampled frames and per- cell bitcost with merged regions; row 3: pooled tiles as seen by the encoder, covering the full frame; row 4: patch selection at the same resolution, which drops most of each frame. Numbers give visual tokens per frame."
+  }
+]

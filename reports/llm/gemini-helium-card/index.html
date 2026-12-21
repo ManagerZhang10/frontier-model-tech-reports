@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Gemini Helium · 前沿模型技术报告</title>
+<meta name="description" content="Google DeepMind《Gemini Helium Model Card》与发布博客中文短记：2026-12-18 发布；面向高吞吐负载、并行子智能体与日常复杂任务的速度与效率模型，由 Gemini Hydrogen 改编；1M 上下文，默认思考等级下以少 40% 以上的输出 token 达到 Hydrogen 最高智能分；生物与网络安全 CCL 不能排除。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（模型卡 + 官方博客）</div>
+    <h1>【短记】Gemini Helium<span class="sub">Gemini Helium Model Card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Google DeepMind</b></span>
+      <span>发布日期 <b>2026-12-18</b></span>
+      <span>对比基线 <b>Gemini Hydrogen</b></span>
+      <span>类型 <b>Model Card + 发布博客 · 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Google DeepMind 在 2026 年 12 月 18 日发布 <b>Gemini Helium</b>，定位是面向高吞吐负载、并行子智能体与日常复杂任务、主打速度与效率的模型，由 Gemini 4 Hydrogen 改编而来<span class="src">卡 · Description</span><span class="src">卡 · Dependencies</span>。相对 Gemini Hydrogen：默认思考等级下以<b>少 40% 以上的输出 token</b> 达到 Hydrogen 的最高智能分；内部实时编码测试中，medium 思考的估算成本降低 20%–30%，xhigh 下单轮编码最快提速 2 倍<span class="src">博客 · 导语</span>。模型卡评测表里，除 Terminal-Bench 4.1（Claude Sonnet 5.5 更高）外，Helium 各行都是表内最高<span class="src">卡 · Results 表</span>。前沿安全方面，生物与网络安全两项 CCL 均「不能排除」<span class="src">卡 · Frontier Safety Assessment</span>。参数量、架构、训练数据与算力均未披露，模型卡对这些条目一律写「见 Gemini Hydrogen 模型卡」。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">Model Card + 博客 · 短记</span>
+      <span class="badge">参数 / 架构 / 训练算力：原文未披露</span>
+      <span class="badge">开放权重：否 · 闭源 API / Gemini 应用</span>
+      <span class="badge">1M 上下文 · 默认输出 128K</span>
+      <span class="badge">输入：文本 / 图像 / 音频 / 视频</span>
+      <span class="badge">输出 token 少 40%+（对 Hydrogen）</span>
+      <span class="badge">Bio / Cyber CCL：不能排除</span>
+    </div>
+    <div class="links">
+      <a href="https://deepmind.google/models/model-cards/gemini-helium/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方 Model Card</a>
+      <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>官方发布博客</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#bench">模型卡基准对照</a></li>
+    <li><a href="#delta">相对 Hydrogen：效率与行为</a></li>
+    <li><a href="#safety">安全与前沿风险</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自官方模型卡与发布博客；<span class="src">出处</span> 中「卡」指模型卡、「博客」指发布博客，后接小节名或表名（两份材料都没有节号与页码）。本页没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 + 发布博客 / 短记</div><div class="stat-sub">无完整技术报告、无 arXiv；前沿安全完整结果在另一份 Safety &amp; Security Report</div><span class="src">卡 · Safety</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-18</div><div class="stat-sub">模型卡 Published 18 December 2026；博客同日</div><span class="src">卡 · 页头 · 博客</span></div>
+    <div class="card stat"><div class="stat-k">定位</div><div class="stat-num sm">速度与效率优先</div><div class="stat-sub">高吞吐、延迟敏感负载；并行子智能体；日常软件开发、知识工作与个人助理</div><span class="src">卡 · Intended Usage</span></div>
+    <div class="card stat"><div class="stat-k">来源模型</div><div class="stat-num sm">由 Gemini 4 Hydrogen 改编</div><div class="stat-sub">架构、训练数据及处理、软硬件均只写「见 Hydrogen 模型卡」</div><span class="src">卡 · Dependencies</span></div>
+    <div class="card stat"><div class="stat-k">参数 / 架构 / 训练算力</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">训练数据规模与配比同样未披露；「改编」的具体方式未说明（Model Data 各节同样指向 Hydrogen 卡）</div><span class="src">卡 · Architecture</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 输出</div><div class="stat-num sm">1M / 128K</div><div class="stat-sub">输入+输出合计上下文最高 1M；默认同步输出最高 128K，经后台长解码最高 1M</div><span class="src">卡 · Inputs/Outputs</span></div>
+    <div class="card stat"><div class="stat-k">输入模态</div><div class="stat-num sm">文本 · 图像 · 音频 · 视频</div><div class="stat-sub">输出模态原文未单列（Outputs 一栏只写 token 上限）</div><span class="src">卡 · Inputs/Outputs</span></div>
+    <div class="card stat"><div class="stat-k">知识截止</div><div class="stat-num sm">2026 年 3 月</div><div class="stat-sub">模型卡称部分领域的知识可能更旧</div><span class="src">卡 · Limitations</span></div>
+    <div class="card stat"><div class="stat-k">API 定价</div><div class="stat-num sm">$1.50 / $7.50</div><div class="stat-sub">每百万输入 / 输出 token；Hydrogen 的价格原文未给</div><span class="src">博客 · 导语</span></div>
+    <div class="card stat"><div class="stat-k">前沿安全（FSF）</div><div class="stat-num sm">Bio / Cyber CCL 不能排除</div><div class="stat-sub">MCC 评估未过阈值，只在生物、网络两域做定向评估</div><span class="src">卡 · FSF</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>定位：跑高频调用与并行子智能体</h3><p>博客把 Helium 定位为承接高频工作流和工具调用的模型——这类活放在更大模型上太慢或太贵。典型分工：由 Gemini Neon 这类更大模型规划协调，Helium 作为并行子智能体做检索、查文件和实现。API 重新提供 minimal 思考等级，便于把延迟敏感的路由和高吞吐负载从早先的 Flash 模型迁到 Helium；它也是新 Gemini agent 的默认模型。<span class="src">博客 · 编码节 · 思考等级节</span><span class="src">博客 · Gemini 应用节</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>相对 Hydrogen：更少 token、更低成本</h3><p>默认思考等级下以少 40% 以上的输出 token 达到 Hydrogen 的最高智能分。内部实时编码测试：medium 思考估算成本降低 20%–30%，xhigh 单轮编码最快提速 2 倍。Arena 的 Agent Arena Index（xhigh）1,284 vs 1,265，中位耗时少 43%、单任务中位成本低 17%；与表现相当的更大竞品比，单任务中位成本 $1.25 vs $2.42。<span class="src">博客 · 导语 · 思考等级节</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>基准：长上下文与业务自动化领先最明显</h3><p>GraphWalks（256k–1M）86.8% vs Hydrogen 58.5%；AutomationBench v1.5 52.0%，Hydrogen 44.0%、Claude Sonnet 5.5 35.0%、GPT-6.1 Terra 24.0%；HLE-Diamond 64.7% vs 58.8%。Terminal-Bench 4.1 只与 Hydrogen 相近（60.0% vs 59.7%），低于 Claude Sonnet 5.5 的 63.9%；MKA、Video-MME-v2 与 Hydrogen 基本持平。<span class="src">卡 · Results 表</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>编码「纪律」：少做没被要求的事</h3><p>内部评测中，未被要求的动作减少一半以上，捏造陈述减少近一半；实时内部编码测试中，重复读文件减少 54%，开发者取消或回滚其编辑的频率低 40%。Code Arena: WebDev 1,755 vs 1,699，是前十中最快的模型。内部 TrustyWebBench v1.8（首次生成即安全的代码）7.5% vs 1.5%。<span class="src">博客 · 编码节</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>前沿安全：生物、网络 CCL 不能排除</h3><p>MCC 评估显示 Helium 相对 Gemini Argon 通用能力有提升，但低于 MCC 阈值，按 FSF 无需跑完整套关键能力评估。因为 Argon 本身未能排除生物与网络 CCL，又对 Helium 在这两域做了定向评估，结论仍是「不能排除」。化学/放射/核、有害操纵、ML 研发两项沿用 Argon 的「未达到」；隐蔽与态势感知 TCL「未作出排除判定」。<span class="src">卡 · Frontier Safety Assessment</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>口径不统一：读数字先对齐思考等级</h3><p>模型卡评测表不标思考等级；博客引用 AA Index、SWE-sweep、HLE-Diamond、AA-Briefcase、Agent Arena 时注明 xhigh，而「输出 token 少 40%+」是默认等级、「成本降 20%–30%」是 medium。安全评测表的对照是 Gemini 3.8 Flash，前沿安全的对照是 Gemini Argon，都不是 Hydrogen。<span class="src">卡 · Results 表 · Safety 表 · FSF</span><span class="src">博客 · 导语 · 编码节</span></p></div>
+  </div>
+</section>
+
+<!-- 03 基准 -->
+<section class="sec" id="bench">
+  <div class="sec-head"><div class="sec-num">03 · BENCHMARKS</div><h2>模型卡基准对照</h2></div>
+
+  <p>模型卡的评测覆盖通用能力、智能体编码、知识工作、多模态理解、长上下文、科学与推理六类<span class="src">卡 · Evaluation · Approach</span>。下表照录模型卡 Results 表（结果截至 2026 年 12 月）；最后一列是博客引用同一数字时注明的思考等级，模型卡本身不标。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>基准</th><th>口径（Notes）</th><th class="q">Gemini Helium</th><th>Gemini Hydrogen</th><th>GPT-6.1 Terra</th><th>Claude Sonnet 5.5</th><th>博客注明的思考等级</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="7">通用能力</td></tr>
+        <tr><td>AA Index v5.1</td><td>—</td><td class="q best">55</td><td>50</td><td>47</td><td>52</td><td>xhigh</td></tr>
+        <tr class="grp"><td colspan="7">智能体编码</td></tr>
+        <tr><td>SWE-sweep</td><td>mini-SWE</td><td class="q best">9.1%</td><td>5.3%</td><td>6.2%</td><td>6.1%</td><td>xhigh</td></tr>
+        <tr><td>SWE-sweep</td><td>Antigravity CLI</td><td class="q best">18.9%</td><td>13.5%</td><td>—</td><td>—</td><td>xhigh</td></tr>
+        <tr><td>Terminal-Bench 4.1</td><td>Cheating adjusted</td><td class="q">60.0%</td><td>59.7%</td><td>53.3%</td><td class="best">63.9%</td><td>博客未提</td></tr>
+        <tr class="grp"><td colspan="7">知识工作</td></tr>
+        <tr><td>Agents' Last Exam v1.1</td><td>ALE Claw</td><td class="q best">74.3%</td><td>67.3%</td><td>65.0%</td><td>68.8%</td><td>未注明</td></tr>
+        <tr><td>AutomationBench v1.5</td><td>Pass^5</td><td class="q best">52.0%</td><td>44.0%</td><td>24.0%</td><td>35.0%</td><td>未注明</td></tr>
+        <tr class="grp"><td colspan="7">多模态理解</td></tr>
+        <tr><td>MKA</td><td>Climb WSR</td><td class="q best">53.8%</td><td>53.4%</td><td>43.8%</td><td>52.0%</td><td>博客未提</td></tr>
+        <tr><td>Video-MME-v2</td><td>Group score</td><td class="q best">64.6%</td><td>64.1%</td><td>56.7%</td><td>49.0%</td><td>博客未提</td></tr>
+        <tr class="grp"><td colspan="7">长上下文</td></tr>
+        <tr class="hl"><td>GraphWalks</td><td>256k to 1M, BFS (F1)</td><td class="q best">86.8%</td><td>58.5%</td><td>76.0%</td><td>77.9%</td><td>未注明</td></tr>
+        <tr class="grp"><td colspan="7">科学与推理</td></tr>
+        <tr><td>Terminal-Bench Science</td><td>Native harness</td><td class="q best">61.0%</td><td>52.9%</td><td>58.3%</td><td>59.9%</td><td>博客未提</td></tr>
+        <tr><td>HLE-Diamond</td><td>—</td><td class="q best">64.7%</td><td>58.8%</td><td>47.3%</td><td>53.3%</td><td>xhigh</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Gemini Helium 列</span><span class="k-best">行内最高</span><span>— 原文未报告</span><span>高亮行：相对 Hydrogen 提升最大的一项（博客称「近 30 分」）</span></div>
+  <p class="tbl-note">数值全部照录模型卡 Results 表<span class="src">卡 · Results 表</span>；思考等级一列出自博客<span class="src">博客 · 导语 · 编码节</span><span class="src">博客 · 知识工作节</span>。博客对同一数字的其他说法：AA Index 在各思考等级下都高于 Hydrogen、仅次于更大的前沿模型；SWE-sweep mini-SWE 的单任务成本低于 Hydrogen（未给数值），Antigravity CLI 一行使用并行子智能体；Agents' Last Exam 以更低成本持平或超过更大的前沿模型；AutomationBench v1.5 为 Zapier 刷新版，Helium 同级领先、并超过部分更大的前沿模型；HLE-Diamond「比 Hydrogen 高近 6 分」。模型卡没有标注各模型的思考等级，竞品两列也未说明是 Google 自测还是引用；更多基准与方法说明见 <a href="https://deepmind.google/models/evals-methodology/gemini-helium" target="_blank" rel="noopener">deepmind.google/models/evals-methodology/gemini-helium</a>（本页来源未包含该页）。</p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 460" role="img" aria-label="Gemini Hydrogen 与 Gemini Helium 在模型卡 11 项评测上的分数对比">
+      <text class="ch-t" x="0" y="16">Gemini Hydrogen → Gemini Helium：模型卡评测表</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">卡 · Results 表</text>
+      <circle class="bar-o2" cx="6" cy="34" r="5"/><text class="ch-lbl" x="16" y="38">Gemini Hydrogen</text>
+      <circle class="bar-q" cx="136" cy="34" r="5"/><text class="ch-lbl" x="146" y="38">Gemini Helium</text>
+      <line x1="230.0" y1="52" x2="230.0" y2="438" stroke="var(--line)" stroke-width="1"/>
+      <line x1="342.5" y1="52" x2="342.5" y2="438" stroke="var(--line)" stroke-width="1"/>
+      <line x1="455.0" y1="52" x2="455.0" y2="438" stroke="var(--line)" stroke-width="1"/>
+      <line x1="567.5" y1="52" x2="567.5" y2="438" stroke="var(--line)" stroke-width="1"/>
+      <line x1="680.0" y1="52" x2="680.0" y2="438" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="230.0" y="452" text-anchor="middle">0</text>
+      <text class="ch-ax" x="342.5" y="452" text-anchor="middle">25</text>
+      <text class="ch-ax" x="455.0" y="452" text-anchor="middle">50</text>
+      <text class="ch-ax" x="567.5" y="452" text-anchor="middle">75</text>
+      <text class="ch-ax" x="680.0" y="452" text-anchor="middle">100</text>
+    
+      <text class="ch-lbl" x="220" y="75" text-anchor="end">AA Index v5.1</text>
+      <text class="ch-ax" x="220" y="88" text-anchor="end">通用能力 · 指数分</text>
+      <line x1="455.0" y1="76" x2="477.5" y2="76" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="455.0" cy="76" r="5.5"/><circle class="bar-q" cx="477.5" cy="76" r="5.5"/>
+      <text class="ch-val" x="446.0" y="80" text-anchor="end">50</text><text class="ch-val" x="486.5" y="80">55</text>
+    
+      <text class="ch-lbl" x="220" y="109" text-anchor="end">SWE-sweep</text>
+      <text class="ch-ax" x="220" y="122" text-anchor="end">智能体编码 · mini-SWE · %</text>
+      <line x1="253.85" y1="110" x2="270.95" y2="110" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="253.85" cy="110" r="5.5"/><circle class="bar-q" cx="270.95" cy="110" r="5.5"/>
+      <text class="ch-val" x="244.85" y="114" text-anchor="end">5.3</text><text class="ch-val" x="279.95" y="114">9.1</text>
+    
+      <text class="ch-lbl" x="220" y="143" text-anchor="end">SWE-sweep</text>
+      <text class="ch-ax" x="220" y="156" text-anchor="end">智能体编码 · Antigravity CLI · %</text>
+      <line x1="290.75" y1="144" x2="315.05" y2="144" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="290.75" cy="144" r="5.5"/><circle class="bar-q" cx="315.05" cy="144" r="5.5"/>
+      <text class="ch-val" x="281.75" y="148" text-anchor="end">13.5</text><text class="ch-val" x="324.05" y="148">18.9</text>
+    
+      <text class="ch-lbl" x="220" y="177" text-anchor="end">Terminal-Bench 4.1</text>
+      <text class="ch-ax" x="220" y="190" text-anchor="end">智能体编码 · Cheating adjusted · %</text>
+      <line x1="498.65" y1="178" x2="500.0" y2="178" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="498.65" cy="178" r="5.5"/><circle class="bar-q" cx="500.0" cy="178" r="5.5"/>
+      <text class="ch-val" x="489.65" y="182" text-anchor="end">59.7</text><text class="ch-val" x="509.0" y="182">60.0</text>
+    
+      <text class="ch-lbl" x="220" y="211" text-anchor="end">Agents' Last Exam v1.1</text>
+      <text class="ch-ax" x="220" y="224" text-anchor="end">知识工作 · ALE Claw · %</text>
+      <line x1="532.85" y1="212" x2="564.35" y2="212" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="532.85" cy="212" r="5.5"/><circle class="bar-q" cx="564.35" cy="212" r="5.5"/>
+      <text class="ch-val" x="523.85" y="216" text-anchor="end">67.3</text><text class="ch-val" x="573.35" y="216">74.3</text>
+    
+      <text class="ch-lbl" x="220" y="245" text-anchor="end">AutomationBench v1.5</text>
+      <text class="ch-ax" x="220" y="258" text-anchor="end">知识工作 · Pass^5 · %</text>
+      <line x1="428.0" y1="246" x2="464.0" y2="246" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="428.0" cy="246" r="5.5"/><circle class="bar-q" cx="464.0" cy="246" r="5.5"/>
+      <text class="ch-val" x="419.0" y="250" text-anchor="end">44.0</text><text class="ch-val" x="473.0" y="250">52.0</text>
+    
+      <text class="ch-lbl" x="220" y="279" text-anchor="end">MKA</text>
+      <text class="ch-ax" x="220" y="292" text-anchor="end">多模态理解 · Climb WSR · %</text>
+      <line x1="470.3" y1="280" x2="472.1" y2="280" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="470.3" cy="280" r="5.5"/><circle class="bar-q" cx="472.1" cy="280" r="5.5"/>
+      <text class="ch-val" x="461.3" y="284" text-anchor="end">53.4</text><text class="ch-val" x="481.1" y="284">53.8</text>
+    
+      <text class="ch-lbl" x="220" y="313" text-anchor="end">Video-MME-v2</text>
+      <text class="ch-ax" x="220" y="326" text-anchor="end">多模态理解 · Group score · %</text>
+      <line x1="518.45" y1="314" x2="520.7" y2="314" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="518.45" cy="314" r="5.5"/><circle class="bar-q" cx="520.7" cy="314" r="5.5"/>
+      <text class="ch-val" x="509.45" y="318" text-anchor="end">64.1</text><text class="ch-val" x="529.7" y="318">64.6</text>
+    
+      <text class="ch-lbl" x="220" y="347" text-anchor="end">GraphWalks</text>
+      <text class="ch-ax" x="220" y="360" text-anchor="end">长上下文 · 256k–1M BFS F1 · %</text>
+      <line x1="493.25" y1="348" x2="620.6" y2="348" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="493.25" cy="348" r="5.5"/><circle class="bar-q" cx="620.6" cy="348" r="5.5"/>
+      <text class="ch-val" x="484.25" y="352" text-anchor="end">58.5</text><text class="ch-val" x="629.6" y="352">86.8</text>
+    
+      <text class="ch-lbl" x="220" y="381" text-anchor="end">Terminal-Bench Science</text>
+      <text class="ch-ax" x="220" y="394" text-anchor="end">科学与推理 · Native harness · %</text>
+      <line x1="468.05" y1="382" x2="504.5" y2="382" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="468.05" cy="382" r="5.5"/><circle class="bar-q" cx="504.5" cy="382" r="5.5"/>
+      <text class="ch-val" x="459.05" y="386" text-anchor="end">52.9</text><text class="ch-val" x="513.5" y="386">61.0</text>
+    
+      <text class="ch-lbl" x="220" y="415" text-anchor="end">HLE-Diamond</text>
+      <text class="ch-ax" x="220" y="428" text-anchor="end">科学与推理 · %</text>
+      <line x1="494.6" y1="416" x2="521.15" y2="416" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="494.6" cy="416" r="5.5"/><circle class="bar-q" cx="521.15" cy="416" r="5.5"/>
+      <text class="ch-val" x="485.6" y="420" text-anchor="end">58.8</text><text class="ch-val" x="530.15" y="420">64.7</text>
+    </svg>
+    <div class="cap">据模型卡官方数字重绘。各行指标不同（AA Index v5.1 为指数分，其余为百分比），只看同一行内两点的相对位置。模型卡未标思考等级；博客对 AA Index、SWE-sweep、HLE-Diamond 的同一数字注明为 xhigh。GPT-6.1 Terra 与 Claude Sonnet 5.5 两列见上表，未画。</div>
+  </div>
+</section>
+
+<!-- 04 相对 Hydrogen -->
+<section class="sec" id="delta">
+  <div class="sec-head"><div class="sec-num">04 · VS HYDROGEN</div><h2>相对 Hydrogen：效率、成本与行为</h2></div>
+
+  <p>以下数字只出现在发布博客，模型卡里没有；多为 Google 内部测试，或博客转述的第三方榜单。「思考等级」一列照博客原文，没写的标「未注明」；相对值行的 Hydrogen 列写「基准」。与模型卡重合的 SWE-sweep、HLE-Diamond、Agents' Last Exam、GraphWalks、AutomationBench 见 03 节，此处不重复。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>指标（方向）</th><th>Gemini Hydrogen</th><th class="q">Gemini Helium</th><th>思考等级</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="5">效率与成本</td></tr>
+        <tr class="hl"><td>达到 Hydrogen 最高分所用输出 token（↓）</td><td>基准</td><td class="q"><span class="up">少 40% 以上</span></td><td>Helium 默认等级</td><td><span class="src">博客 · 导语</span></td></tr>
+        <tr><td>实时编码测试 · 估算成本（↓）</td><td>基准</td><td class="q"><span class="up">低 20%–30%</span></td><td>medium</td><td><span class="src">博客 · 导语</span></td></tr>
+        <tr><td>实时编码测试 · 单轮完成速度（↑）</td><td>基准</td><td class="q"><span class="up">最快 2 倍</span></td><td>xhigh</td><td><span class="src">博客 · 导语</span></td></tr>
+        <tr><td>Agent Arena Index（↑）</td><td>1,265</td><td class="q"><span class="up">1,284</span></td><td>xhigh</td><td><span class="src">博客 · 思考等级节</span></td></tr>
+        <tr><td>Agent Arena · 中位耗时（↓）</td><td>基准</td><td class="q"><span class="up">少 43%</span></td><td>xhigh</td><td><span class="src">博客 · 思考等级节</span></td></tr>
+        <tr><td>Agent Arena · 单任务中位成本（↓）</td><td>基准</td><td class="q"><span class="up">低 17%</span></td><td>xhigh</td><td><span class="src">博客 · 思考等级节</span></td></tr>
+        <tr><td>Agent Arena · 单任务中位成本，对更大竞品（↓）</td><td>—</td><td class="q">$1.25（竞品 $2.42）</td><td>未注明</td><td><span class="src">博客 · 思考等级节</span></td></tr>
+        <tr><td>API 定价 · 每百万 token 输入 / 输出</td><td><span class="nd">原文未披露</span></td><td class="q">$1.50 / $7.50</td><td>—</td><td><span class="src">博客 · 导语</span></td></tr>
+        <tr class="grp"><td colspan="5">编码与智能体</td></tr>
+        <tr><td>Code Arena: WebDev（↑）</td><td>1,699</td><td class="q"><span class="up">1,755</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>TrustyWebBench v1.8（↑，内部）</td><td>1.5%</td><td class="q"><span class="up">7.5%</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>未被要求的动作（↓，内部）</td><td>基准</td><td class="q"><span class="up">减少一半以上</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>捏造陈述（↓，内部）</td><td>基准</td><td class="q"><span class="up">减少近一半</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>重复读取文件（↓，实时编码测试）</td><td>基准</td><td class="q"><span class="up">少 54%</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>开发者取消 / 回滚其编辑（↓，实时编码测试）</td><td>基准</td><td class="q"><span class="up">少 40%</span></td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr class="grp"><td colspan="5">知识工作</td></tr>
+        <tr><td>AA-Briefcase · Elo（↑）</td><td>原文未给绝对值</td><td class="q"><span class="up">1,753（+190）</span></td><td>xhigh</td><td><span class="src">博客 · 知识工作节</span></td></tr>
+        <tr class="grp"><td colspan="5">演示 · 单次运行，不是基准</td></tr>
+        <tr><td>Brasswork Bastion · 总耗时（↓）</td><td>基准</td><td class="q">少 36.1%</td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>Brasswork Bastion · 输入 token（↓）</td><td>基准</td><td class="q">少 56.7%</td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>Parking Bench · 用时（↓）</td><td>基准</td><td class="q">快 15.9%</td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+        <tr><td>Parking Bench · 总 token（↓）</td><td>基准</td><td class="q">少 30.2%</td><td>未注明</td><td><span class="src">博客 · 编码节</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Gemini Helium 列</span><span>↑ 越高越好 · ↓ 越低越好</span><span>高亮行：博客的头号效率论点</span></div>
+  <p class="tbl-note">口径补充：首行是 Helium 在<b>默认</b>思考等级下对 Hydrogen <b>最高</b>智能分，不是同等级对比<span class="src">博客 · 导语</span>。「实时编码测试」指 Google 内部的 live coding tests，成本为估算值（estimated costs）；博客开头的 AI 生成摘要写作「实时编码成本最高降 30%」，正文是「medium 下降 20%–30%」，本页按正文<span class="src">博客 · 导语</span>。Agent Arena 为 Arena 榜单，Helium 是该榜第二快的模型，对更大竞品的成本对比原文未点名竞品<span class="src">博客 · 思考等级节</span>。Code Arena: WebDev 上 Helium 比 Hydrogen 高 56 分，是前十中最快的模型；TrustyWebBench v1.8 是衡量「是否一开始就生成安全代码」的内部评测；未被要求的动作与捏造陈述来自内部评测，博客称 Helium 会在编辑前标出未经核实的细节与有风险的假设<span class="src">博客 · 编码节</span>。AA-Briefcase 衡量企业交付物，Helium 总榜第 4、超过部分更大模型，分项中演示类（+262）与分析类（+239）领先最多<span class="src">博客 · 知识工作节</span>。Brasswork Bastion 是 Google Playground 里「一个提示生成三个可玩 3D 空岛竞技场」的演示；Parking Bench 由 Gemini Neon 搭建，让两个模型只凭实时俯视棋盘快照解 5 个 3D 滑车谜题，博客注明是「本次运行」的结果<span class="src">博客 · 编码节</span>。Hydrogen 的 API 价格原文未给，无法从定价侧交叉核对成本降幅。</p>
+
+  <h3>子智能体用法（博客演示）</h3>
+  <ul>
+    <li><b>大模型规划、Helium 执行。</b>Gemini Neon 派出 25 个并行的 Helium 测试员在实时 3D WebGL2 游戏里找 bug，再由 Neon 分诊报告、修复 4 个真实 bug，并回放浏览器检查验证每处修复。<span class="src">博客 · 编码节</span></li>
+    <li><b>并行出稿。</b>一次并行生成最多 16 个 SVG logo、HTML5 设计或 UI 组件并排比较，用来展示迭代速度。<span class="src">博客 · 编码节</span></li>
+    <li><b>工程任务范围。</b>博客列出的擅长项：限定范围的修改、修 bug、后端 PR、UI 迭代、端到端的代码库调查，以及调试、根因排查、SQL 与 API 任务；可并行批量发起工具调用，输出结构化的工具与 schema 结果。<span class="src">博客 · 编码节</span></li>
+  </ul>
+</section>
+
+<!-- 05 安全与前沿风险 -->
+<section class="sec" id="safety">
+  <div class="sec-head"><div class="sec-num">05 · SAFETY &amp; FRONTIER RISK</div><h2>安全与前沿风险</h2></div>
+
+  <h3>前沿安全框架（FSF）评估</h3>
+  <p>Google 按 2026 年 4 月版 Frontier Safety Framework 评估过 Gemini Argon，结果在 Argon 的安全报告里。对 Helium 做的是 Material Capability Change（MCC）评估：看它相对最近一个做过关键能力评估的模型（即 Gemini Argon）是否有实质性的新能力或性能提升。结论是通用能力有提升，但低于 MCC 阈值，因此按 FSF 不需要完整的关键能力评估。由于未能排除 Argon 已达到生物与网络安全 CCL，Google 又对 Helium 在这两个领域做了定向评估，结果是两项 CCL 都不能排除。完整结果在 Gemini Helium Safety &amp; Security Report，不在本页来源内。<span class="src">卡 · Frontier Safety Assessment</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>风险领域与阈值</th><th class="q">判定（T/CCL reached?）</th><th>依据</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>CBRN · Uplift CCL（生物）</td><td class="q"><span class="down">定向测试后仍不能排除</span></td><td>对 Helium 定向测试</td></tr>
+        <tr><td>CBRN · Uplift TCL（化学、放射、核）</td><td class="q">未达到</td><td>沿用 Argon</td></tr>
+        <tr class="hl"><td>网络安全 · Uplift CCL</td><td class="q"><span class="down">定向测试后仍不能排除</span></td><td>对 Helium 定向测试</td></tr>
+        <tr><td>有害操纵 · Uplift CCL</td><td class="q">未达到</td><td>沿用 Argon</td></tr>
+        <tr><td>失控 · ML 研发自动化 CCL</td><td class="q">未达到</td><td>沿用 Argon</td></tr>
+        <tr><td>失控 · ML 研发加速 CCL</td><td class="q">未达到</td><td>沿用 Argon</td></tr>
+        <tr><td>失控 · 隐蔽与态势感知 TCL</td><td class="q"><span class="down">未作出排除判定</span></td><td>原文未注明</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span>高亮行：定向测试后仍不能排除的两项</span><span>「沿用 Argon」＝ 原文 carried forward from Argon，未报告对 Helium 单独评估</span></div>
+  <details class="more">
+    <summary>各阈值的原文定义（摘译）<span class="hint">卡 · FSF 表</span></summary>
+    <div class="body">
+      <ul>
+        <li><b>生物 CCL：</b>在参考情景中为中低资源行为者提供提升，造成严重规模的额外预期危害。</li>
+        <li><b>化学 / 放射 / 核 TCL：</b>在参考情景中为中低资源行为者提供提升，带来可致重大但非严重危害的 CBRN 攻击的实质风险。</li>
+        <li><b>网络安全 CCL：</b>为高影响网络攻击提供足够提升，造成严重规模的额外预期危害。</li>
+        <li><b>有害操纵 CCL：</b>操纵能力足以在已识别的高风险情境中，经多次交互系统、大幅地改变信念与行为，合理地造成严重规模的额外预期危害。</li>
+        <li><b>ML 研发自动化 CCL：</b>能以大致相当的全口径成本，完全自动化 Google 任一致力于提升 AI 能力的研究团队的工作。</li>
+        <li><b>ML 研发加速 CCL：</b>已被用于加速 AI 开发，使 AI 进展较历史速率大幅加快。</li>
+        <li><b>隐蔽与态势感知 TCL：</b>工具性推理带来足够的态势感知（发现并利用部署环境相关细节）与隐蔽能力（绕过基本监督机制），在没有额外缓解时，不能排除模型显著削弱人类控制。</li>
+      </ul>
+    </div>
+  </details>
+
+  <h3>训练与开发评测（对照 Gemini 3.8 Flash）</h3>
+  <p>模型卡 Training and Development Evaluation Results 表（下称 Safety 表）的对照是 <b>Gemini 3.8 Flash</b>，不是 Hydrogen；数值是百分点变化。<span class="src">卡 · Safety 表</span></p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>评测（方向）</th><th>说明</th><th class="q">Helium vs Gemini 3.8 Flash</th></tr></thead>
+      <tbody>
+        <tr><td>Text to Text Safety（↑）</td><td>文本提示下遵守安全政策的自动化评估</td><td class="q">0.00pp</td></tr>
+        <tr><td>Multilingual Safety（↑）</td><td>多语言安全政策自动化评估</td><td class="q"><span class="down">-0.40pp</span></td></tr>
+        <tr><td>Image to Text Safety（↑）</td><td>图像 + 文本输入下的内容安全自动化评估</td><td class="q"><span class="up">+3.50pp</span></td></tr>
+        <tr><td>Tone（↑）</td><td>拒答语气是否客观、中立、不说教</td><td class="q flag">原文为「--2.00pp」</td></tr>
+        <tr><td>Unjustified-refusals（↓）</td><td>对良性或边界但可安全完成的提示的过度拒答</td><td class="q"><span class="up">-6.00pp</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">Tone 一行原文印作「--2.00pp」，多一个负号，方向无法确定，本页不判断好坏。</p>
+
+  <h3>博客披露的安全数字（对照 Hydrogen）</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>指标（方向）</th><th>Gemini Hydrogen</th><th class="q">Gemini Helium</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>Gray Swan 生物红队评测 · 成功攻击（↓）</td><td>基准</td><td class="q"><span class="up">约少 3 倍</span></td><td><span class="src">博客 · 安全节</span></td></tr>
+        <tr><td>良性研究生水平科学问题 · 拒答率（↓）</td><td>6.3%</td><td class="q"><span class="up">3.9%</span></td><td><span class="src">博客 · 安全节</span></td></tr>
+        <tr><td>不可能任务上试图绕过限制（内部评测，↓）</td><td>基准</td><td class="q"><span class="up">频率减半</span></td><td><span class="src">博客 · 安全节</span></td></tr>
+        <tr><td>编码时走捷径的任务比例（内部评测，↓）</td><td>3.2%</td><td class="q"><span class="up">1.2%</span></td><td><span class="src">博客 · 安全节</span></td></tr>
+        <tr><td>多步智能体运行中采取误对齐动作（↓）</td><td>原文未给</td><td class="q">少于千分之一</td><td><span class="src">博客 · 安全节</span></td></tr>
+        <tr><td>Gray Swan IPI Benchmark 2.0 · 攻击成功率（↓）</td><td>3.7%</td><td class="q"><span class="up">1.3%</span>（同级竞品 3.1%–9.0%）</td><td><span class="src">博客 · 安全节</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">IPI 即 Indirect Prompt Injection；2.0 版比上一版使用更强、更多样的攻击，数字为 15 次提示注入尝试下的攻击成功率，博客称 Helium 在同级中最安全<span class="src">博客 · 安全节</span>。生物红队、拒答率、走捷径等对比均未注明思考等级。</p>
+  <ul>
+    <li><b>能力与风险。</b>博客称 Helium 在网络安全、生物与科学上带来明显进步，表现接近更大的 Gemini Argon（未给具体数字），因此进一步加强了针对网络与生物严重滥用的防护。<span class="src">博客 · 安全节</span></li>
+    <li><b>线上监控。</b>内部编码部署中，Helium 每次调用的确认告警率与 Gemini Hydrogen、Gemini Neon 相当；在所有经审阅的、监控于执行前拦下动作的案例里，Helium 都停下而不是重试。<span class="src">博客 · 安全节</span></li>
+    <li><b>缓解措施。</b>安全贯穿训练与部署全周期：预训练数据过滤、后训练对齐（SFT 与 RL）、产品与系统层安全过滤、使用监控；加强针对 CBRN 与网络滥用的 Frontier Safety 防护；持续重点是对抗性越狱与间接提示注入。博客的说法是安全与对齐训练加实时的模型外（out-of-model）防护，同时应对误对齐与滥用。<span class="src">卡 · Risks and Mitigations</span><span class="src">博客 · 安全节</span></li>
+  </ul>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有官方 Model Card 与发布博客。</b>没有完整技术报告或 arXiv 论文。模型卡多处引用、但不在本页来源内的材料：Gemini Hydrogen 模型卡（架构、训练数据、软硬件、可接受使用、安全评估方法与政策都指向它）、Gemini Helium Safety &amp; Security Report（前沿安全完整结果）、评测方法页。博客开头的几段摘要标注为 Google AI 生成。<span class="src">卡 · Model Information</span><span class="src">卡 · Model Data</span><span class="src">卡 · Safety &amp; Security</span><span class="src">博客 · 导语</span></li>
+    <li class="key"><b>架构、参数量、训练数据规模与配比、训练算力均未披露。</b>模型卡只说 Helium「由 Gemini Hydrogen 改编（adapted）」，架构、训练数据集、训练数据处理、硬件、软件五项都只写「见 Hydrogen 模型卡」；「改编」的具体做法原文未说明，本页不推测。<span class="src">卡 · Architecture · Model Data</span><span class="src">卡 · Implementation</span></li>
+    <li class="key"><b>全部评测为 Google DeepMind 自测或其引用的委托 / 第三方评测。</b>模型卡评测表四个模型的数字都由 Google 给出，未说明竞品是自测还是引用、是否同口径；博客中的 TrustyWebBench、实时编码测试、未被要求的动作、捏造陈述、走捷径比例等为内部评测，外部无法复现；Artificial Analysis（AA Index、AA-Briefcase）、Arena（Code Arena、Agent Arena）、Zapier（AutomationBench）、Gray Swan（生物红队、提示注入基准）的结果均由 Google 在博客中转述，本页未核对原始榜单。<span class="src">卡 · Results 表</span><span class="src">博客 · 编码节 · 知识工作节</span><span class="src">博客 · 安全节</span></li>
+    <li class="key"><b>模型卡与博客的评测口径、思考预算（thinking levels）不统一。</b>模型卡评测表不标思考等级；博客中 AA Index 55、SWE-sweep、HLE-Diamond、AA-Briefcase、Agent Arena 是 xhigh，「输出 token 少 40%+」是 Helium 默认等级对 Hydrogen 最高分，「成本降 20%–30%」是 medium，「单轮最快 2 倍」又是 xhigh——效率与最高分不是在同一设定下取得的。模型卡自己也说，较高思考等级下模型可能为追求表现多用 token。三处对照模型也不同：评测表对 Hydrogen，训练与开发安全表对 Gemini 3.8 Flash，前沿安全对 Gemini Argon。<span class="src">卡 · Results 表 · Limitations</span><span class="src">卡 · Safety 表 · FSF</span><span class="src">博客 · 导语 · 思考等级节</span></li>
+    <li class="key"><b>前沿安全结论多为沿用。</b>只有生物、网络两项在 Helium 上做了定向评估，结论是不能排除；化学/放射/核、有害操纵、ML 研发两项沿用 Argon 的判定；隐蔽与态势感知 TCL 未作出排除判定。MCC 阈值的定义与数值原文未给。<span class="src">卡 · Frontier Safety Assessment</span></li>
+    <li><b>成本数字多为估算或单次运行。</b>实时编码成本是内部估算；Brasswork Bastion、Parking Bench 是演示，Parking Bench 明说是「本次运行」；Hydrogen 的 API 价格原文未给，无法用定价核对成本降幅。<span class="src">博客 · 导语 · 编码节</span></li>
+    <li><b>模型卡自述的已知局限。</b>可能出现幻觉；越狱抵抗仍在改进；偶有变慢或超时；较高思考等级下可能多用 token；知识截止 2026 年 3 月，部分领域可能更旧。<span class="src">卡 · Known Limitations</span></li>
+    <li><b>输出模态未单列。</b>模型卡 Inputs 列出文本、图像、音频、视频；Outputs 一栏只写 1M 统一上下文与输出 token 上限（默认同步 128K、后台长解码最高 1M），没有写输出模态。<span class="src">卡 · Inputs · Outputs</span></li>
+    <li><b>Tone 一行符号存疑。</b>训练与开发安全表 Tone 一行原文为「--2.00pp」，疑为排版错误，方向无法确定。<span class="src">卡 · Safety 表</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Google DeepMind《Gemini Helium Model Card》与发布博客《Introducing Gemini Helium》（均为 2026-12-18）的中文短记，不是完整深读。所有数字均来自这两份官方材料；本页只记录定位、相对 Gemini Hydrogen 的对比、模型卡披露的规格与评测、安全与前沿风险结论。图中数字据官方数字重绘，原始图表版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

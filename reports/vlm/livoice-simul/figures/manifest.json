@@ -1,0 +1,42 @@
+[
+  {
+    "file": "fig1.png",
+    "figure": 1,
+    "page": 1,
+    "width": 1378,
+    "height": 947,
+    "caption": "Figure 1: FLEURS results for LIVoice-Simul 4B (purple) and baselines. Panels (a)–(f) average quality scores and median first-audio latencies across directions. Panels (g)–(j) show mean GAP on the FLEURS portion of FluentS2STBench, grouped by target language (lower is better). Seed LiveInterpret 2.0 covers only Chinese–English, so its two GAP values appear separately (Section 7)."
+  },
+  {
+    "file": "fig2.png",
+    "figure": 2,
+    "page": 5,
+    "width": 1213,
+    "height": 747,
+    "caption": "Figure 2: Unified streaming Thinker–Talker architecture shared by LIVoice-Simul 0.6B and LIVoice-Simul 4B, comprising the streaming audio encoder, Thinker, Dual-Path Gating Bridge, autoregressive Talker, and causal acoustic backend conditioned on reference speech. Sections 3.1–3.3 specify the backbones for both configurations."
+  },
+  {
+    "file": "fig3.png",
+    "figure": 3,
+    "page": 6,
+    "width": 1297,
+    "height": 1029,
+    "caption": "Figure 3: Automated production of offline speech translation data. Source audio paired with cross-checked target text forms an S2TT pair; the S2ST branch synthesizes target speech conditioned on source-speaker reference speech and encodes it into discrete FSQ units."
+  },
+  {
+    "file": "fig4.png",
+    "figure": 4,
+    "page": 15,
+    "width": 1116,
+    "height": 1106,
+    "caption": "Figure 4: FLEURS results by translation direction. Bubbles farther left indicate lower median first-audio latency, and higher bubbles indicate higher ASR-COMET. Bubble area is proportional to GAP, so smaller bubbles indicate less excess silence. All panels share the same scales. Seed LiveInterpret 2.0 covers only zh↔en."
+  },
+  {
+    "file": "fig5.png",
+    "figure": 5,
+    "page": 16,
+    "width": 1297,
+    "height": 1486,
+    "caption": "Figure 5: ASR-BLEU versus input chunk multiplier m with fixed LIVoice-Simul 4B weights and argmax decisions (higher is better; each panel spans 4 ASR-BLEU points). Total spread across m ∈ {1, 2, 3} remains within 0.13– 1.19 points across all eleven subsets."
+  }
+]

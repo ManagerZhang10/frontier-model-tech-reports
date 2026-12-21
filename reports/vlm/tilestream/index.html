@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TileStream 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="TileStream 中文深读：用 x265 编码比特数（bitcost）把视频帧合并成大小不一的 RGB tile，原样复用 Qwen3.5 视觉编码器，每帧全覆盖；1 秒因果窗口交错视觉、音频、文本，由 decision token 控制说不说、说多快；单阶段 10.2B token 后训练，数据构成与延迟 / 精度权衡。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 页面专属：SVG 示意图与图表 */
+  .grid-l { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .ch-mark { fill: var(--warm); font: 700 10.5px var(--f-mono); }
+  .arch .hd { fill: var(--ink); font: 700 13px var(--f-body); }
+  .arch .mono { fill: var(--ink); font: 600 11.5px var(--f-mono); }
+  .arch .t-i { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 45%, var(--line)); stroke-width: 1; }
+  .arch .t-big { fill: var(--card); stroke: var(--warm); stroke-width: 1.3; }
+  .arch .t-mid { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1; }
+  .arch .t-hot { fill: color-mix(in srgb, var(--warm) 60%, var(--card)); stroke: var(--warm); stroke-width: 1; }
+  .arch .frame { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+  .arch .seg-v { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 45%, var(--line)); stroke-width: 1.2; }
+  .arch .seg-a { fill: var(--good-soft); stroke: color-mix(in srgb, var(--good) 45%, var(--line)); stroke-width: 1.2; }
+  .arch .seg-q { fill: var(--card); stroke: var(--muted); stroke-width: 1.1; stroke-dasharray: 4 3; }
+  .arch .seg-o { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.2; }
+  .arch .seg-d { fill: color-mix(in srgb, var(--accent) 28%, var(--card)); stroke: var(--accent); stroke-width: 1.4; }
+  .arch .brk { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+  .arch .arw { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#ah); }
+  .arch .arw-w { stroke: var(--warm); stroke-width: 1.4; fill: none; marker-end: url(#ahw); }
+  .arch .ah { fill: var(--muted); }
+  .arch .ahw { fill: var(--warm); }
+  .arch .axis-t { stroke: var(--ink-2); stroke-width: 1.2; }
+  .arch .tick { stroke: var(--ink-2); stroke-width: 1.2; }
+  .formula { font: 500 .9rem/1.8 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; overflow-x: auto; white-space: nowrap; }
+  .formula .c { color: var(--muted); }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) { .scroll-x > svg.arch { min-width: 780px; } .scroll-x > svg.chart { min-width: 560px; } }
+  .idx-table.wrap td:last-child { white-space: normal; }
+  .tbl-wrap td.l, .tbl-wrap th.l { text-align: left; white-space: normal; }
+  .chart-legend .l5::before { background: var(--warm); }
+  .grid2 > div { min-width: 0; }
+  .yes { color: var(--good); font-weight: 700; }
+  .no { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · VLM（离线与流式视频理解 · 全模态）</div>
+    <h1>TileStream<span class="sub">TileStream: A Codec-Guided Omni Model for Offline and Streaming Video Understanding · 用编码比特数把视频帧合并成 RGB tile，一套权重同时做离线视频问答和流式音视频交互</span></h1>
+    <div class="hero-meta">
+      <span>机构 <b>HKU &amp; Tencent Youtu Lab</b></span>
+      <span>arXiv v1 <b>2026-12-15</b></span>
+      <span>arXiv <b>2612.24502</b></span>
+      <span>本页依据 <b>v1</b> 全文（含附录）</span>
+    </div>
+    <p class="lede">TileStream 先用 x265 无损重编码视频，读出每个 4×4 像素格花掉的编码比特（bitcost），再按 bitcost 决定每帧的空间粒度：容易预测的相邻区域合并成大 tile，难预测的区域保留 32×32 细块。每个 tile 不论多大，都缩放成 32×32 的 RGB 图块，交给结构不变的 Qwen3.5 视觉编码器，<strong>恰好产出 1 个 token</strong>。这样每帧画面都完整覆盖，也不需要专用 codec 编码器。视觉 tile、每秒 25 个音频 token 和文本按 <strong>1 秒因果窗口</strong>交错排列，由 LLM 自己输出的 <strong>decision token</strong> 决定这一秒说不说、按什么速率说。只做<strong>一阶段、约 10.2B token</strong> 的后训练，Qwen3.5-9B 就同时支持离线问答和流式交互<span class="src">摘要 · §3</span>。</p>
+    <div class="badges">
+      <span class="badge">代码：原文称“将公开”</span>
+      <span class="badge">权重：<span class="nd">原文未披露</span></span>
+      <span class="badge">许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>基于 Qwen3.5-9B</span>
+      <span class="badge">总参数：<span class="nd">原文未披露</span></span>
+      <span class="badge">VLM · 离线 + 流式视频 · 音频输入</span>
+      <span class="badge">单阶段后训练 · ≈10.2B token</span>
+      <span class="badge">视觉 token 少 2.5–3.5×</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.24502" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://arxiv.org/pdf/2612.24502v1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>PDF（v1）</a>
+      <a href="https://kcz358.github.io/TileStream/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>项目页</a>
+      <a href="https://github.com/kcz358/TileStream" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg>代码仓库（原文称将公开）</a>
+    </div>
+    <figure class="fig card hero-fig wide">
+      <div class="img-pad"><img src="figures/fig1.png" alt="论文图 1：(a) 三类基于 codec 的视频表示对比；(b) StreamingBench OSU 与 Video-MME-v2 得分柱状图；(c) 262K 上下文能容纳的流时长；(d) codec 类 VLM 对比表；(e) 连续解说与流式 ASR 演示" loading="lazy"></div>
+      <figcaption><b>TileStream 一图概览。</b>(a) 三种用 codec 信号压缩视频的思路：<b>patch 选择</b>（LLaVA-OV2 / Mage-VL，只留下部分 patch，编码器要做 codec 适配，空间覆盖不全）；<b>P 帧 tokenization</b>（AdaCodec，运动矢量 + 残差送进专用 P-Tokenizer，需要额外训练和对齐，每个 P 帧的 token 数固定）；<b>bitcost 引导合并</b>（TileStream，RGB 帧直接进预训练 ViT，全覆盖，P 帧 token 数随内容变化）。(b) StreamingBench OSU 与 Video-MME-v2 得分。(c) 262K 上下文里能放下多长的流：8 / 16 / 24 FPS 下分别为 457 s / 289 s / 226 s，稠密帧为 146 s / 73 s / 49 s。(d) codec 类 VLM 对比。(e) 连续解说和流式 ASR 的演示，大多数秒里模型保持静默（Silence）。<span class="from">来源：论文图 1</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均摘自原文；<span class="src calc">推算</span> 为本页自行计算，“读图”为从论文图中读出的约值。</div>
+  </nav>
+
+  <main>
+
+<!-- 01 GLANCE -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">基座</div><div class="stat-num sm">Qwen3.5-9B</div><div class="stat-sub">视觉编码器和 LLM 都不改结构，只换输入、加特殊 token</div><span class="src">§3.1</span></div>
+    <div class="card stat"><div class="stat-k">音频</div><div class="stat-num">25 token/s</div><div class="stat-sub">从 Qwen2-Audio 初始化编码器，每 1 s 的 16 kHz 音频经线性 adapter 映射</div><span class="src">§3.1</span></div>
+    <div class="card stat"><div class="stat-k">视觉 token 单位</div><div class="stat-num sm">1 个区域 = 1 个 token</div><div class="stat-sub">任意大小矩形 → 32×32 → 4 个 16×16 patch → 2×2 merger</div><span class="src">式 1</span></div>
+    <div class="card stat"><div class="stat-k">视觉 token 减少</div><div class="stat-num">2.5–3.5×</div><div class="stat-sub">六个基准的缓存输入都在这个区间，DailyOmni 减得最多</div><span class="src">表 4</span></div>
+    <div class="card stat"><div class="stat-k">后训练</div><div class="stat-num">≈10.2B token</div><div class="stat-sub">单阶段、全参数，3,200 步，64 GPU × 94.6 h</div><span class="src">表 5</span></div>
+    <div class="card stat"><div class="stat-k">训练数据</div><div class="stat-num">2.16M 样本</div><div class="stat-sub">20 个来源，34,335 视频小时；视频 QA 占 45.7%，密集 caption 占 36.5%</div><span class="src">表 14</span></div>
+    <div class="card stat"><div class="stat-k">OVO-Bench</div><div class="stat-num">63.08</div><div class="stat-sub">基座 62.62（+0.46）；codec 类对照中最高为 53.24</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">StreamingBench</div><div class="stat-num">57.51</div><div class="stat-sub">基座 48.23（+9.28）；音视频子项 OSU 为 65.90</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">Video-MME-v2 Acc</div><div class="stat-num">36.09</div><div class="stat-sub">基座 31.81（+4.28）；Video-MME 反而比基座低 2.67</div><span class="src">表 2 · §4.3</span></div>
+    <div class="card stat"><div class="stat-k">TTFT · 256 帧前缀</div><div class="stat-num sm">10.50 s → 3.51 s</div><div class="stat-sub">中位数；不含 CPU codec 预处理</div><span class="src">§4.4</span></div>
+    <div class="card stat"><div class="stat-k">262K 上下文容量</div><div class="stat-num">3.1–4.6×</div><div class="stat-sub">8 FPS 能放 457 s，稠密帧只有 146 s</div><span class="src">表 8</span></div>
+    <div class="card stat"><div class="stat-k">8 FPS 流式压测</div><div class="stat-num">p95 1.14 s</div><div class="stat-sub">持续 436 s 才开始积压；稠密输入 102 s 就过载</div><span class="src">§4.4</span></div>
+  </div>
+</section>
+
+<!-- 02 TLDR -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五句话看懂</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>合并而不是丢弃：每帧都完整覆盖</h3><p>bitcost 是运动补偿后 codec 还要花的比特，新出现或在变化的区域高，静止区域低<span class="src">§3.2 式 3</span>。低 bitcost 的相邻矩形贪心合并，每个区域都映射成 1 个 token；I 帧保留全网格。8 段可视化片段里，合并方案始终覆盖整帧，patch 选择只覆盖 10–15% 的画面<span class="src">表 10 · §12</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>不加专用编码器，直接复用预训练 ViT</h3><p>每个 tile 缩放成 32×32 RGB，正好被原编码器的 2×2 merger 压成 1 个 token，位置取区域中心在 16 px 网格上的坐标，所以预训练的 3D-RoPE 可以直接沿用<span class="src">式 1 · §7</span>。新加的参数只有音频 adapter 和特殊 token 的 embedding，因此一阶段就能训完<span class="src">§3.3</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>1 秒窗口 + decision token：一套权重两种用法</h3><p>每秒一个窗口 [V<sub>k</sub>, A<sub>k</sub>, Q<sub>k</sub>, O<sub>k</sub>]。第一个输出 token 不是 ⟨sil⟩（静默），就是速率 token ρ<sub>r</sub>（r ∈ {13, 25, 50} Hz），每个窗口的输出上限是 L<sub>r</sub>+2 个 token<span class="src">式 2 · 式 6</span>。离线问答和在线流式共用同一个格式，不切模式，也没有单独的流式输出头<span class="src">§3.3</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>token 更少，流式基准大涨</h3><p>StreamingBench 57.51（基座 +9.28），OVO-Bench 63.08（与基座持平，+0.46），比 codec 类模型高 9 分以上；Video-MME-v2 Acc +4.28，DailyOmni +2.17<span class="src">表 1–2</span>。256 帧 TTFT 快 3.0×，262K 上下文能多放 3.1–4.6× 的帧<span class="src">§4.4 · 表 8</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>短板与归因要打折</h3><p>Forward Active Responding 50.56，比基座低 9.82；Video-MME 低 2.67<span class="src">表 1–2</span>。和 Qwen3.5-9B 的对比里后训练数据也不同，测的是“整套系统”<span class="src">§5</span>。附录说 FW 下降“由音频造成”，正文却说原因“尚未隔离”，而且去掉音频后 FW 也只回到 58.72<span class="src">§11 · 表 9</span>。</p></div>
+  </div>
+</section>
+
+<!-- 03 ARCH -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：一个 tokenizer 改动，加一套流式格式</h2>
+  <p class="sec-intro">模型由三部分组成：视觉编码器、音频编码器和因果 LLM，都不加 codec 专用模块<span class="src">§3.1</span>。改动有三处：输入端用 bitcost 引导的 RGB tile 代替稠密帧；序列组织改成 1 秒因果窗口；输出端用 decision token 和速率 token 控制何时说、说多少。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig2.png" alt="论文图 2：(a) codec 引导的视觉输入，按累计 bitcost 阈值划分 GOP，I 帧全网格、P 帧合并成稀疏 RGB tile；(b) 流式架构，每个输入窗口含 I 帧、P 帧和音频，经 Vision Tower 与 Audio Tower 进 LLM，输出 decision token 和速率受控的回答" loading="lazy"></div>
+    <figcaption><b>整体结构。</b>(a) 左：按累计 bitcost 划分 GOP（示意中累计值达到阈值 B 就切一个新 GOP），每个 GOP 构成一个输入窗口；窗口内 I 帧保留全网格（Full RGB tiles），P 帧按 bitcost 合并成稀疏 RGB tile，最终“以自适应分辨率完整覆盖画面”。(b) 右：每个输入窗口里，I 帧和 P 帧的 tile 进共享的 Vision Tower，16 kHz PCM 音频进 Audio Tower，一起送入 LLM；LLM 先输出 decision token，再输出速率受控的回答（如 “She cuts the roast.”），没用完的槽位用 <code>&lt;|rt_fill|&gt;</code> 填满，最后是 <code>&lt;eos&gt;</code>。窗口 k 的输出在接收窗口 k+1 的同时生成。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <h3 class="wide">核心：bitcost 怎样决定 token 落在哪里</h3>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 960 400" role="img" aria-label="示意：一个 GOP 内 I 帧全网格、P 帧按 bitcost 合并；任意大小区域经缩放、切 patch、ViT、2×2 merger 变成 1 个 token">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahw" d="M0 0 L10 5 L0 10 z"/></marker>
+      </defs>
+      <text class="hd" x="0" y="18">① 一个 GOP：首帧保留全网格，后续帧按 bitcost 合并（示意）</text>
+      <!-- I frame: 6x4 grid of 24px -->
+      <g>
+        <rect class="t-i" x="0" y="34" width="24" height="24"/><rect class="t-i" x="24" y="34" width="24" height="24"/><rect class="t-i" x="48" y="34" width="24" height="24"/><rect class="t-i" x="72" y="34" width="24" height="24"/><rect class="t-i" x="96" y="34" width="24" height="24"/><rect class="t-i" x="120" y="34" width="24" height="24"/>
+        <rect class="t-i" x="0" y="58" width="24" height="24"/><rect class="t-i" x="24" y="58" width="24" height="24"/><rect class="t-i" x="48" y="58" width="24" height="24"/><rect class="t-i" x="72" y="58" width="24" height="24"/><rect class="t-i" x="96" y="58" width="24" height="24"/><rect class="t-i" x="120" y="58" width="24" height="24"/>
+        <rect class="t-i" x="0" y="82" width="24" height="24"/><rect class="t-i" x="24" y="82" width="24" height="24"/><rect class="t-i" x="48" y="82" width="24" height="24"/><rect class="t-i" x="72" y="82" width="24" height="24"/><rect class="t-i" x="96" y="82" width="24" height="24"/><rect class="t-i" x="120" y="82" width="24" height="24"/>
+        <rect class="t-i" x="0" y="106" width="24" height="24"/><rect class="t-i" x="24" y="106" width="24" height="24"/><rect class="t-i" x="48" y="106" width="24" height="24"/><rect class="t-i" x="72" y="106" width="24" height="24"/><rect class="t-i" x="96" y="106" width="24" height="24"/><rect class="t-i" x="120" y="106" width="24" height="24"/>
+        <rect class="frame" x="0" y="34" width="144" height="96"/>
+      </g>
+      <text class="dg-t" x="72" y="148" text-anchor="middle">参考帧（I）</text>
+      <text class="dg-s" x="72" y="164" text-anchor="middle">全网格 N_I 块，从不合并</text>
+      <!-- P1 at x=160: big A c0-2 r0-3; B c3-5 r0; C c5 r1-3; D c3-4 r3; hot (3,1)(4,1)(3,2)(4,2) -->
+      <g>
+        <rect class="t-big" x="160" y="34" width="72" height="96"/>
+        <rect class="t-big" x="232" y="34" width="72" height="24"/>
+        <rect class="t-big" x="280" y="58" width="24" height="72"/>
+        <rect class="t-big" x="232" y="106" width="48" height="24"/>
+        <rect class="t-hot" x="232" y="58" width="24" height="24"/><rect class="t-hot" x="256" y="58" width="24" height="24"/>
+        <rect class="t-hot" x="232" y="82" width="24" height="24"/><rect class="t-mid" x="256" y="82" width="24" height="24"/>
+        <rect class="frame" x="160" y="34" width="144" height="96"/>
+      </g>
+      <text class="dg-t" x="232" y="148" text-anchor="middle">P 帧：手在动</text>
+      <text class="dg-s" x="232" y="164" text-anchor="middle">8 个区域</text>
+      <!-- P2 at x=320: A c0-3 r0-1; B c4-5 r0-1; C c0-2 r2-3; mid (3,2)(3,3); hot (4,2)(5,2)(4,3)(5,3) -->
+      <g>
+        <rect class="t-big" x="320" y="34" width="96" height="48"/>
+        <rect class="t-big" x="416" y="34" width="48" height="48"/>
+        <rect class="t-big" x="320" y="82" width="72" height="48"/>
+        <rect class="t-mid" x="392" y="82" width="24" height="24"/><rect class="t-mid" x="392" y="106" width="24" height="24"/>
+        <rect class="t-hot" x="416" y="82" width="24" height="24"/><rect class="t-hot" x="440" y="82" width="24" height="24"/>
+        <rect class="t-hot" x="416" y="106" width="24" height="24"/><rect class="t-hot" x="440" y="106" width="24" height="24"/>
+        <rect class="frame" x="320" y="34" width="144" height="96"/>
+      </g>
+      <text class="dg-t" x="392" y="148" text-anchor="middle">P 帧：物体移到右下</text>
+      <text class="dg-s" x="392" y="164" text-anchor="middle">9 个区域</text>
+      <!-- P3 at x=480: two regions -->
+      <g>
+        <rect class="t-big" x="480" y="34" width="72" height="96"/>
+        <rect class="t-big" x="552" y="34" width="72" height="96"/>
+        <rect class="frame" x="480" y="34" width="144" height="96"/>
+      </g>
+      <text class="dg-t" x="552" y="148" text-anchor="middle">P 帧：几乎静止</text>
+      <text class="dg-s" x="552" y="164" text-anchor="middle">2 个区域（单边 ≤ 256 px）</text>
+      <!-- legend -->
+      <rect class="t-hot" x="0" y="180" width="14" height="12"/><text class="dg-s" x="20" y="191">高 bitcost：保持 32×32 细块</text>
+      <rect class="t-mid" x="190" y="180" width="14" height="12"/><text class="dg-s" x="210" y="191">中等：未被合并的细块</text>
+      <rect class="t-big" x="350" y="180" width="14" height="12"/><text class="dg-s" x="370" y="191">低 bitcost：合并成大矩形，仍然保留、不丢弃</text>
+      <!-- formula box -->
+      <rect class="dg-box" x="648" y="30" width="312" height="166" rx="8"/>
+      <text class="dg-t" x="662" y="52">GOP 级 token 目标（式 4）</text>
+      <text class="mono" x="662" y="74">N_min = max(F, ⌈B_gop / (32·32·24)⌉)</text>
+      <text class="dg-s" x="662" y="94">B_gop：该 GOP 编码后的比特数；F：帧数</text>
+      <text class="dg-t" x="662" y="118">贪心合并（式 5 · 附录图 7）</text>
+      <text class="dg-s" x="662" y="137">每次合并 c(Rᵢ)+c(Rⱼ) 最小的一对相邻矩形</text>
+      <text class="dg-s" x="662" y="154">并集须是矩形、单边 ≤ 256 px、在同一 P 帧内</text>
+      <text class="dg-s" x="662" y="171">直到数量降到 N_min，或没有可合并的对</text>
+      <text class="dg-s" x="662" y="188">最终数量 ∈ [max(N_min, N_I+F−1), F·N_I]</text>
+
+      <text class="hd" x="0" y="232">② 任意大小的区域 → 恰好 1 个视觉 token（视觉编码器不改结构）</text>
+      <rect class="t-big" x="20" y="252" width="96" height="48"/>
+      <text class="dg-t" x="68" y="320" text-anchor="middle">区域 R（任意大小）</text>
+      <text class="dg-s" x="68" y="336" text-anchor="middle">附录例：128×64 px</text>
+      <path class="arw" d="M124 276 H166"/>
+      <rect class="t-mid" x="182" y="252" width="48" height="48"/>
+      <text class="dg-t" x="206" y="320" text-anchor="middle">缩放到 32×32</text>
+      <text class="dg-s" x="206" y="336" text-anchor="middle">面积插值</text>
+      <path class="arw" d="M240 276 H282"/>
+      <rect class="t-mid" x="300" y="252" width="24" height="24"/><rect class="t-mid" x="324" y="252" width="24" height="24"/>
+      <rect class="t-mid" x="300" y="276" width="24" height="24"/><rect class="t-mid" x="324" y="276" width="24" height="24"/>
+      <text class="dg-t" x="324" y="320" text-anchor="middle">4 个 16×16 patch</text>
+      <text class="dg-s" x="324" y="336" text-anchor="middle">沿时间轴复制一份</text>
+      <text class="dg-s" x="324" y="351" text-anchor="middle">凑满 temporal patch = 2</text>
+      <path class="arw" d="M358 276 H400"/>
+      <rect class="dg-vit" x="412" y="248" width="170" height="56" rx="8"/>
+      <text class="dg-t" x="497" y="272" text-anchor="middle">Qwen3.5 视觉编码器</text>
+      <text class="dg-s" x="497" y="290" text-anchor="middle">patch embedding 不变</text>
+      <text class="dg-s" x="497" y="320" text-anchor="middle">绝对位置嵌入：在整帧 patch 网格上</text>
+      <text class="dg-s" x="497" y="336" text-anchor="middle">插值，再按 patch 坐标取值</text>
+      <path class="arw" d="M590 276 H630"/>
+      <rect class="dg-merger" x="642" y="252" width="96" height="48" rx="8"/>
+      <text class="dg-t" x="690" y="281" text-anchor="middle">2×2 merger</text>
+      <text class="dg-s" x="690" y="320" text-anchor="middle">4 个 patch → 1 个</text>
+      <path class="arw" d="M746 276 H782"/>
+      <rect class="seg-d" x="794" y="258" width="56" height="36" rx="6"/>
+      <text class="dg-t" x="822" y="281" text-anchor="middle">1 tok</text>
+      <text class="dg-t" x="874" y="272">进 LLM</text>
+      <text class="dg-s" x="874" y="290">3D-RoPE</text>
+      <text class="dg-s" x="822" y="320" text-anchor="middle">位置 = (t, 区域中心坐标)</text>
+      <text class="dg-s" x="822" y="336" text-anchor="middle">区域大小由中心间距隐含</text>
+      <text class="dg-s" x="0" y="384">batch 时 tile 会打包进 canvas，但注意力按源帧分段，位置也都取源坐标，所以打包不会在 tile 之间制造假的空间相邻（附录 §6）。</text>
+    </svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">示意，按 §3.1–§3.2 与附录 §6 的文字绘制，非论文原图。帧内的格子数、区域数都是示意，不代表真实 token 数；真实例子见评测节的论文图 6（参考帧 338 token，后续帧合并后为 69–95 token）。</div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>Bitcost 打分 <span class="tag">§3.2 式 3 · §6</span></h4><p>采样后的帧序列用 x265 <b>无损</b>重编码（CTU 64、最小 CU 8、无 B 帧、3 个参考帧、closed GOP、scene cut 40；离线用 fast 预设，原生流式用 ultrafast）。按每个编码块在 CABAC 码流里的位置，把比特归到 4×4 像素格上，得到 e<sub>ij</sub>；区域 bitcost 是 c(R) = Σ e<sub>ij</sub>，求和结果小于 0 时截到 0。这个值直接使用，不加运动矢量加权，也不用学习出来的显著性模型。</p></div>
+    <div class="card mod"><h4>帧采样与分辨率 <span class="tag">§6</span></h4><p>时长为 D 的视频（或已到达的前缀）按 min(30, 256/D) FPS 均匀采样，最多 256 帧；分辨率缩放到 32 的倍数，像素数不超过 360,448。所有帧都从“每个 token 对应一个 32×32 块”起步。</p></div>
+    <div class="card mod"><h4>自适应 GOP 划分 <span class="tag">§3.2 · §6</span></h4><p>以全片逐帧总 bitcost 的 <b>第 75 百分位</b>作阈值：某帧超过阈值、且当前 GOP 已满 8 帧时，开一个新 GOP；GOP 满 64 帧时强制切分。原生流式改用 <b>closed 1 秒 GOP</b>，f FPS 下每个 GOP 就是 f 帧，每一秒采完就能马上 tokenize。两种方式下，每个 GOP 的首帧都保留完整的 N<sub>I</sub> = (H/32)(W/32) 块。</p></div>
+    <div class="card mod"><h4>按 GOP 的信息量分配 token <span class="tag">式 4 · 附录图 7</span></h4><p>编码后比特越多的 GOP 分到越多 tile。合并在 GOP 内所有非参考帧上统一进行：把所有可合并的相邻对放进以 c(R<sub>i</sub>)+c(R<sub>j</sub>) 为键的最小堆，每次弹出最便宜的一对合并，再把新区域的合法邻对推回堆里。因为目标由 GOP payload 决定，压缩率随内容自动变化，不需要逐视频调参<span class="src">§12</span>。</p></div>
+    <div class="card mod"><h4>音频与 LLM <span class="tag">§3.1</span></h4><p>音频编码器从 Qwen2-Audio 初始化，每到 1 秒的 16 kHz 音频就立即编码，经线性 adapter 变成 25 个 token。LLM 用 Qwen3.5-9B，结构不变，只加少量特殊 token：静默 ⟨sil⟩、速率 ρ<sub>r</sub>、填充 ⟨pad⟩（图 2 中写作 <code>&lt;|rt_fill|&gt;</code>）。初始化 checkpoint 没有音频能力，音频是在这次训练中才引入的<span class="src">§11</span>。</p></div>
+    <div class="card mod"><h4>离线与在线共用一套推理 <span class="tag">§3.3 · §7</span></h4><p>离线问答：把可用视频渲染成连续窗口，答案跟在最后一个窗口之后。在线流式：窗口逐个追加，问题插在提问的那一秒，复用历史窗口的 KV cache，过去的内容不重新编码。窗口 k 只有在 Σ<sub>j&lt;k</sub>|W<sub>j</sub>| + |V<sub>k</sub>| + |A<sub>k</sub>| + |Q<sub>k</sub>| + L<sub>max</sub> + 2 ≤ C（C = 262,144）时才会被接纳<span class="src">式 7</span>。</p></div>
+  </div>
+
+  <div class="formula wide">
+    c(R) = Σ<sub>(i,j)∈R</sub> e<sub>ij</sub> <span class="c">// 式 (3)：区域在运动补偿后实际花掉的 CABAC payload 比特</span><br>
+    N<sub>min</sub> = max( F, ⌈ B<sub>gop</sub> / (32·32·24) ⌉ ) <span class="c">// 式 (4)：整个 GOP（含参考帧）的 tile 目标数</span><br>
+    (R<sub>a</sub>, R<sub>b</sub>) = argmin<sub>(R<sub>i</sub>,R<sub>j</sub>)∈P</sub> c(R<sub>i</sub>) + c(R<sub>j</sub>) <span class="c">// 式 (5)：P 为同一非参考帧内、并集为矩形且不超过最大尺寸的相邻对</span>
+  </div>
+  <p class="tbl-note wide">本页解读，非原文表述：32·32·24 = 24,576 bit，正好是一个 32×32 块在 8-bit RGB（24 bit/像素）下的原始大小<span class="src calc">推算</span>。可以这样理解式 (4)：GOP 无损压缩后的体积相当于多少个“原始 32×32 块”，就分多少个 token。</p>
+
+  <h3 class="wide">输出速率控制：decision token 与 1 秒窗口</h3>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 960 306" role="img" aria-label="示意：每秒窗口 W_k 由视觉 tile、25 个音频 token、用户文本和模型输出组成；输出为静默 token，或速率 token 加回答加填充加结束符；窗口 k 的输出在第 k+1 秒生成">
+      <text class="hd" x="0" y="18">③ 每秒一个因果窗口；离线问答与流式交互用同一种格式</text>
+      <text class="dg-s" x="0" y="61">… W_{k−1}</text>
+      <rect class="seg-v" x="62" y="38" width="190" height="38" rx="5"/><text class="dg-t" x="157" y="56" text-anchor="middle">V_k 视觉 tile</text><text class="dg-s" x="157" y="71" text-anchor="middle">数量随 bitcost 变化</text>
+      <rect class="seg-a" x="256" y="38" width="112" height="38" rx="5"/><text class="dg-t" x="312" y="56" text-anchor="middle">A_k 音频</text><text class="dg-s" x="312" y="71" text-anchor="middle">固定 25 token</text>
+      <rect class="seg-q" x="372" y="38" width="80" height="38" rx="5"/><text class="dg-t" x="412" y="56" text-anchor="middle">Q_k 文本</text><text class="dg-s" x="412" y="71" text-anchor="middle">可为空</text>
+      <rect class="seg-o" x="456" y="38" width="66" height="38" rx="5"/><text class="dg-t" x="489" y="56" text-anchor="middle">O_k</text><text class="dg-s" x="489" y="71" text-anchor="middle">模型输出</text>
+      <rect class="seg-v" x="540" y="38" width="150" height="38" rx="5"/><text class="dg-t" x="615" y="61" text-anchor="middle">V_{k+1}</text>
+      <rect class="seg-a" x="694" y="38" width="112" height="38" rx="5"/><text class="dg-t" x="750" y="61" text-anchor="middle">A_{k+1}</text>
+      <rect class="seg-q" x="810" y="38" width="56" height="38" rx="5"/><text class="dg-t" x="838" y="61" text-anchor="middle">Q</text>
+      <rect class="seg-o" x="870" y="38" width="62" height="38" rx="5"/><text class="dg-t" x="901" y="61" text-anchor="middle">O_{k+1}</text>
+      <text class="dg-s" x="940" y="61">…</text>
+      <path class="brk" d="M62 84 v6 h460 v-6"/><text class="dg-s" x="292" y="106" text-anchor="middle">W_k = [V_k, A_k, Q_k, O_k]（式 6），V 和 A 各自包在模态起止标记里</text>
+      <path class="brk" d="M540 84 v6 h392 v-6"/><text class="dg-s" x="736" y="106" text-anchor="middle">流式时逐窗追加，复用之前窗口的 KV cache</text>
+
+      <text class="dg-t" x="0" y="138">O_k 只有两种形态（式 2）</text>
+      <rect class="seg-d" x="0" y="150" width="58" height="28" rx="5"/><text class="dg-t" x="29" y="169" text-anchor="middle">⟨sil⟩</text>
+      <text class="dg-s" x="68" y="169">静默：这一秒只花 1 个 token</text>
+      <rect class="seg-d" x="0" y="190" width="46" height="28" rx="5"/><text class="dg-t" x="23" y="209" text-anchor="middle">ρ_r</text>
+      <rect class="seg-o" x="50" y="190" width="38" height="28" rx="5"/><text class="dg-t" x="69" y="209" text-anchor="middle">y₁</text>
+      <rect class="seg-o" x="92" y="190" width="38" height="28" rx="5"/><text class="dg-t" x="111" y="209" text-anchor="middle">y₂</text>
+      <text class="dg-t" x="140" y="209">…</text>
+      <rect class="seg-o" x="160" y="190" width="38" height="28" rx="5"/><text class="dg-t" x="179" y="209" text-anchor="middle">y_n</text>
+      <rect class="seg-q" x="202" y="190" width="116" height="28" rx="5"/><text class="dg-t" x="260" y="209" text-anchor="middle">⟨pad⟩ × (L_r − n)</text>
+      <rect class="seg-q" x="322" y="190" width="54" height="28" rx="5"/><text class="dg-t" x="349" y="209" text-anchor="middle">⟨eos⟩</text>
+      <path class="brk" d="M0 224 v6 h376 v-6"/><text class="dg-s" x="188" y="246" text-anchor="middle">共 L_r + 2 个 token；r ∈ {13, 25, 50} Hz；更长的回答顺延到后面几秒</text>
+      <path class="arw-w" d="M418 178 H392"/>
+      <text class="dg-t" x="430" y="160">第一个输出 token = decision token</text>
+      <text class="dg-s" x="430" y="178">⟨sil⟩ 还是 ρ_r：决定这一秒说不说、按哪档速率说</text>
+      <text class="dg-s" x="430" y="195">同时把这一窗的输出长度封顶，每个窗口的成本有上限</text>
+      <text class="dg-s" x="430" y="212">只是普通 next-token 预测，不另训 gate（Mage-VL 用单独的事件 gate）</text>
+
+      <line class="axis-t" x1="62" y1="270" x2="940" y2="270"/>
+      <line class="tick" x1="62" y1="264" x2="62" y2="276"/><line class="tick" x1="400" y1="264" x2="400" y2="276"/><line class="tick" x1="738" y1="264" x2="738" y2="276"/>
+      <text class="dg-s" x="231" y="262" text-anchor="middle">第 k 秒：采集窗口 k</text>
+      <text class="dg-s" x="569" y="262" text-anchor="middle">第 k+1 秒：采集窗口 k+1</text>
+      <text class="dg-s" x="839" y="262" text-anchor="middle">第 k+2 秒</text>
+      <rect class="seg-o" x="404" y="278" width="200" height="22" rx="4"/><text class="dg-s" x="504" y="293" text-anchor="middle">生成 O_k（与采集 k+1 重叠）</text>
+      <text class="dg-s" x="614" y="293">窗口 k 收齐才关闭 → 固定 1 s 延迟是系统下限</text>
+    </svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">示意，按式 (2)、式 (6) 与附录 §7 绘制，非论文原图。L<sub>r</sub> 的定义是“该速率下一秒允许的文本槽位数”；各档 L<sub>r</sub> 的具体值原文没有单独列出（按 Hz 的字面意思应为每秒 13 / 25 / 50 个，属本页推断）。论文所有 lag 数字都是在这 1 s 下限之上、从窗口关闭开始计时<span class="src">§7 · §4.4</span>。</div>
+  </div>
+
+  <h3 class="wide">相对基座 Qwen3.5-9B 改了什么</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>组件</th><th class="l">Qwen3.5-9B（初始化）</th><th class="l">TileStream</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>视觉输入</td><td class="l">稠密均匀帧</td><td class="l">bitcost 引导的 RGB tile：I 帧全网格，P 帧合并；任意区域都对应 1 个 token</td><td>§3.1–3.2</td></tr>
+        <tr><td>视觉编码器</td><td class="l">Qwen3.5 视觉编码器</td><td class="l">同一个编码器，不改结构；tile 放在区域中心坐标上，3D-RoPE 原样复用</td><td>§3.1 · §7</td></tr>
+        <tr><td>音频</td><td class="l">无（初始化 checkpoint 不具备音频能力）</td><td class="l">Qwen2-Audio 编码器 + 线性 adapter，25 token/s</td><td>§3.1 · §11</td></tr>
+        <tr><td>LLM</td><td class="l">Qwen3.5-9B</td><td class="l">不改结构；新增静默、速率、填充等特殊 token</td><td>§3.1</td></tr>
+        <tr><td>序列组织</td><td class="l">—</td><td class="l">1 秒因果窗口，视觉、音频、文本、输出交错；流式复用 KV cache</td><td>§3.3 式 6</td></tr>
+        <tr><td>何时回答</td><td class="l">—</td><td class="l">decision token（⟨sil⟩ / ρ<sub>r</sub>），作为普通 next-token 预测训练</td><td>式 2</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">和其他 codec 类 VLM 的区别（图 1d）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>方法</th><th class="l">P 帧表示</th><th class="l">额外模块</th><th>训练阶段</th><th>流式</th><th>音频</th></tr></thead>
+      <tbody>
+        <tr><td>LLaVA-OV-2</td><td class="l">选出的 patch</td><td class="l">Codec ViT</td><td>4</td><td class="no">×</td><td class="no">×</td></tr>
+        <tr><td>Mage-VL</td><td class="l">选出的 patch</td><td class="l">Codec ViT + gate</td><td>2+5</td><td class="yes">✓</td><td class="no">×</td></tr>
+        <tr><td>CoPE</td><td class="l">运动矢量 + 残差</td><td class="l">Delta encoder</td><td>2</td><td class="no">×</td><td class="no">×</td></tr>
+        <tr><td>AdaCodec</td><td class="l">运动矢量 + 残差</td><td class="l">P-tokenizer</td><td>2</td><td class="yes">✓<sup>†</sup></td><td class="no">×</td></tr>
+        <tr class="hl"><td>TileStream</td><td class="l">合并后的 RGB tile</td><td class="l">无</td><td>1</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">† 原文注：通过 JoyAI-VL-Interaction 框架实现流式。原图还注明“阶段数是各自报告的训练配方，不代表算力相同”<span class="src">图 1d</span>。CoPE-VideoLM 和 AdaCodec 没有发布权重，所以没进评测表<span class="src">§4.1</span>。</p>
+</section>
+
+<!-- 04 DATA -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：2.16M 样本、20 个来源，全部转成“带时间戳”的统一格式</h2>
+  <p class="sec-intro">后训练数据全部来自已有的视频数据集或其他工作公开的训练集，论文没有描述新的标注流水线。数据侧的主要工作是格式转换：把 QA、caption、事件响应、ASR 等不同任务统一成“视频 + 可选音频 + 一串带时间戳的文本段”，没有回答的秒数一律监督为静默<span class="src">§3.4 · 表 13</span>。任务配比和视频源配比都有披露，见下方两张图。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig3.png" alt="论文图 3：左为 2.16M 样本按任务类型的环形图；中为 34.3K 小时视频按来源的环形图；右为提问与回答在视频进度上的位置直方图" loading="lazy"></div>
+    <figcaption><b>后训练数据构成。</b>左：2,157,140 个样本按任务类型划分；中：34,335 小时去重视频按来源划分，LLaVA-OneVision-2 占 72.8%；右：标注位置在视频进度上的分布，青色为提问（Question）、红色为回答（Answer）。所有数据都在同一个训练阶段使用。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+  <h3 class="wide">两种口径的配比</h3>
+  <div class="grid2 wide">
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 372 216" role="img" aria-label="样本数按任务类型：视频 QA 45.7%，密集 caption 36.5%，事件触发 10.4%，流式 ASR 4.6%，计数 1.9%，幻觉检测 0.9%">
+      <text class="ch-t" x="0" y="15">按任务类型 · 样本数（共 2,157,140）</text><text class="ch-src" x="0" y="30">表 14 · 轴为占比 0–50%</text>
+      <line class="grid-l" x1="110" y1="36" x2="110" y2="190"/><text class="ch-ax" x="110" y="204" text-anchor="middle">0</text>
+      <line class="grid-l" x1="166" y1="36" x2="166" y2="190"/><text class="ch-ax" x="166" y="204" text-anchor="middle">20%</text>
+      <line class="grid-l" x1="222" y1="36" x2="222" y2="190"/><text class="ch-ax" x="222" y="204" text-anchor="middle">40%</text>
+      <text class="ch-lbl" x="104" y="55" text-anchor="end">视频 QA</text><rect class="bar-q" x="110" y="44" width="128.0" height="15" rx="3"/><text class="ch-val" x="243" y="56">984,849 · 45.7%</text>
+      <text class="ch-lbl" x="104" y="79" text-anchor="end">密集 caption</text><rect class="bar-q" x="110" y="68" width="102.2" height="15" rx="3"/><text class="ch-val" x="217" y="80">786,909 · 36.5%</text>
+      <text class="ch-lbl" x="104" y="103" text-anchor="end">事件触发响应</text><rect class="bar-qi" x="110" y="92" width="29.1" height="15" rx="3"/><text class="ch-val" x="144" y="104">223,742 · 10.4%</text>
+      <text class="ch-lbl" x="104" y="127" text-anchor="end">流式 ASR</text><rect class="bar-qi" x="110" y="116" width="12.9" height="15" rx="3"/><text class="ch-val" x="128" y="128">100,000 · 4.6%</text>
+      <text class="ch-lbl" x="104" y="151" text-anchor="end">计数</text><rect class="bar-qi" x="110" y="140" width="5.3" height="15" rx="3"/><text class="ch-val" x="121" y="152">41,686 · 1.9%</text>
+      <text class="ch-lbl" x="104" y="175" text-anchor="end">幻觉检测</text><rect class="bar-qi" x="110" y="164" width="2.5" height="15" rx="3"/><text class="ch-val" x="118" y="176">19,954 · 0.9%</text>
+      <line class="axis" x1="110" y1="36" x2="110" y2="190"/></svg></div>
+    <div class="chart-cell"><svg class="chart" viewBox="0 0 372 264" role="img" aria-label="去重视频时长按来源：LLaVA-OneVision-2 72.8%，FineVideo 9.9%，LiveCC 6.8%，LLaVA-Video-178K 5.4%，TimeLens 1.6%，QVHighlights 1.3%，Koala-36M 0.8%，其他 7 个来源 1.4%">
+      <text class="ch-t" x="0" y="15">按视频来源 · 去重时长（共 34,335 h）</text><text class="ch-src" x="0" y="30">表 14 · 按 media path 去重 · 轴 0–80%</text>
+      <line class="grid-l" x1="110" y1="36" x2="110" y2="236"/><text class="ch-ax" x="110" y="250" text-anchor="middle">0</text>
+      <line class="grid-l" x1="150" y1="36" x2="150" y2="236"/><text class="ch-ax" x="150" y="250" text-anchor="middle">20%</text>
+      <line class="grid-l" x1="190" y1="36" x2="190" y2="236"/><text class="ch-ax" x="190" y="250" text-anchor="middle">40%</text>
+      <line class="grid-l" x1="230" y1="36" x2="230" y2="236"/><text class="ch-ax" x="230" y="250" text-anchor="middle">60%</text>
+      <line class="grid-l" x1="270" y1="36" x2="270" y2="236"/><text class="ch-ax" x="270" y="250" text-anchor="middle">80%</text>
+      <text class="ch-lbl" x="104" y="55" text-anchor="end">LLaVA-OneVision-2</text><rect class="bar-q" x="110" y="44" width="145.6" height="15" rx="3"/><text class="ch-val" x="260" y="56">25,000 h · 72.8%</text>
+      <text class="ch-lbl" x="104" y="79" text-anchor="end">FineVideo</text><rect class="bar-qi" x="110" y="68" width="19.8" height="15" rx="3"/><text class="ch-val" x="135" y="80">3,395 h · 9.9%</text>
+      <text class="ch-lbl" x="104" y="103" text-anchor="end">LiveCC</text><rect class="bar-qi" x="110" y="92" width="13.6" height="15" rx="3"/><text class="ch-val" x="129" y="104">2,328 h · 6.8%</text>
+      <text class="ch-lbl" x="104" y="127" text-anchor="end">LLaVA-Video-178K</text><rect class="bar-qi" x="110" y="116" width="10.8" height="15" rx="3"/><text class="ch-val" x="126" y="128">1,860 h · 5.4%</text>
+      <text class="ch-lbl" x="104" y="151" text-anchor="end">TimeLens</text><rect class="bar-o" x="110" y="140" width="3.2" height="15" rx="3"/><text class="ch-val" x="118" y="152">552 h · 1.6%</text>
+      <text class="ch-lbl" x="104" y="175" text-anchor="end">QVHighlights</text><rect class="bar-o" x="110" y="164" width="2.6" height="15" rx="3"/><text class="ch-val" x="118" y="176">440 h · 1.3%</text>
+      <text class="ch-lbl" x="104" y="199" text-anchor="end">Koala-36M</text><rect class="bar-o" x="110" y="188" width="1.6" height="15" rx="3"/><text class="ch-val" x="118" y="200">276 h · 0.8%</text>
+      <text class="ch-lbl" x="104" y="223" text-anchor="end">其他 7 个来源</text><rect class="bar-o" x="110" y="212" width="2.8" height="15" rx="3"/><text class="ch-val" x="118" y="224">485 h · 1.4%</text>
+      <line class="axis" x1="110" y1="36" x2="110" y2="236"/></svg></div>
+  </div>
+  <p class="tbl-note wide">“其他 7 个来源”在图 3 中逐个标出：ActivityNet 0.5%、VideoChat2 0.3%、YouCookv2 0.3%、Ego-TimeQA 0.1%、EgoIT 0.1%、TGIF 0.10%、JumpScore 0.05%<span class="src">图 3</span>。两张图口径不同：左边按样本数，右边按去重后的视频时长。LLaVA-OneVision-2 的长视频占了约四分之三的时长，但它只贡献“长视频 QA（两个子集）”这一类数据<span class="src">§8</span>。</p>
+
+  <h3 class="wide">20 个来源：谁提供、在哪些视频上、对应什么任务</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>数据（提供方）</th><th style="text-align:left">所用视频</th><th style="text-align:left">任务 / 表 13 中的示例</th></tr></thead>
+      <tbody>
+        <tr><td>JoyAI-VL-Interaction 流式数据</td><td>LiveCC、TimeLens、EgoIT、LLaVA-Video-178K、TGIF、VideoChat2</td><td>流式交互；表 13 中“密集 caption（LiveCC 解说）”和“事件触发响应”的示例都来自这里</td></tr>
+        <tr><td>LLaVA-OneVision-2 长视频 QA</td><td>LLaVA-OV-2（两个子集）</td><td>长视频 QA；表 13 中“长视频 caption”的示例来自这里</td></tr>
+        <tr><td>Streamo 流式 QA</td><td>LLaVA-Video-178K、ActivityNet、Koala-36M、QVHighlights、YouCook2、Ego4D（Ego-TimeQA）</td><td>表 13 中“多轮视频 QA”和“计数”的示例来自这里</td></tr>
+        <tr><td>计数数据</td><td>LLaVA-Video-178K、EgoIT</td><td>计数（§8 单独列出；构造方式<span class="nd">原文未披露</span>）</td></tr>
+        <tr><td>FineVideo</td><td>FineVideo</td><td>流式 QA、幻觉检测对、对齐的 ASR</td></tr>
+        <tr><td>对齐 ASR</td><td>LLaVA-Video-178K</td><td>流式 ASR（对齐工具与方法<span class="nd">原文未披露</span>）</td></tr>
+        <tr><td>JumpScore</td><td>JumpScore</td><td>细粒度动作计时（论文未给出处引用）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">按 §8 的原文列表整理<span class="src">§8 · 表 13</span>。表 13 只给每类任务的一条示例及其来源，不代表该任务的全部来源；各来源分别贡献多少样本<span class="nd">原文未披露</span>。</p>
+
+  <h3 class="wide">每类任务怎样转成统一的时间戳格式</h3>
+  <div class="legend-dots wide"><span>原始标注</span><span class="m">转换规则</span><span class="o">监督目标</span></div>
+  <div class="pipe wide">
+    <div class="pipe-head"><span>任务 · 占比</span><span>原始标注</span><span>放进哪一秒</span><span>模型要学的输出</span></div>
+    <div class="pipe-row"><div class="lbl">视频 QA<br>45.7%</div>
+      <div class="chip">选择题 / 开放问答；多轮 QA 可在任意一秒提问<span class="src">表 13</span></div>
+      <div class="chip m">离线 QA：问题放在第一秒或最后一秒，答案放在最后一个窗口之后；流式 QA：问题进入其时间戳所在的窗口<span class="src">§3.4</span></div>
+      <div class="chip o">答案 token（如 “A.”）；其余每一秒都监督为 ⟨sil⟩</div>
+    </div>
+    <div class="pipe-row"><div class="lbl">密集 caption<br>36.5%</div>
+      <div class="chip">LiveCC 式实况解说；LLaVA-OV-2 长视频分段描述<span class="src">表 13</span></div>
+      <div class="chip m">assistant 段从自己的时间戳开始排，超出一秒槽位的部分按速率 token 切到后面几秒<span class="src">§3.4</span></div>
+      <div class="chip o">按画面推进逐段描述，例：0:08 / 0:10 / 0:11 各说一句</div>
+    </div>
+    <div class="pipe-row"><div class="lbl">事件触发<br>10.4%</div>
+      <div class="chip">用户预先说明要等什么事件（例：“有人拧动吸尘器挡位旋钮时告诉我”）</div>
+      <div class="chip m">提问在 0:00，回答放在事件发生的 0:03<span class="src">表 13</span></div>
+      <div class="chip o">学“什么时候说”：事件出现前一直静默</div>
+    </div>
+    <div class="pipe-row"><div class="lbl">流式 ASR<br>4.6%</div>
+      <div class="chip">对齐后的语音转写（FineVideo、LLaVA-Video-178K）</div>
+      <div class="chip m">转写切成每秒一段，0:01–0:05 每秒一段<span class="src">表 13 · §14</span></div>
+      <div class="chip o">每秒输出该秒的语音内容；演示中 100 个窗口里有 86 个在说话<span class="src">§13</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">计数<br>1.9%</div>
+      <div class="chip">计数问答（例：“草地上有几组火柴人面对面？”）</div>
+      <div class="chip m">0:05 提问，0:15 回答<span class="src">表 13</span></div>
+      <div class="chip o">计数结果（“Two groups.”）；论文承认重复计数类数据偏少<span class="src">§4.2</span></div>
+    </div>
+    <div class="pipe-row"><div class="lbl">幻觉检测<br>0.9%</div>
+      <div class="chip">问片段之外的内容，五个选项里含 “Unable to answer”</div>
+      <div class="chip m">0:19 提问，同一秒作答<span class="src">表 13</span></div>
+      <div class="chip o">目标就是 “Unable to answer”，让模型不凭先验作答<span class="src">§14</span></div>
+    </div>
+  </div>
+  <p class="tbl-note wide">所有任务共用一个 next-token loss，算在模型输出上，静默 token 也计入。所以同一个目标里既有“说什么”，也有“什么时候说”<span class="src">§3.4</span>。</p>
+
+  <h3 class="wide">标注位置：回答几乎均匀铺在整段视频上</h3>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>图 3 右图读出来的分布 <span class="tag">图 3 · 读图</span></h4><ul>
+      <li><b>提问</b>两头集中：视频进度 0–5% 这一档约 35%，95–100% 约 15%；中间每档约 2–5%。这和离线 QA 把问题放在首秒或末秒的规则一致。</li>
+      <li><b>回答</b>大致均匀，每档约 4–6%，最后一档约 8%。</li>
+      <li>论文的设计意图：答案分布在整段视频上，模型才能学会在流中途作答，而不是只在结尾回答<span class="src">§3.4 Data</span>。</li>
+    </ul></div>
+    <div class="card mod"><h4>训练时的视频侧处理 <span class="tag">表 5 · §6</span></h4><ul>
+      <li>最多 256 帧，自适应 GOP，最大区域边长 256 px；与评测默认设置一致。</li>
+      <li>每条序列最多打包 110K token。</li>
+      <li>训练和评测都在 tokenize 之前用 x265 无损重编码，所以 bitcost 信号在训练和推理时同分布。</li>
+    </ul></div>
+  </div>
+
+  <h3 class="wide">披露情况逐项核对</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>维度</th><th style="text-align:left">原文怎么说</th><th style="text-align:left">出处</th></tr></thead>
+      <tbody>
+        <tr><td>来源</td><td>20 个来源，逐项列出；视频源 14 个（图 3 逐个标注）</td><td>§8 · 图 3</td></tr>
+        <tr><td>规模</td><td>2,157,140 个样本；34,335 小时（按 media path 去重）；训练约 10.2B token</td><td>表 14 · 表 5</td></tr>
+        <tr><td>任务配比</td><td>六类任务的样本数与占比都有</td><td>表 14</td></tr>
+        <tr><td>视频源配比</td><td>按去重时长给出；按样本数的来源配比<span class="nd">原文未披露</span></td><td>表 14</td></tr>
+        <tr><td>清洗与过滤</td><td>过滤规则、质量阈值、样本级去重：<span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>标注来源</td><td>沿用各子集已有的标注，统一转成时间戳格式；这些标注最初由模型还是人工生成，论文没有讨论</td><td>§3.4 · §8</td></tr>
+        <tr><td>合成数据</td><td>论文没有描述自己新生成的合成标注</td><td>—</td></tr>
+        <tr><td>计数、ASR 对齐、JumpScore</td><td>只给名字和所用视频，构造方式、对齐工具：<span class="nd">原文未披露</span></td><td>§8</td></tr>
+        <tr><td>负样本</td><td>幻觉检测对 19,954 条，目标为 “Unable to answer”；没有回答的秒数全部监督为静默</td><td>表 13–14 · §14</td></tr>
+        <tr><td>采样权重 / epoch</td><td><span class="nd">原文未披露</span>；因此无法从 10.2B token 推出每条样本平均多少 token</td><td>—</td></tr>
+        <tr><td>任务分类口径</td><td>表 13 有“长视频 caption”示例，表 14 没有单列这一类，归在哪一类<span class="nd">原文未披露</span></td><td>表 13–14</td></tr>
+        <tr><td>评测与训练重叠</td><td>效率测试用的视频都是训练样本；流式演示用的是 Video-MME-v2、WorldSense 的留出视频</td><td>§9 · §13</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <details class="more wide">
+    <summary>表 13：每类任务一条训练样本（转换后的格式，节选）<span class="hint">展开</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table class="idx-table wrap">
+          <thead><tr><th>任务 · 来源</th><th style="text-align:left">时间</th><th style="text-align:left">角色</th><th style="text-align:left">文本（原文，节选）</th></tr></thead>
+          <tbody>
+            <tr><td>密集 caption · LiveCC</td><td>0:00</td><td>User</td><td>Describe the features and specifications of a product or object as if commenting on a video showcasing it.</td></tr>
+            <tr><td></td><td>0:08 / 0:10 / 0:11</td><td>Asst.</td><td>This is our 2009 Ford Crown Victoria P71 Interceptor. / Runs and drives great. / It’s got cruise control.</td></tr>
+            <tr><td>长视频 caption · LLaVA-OV-2</td><td>0:10 / 0:48 / 1:06</td><td>Asst.</td><td>A warning pop-up appears… / A new progress window opens… / The full original drawing reappears in the software interface.</td></tr>
+            <tr><td>多轮视频 QA · Streamo</td><td>0:00 → 0:02</td><td>User → Asst.</td><td>Where is the ‘BARCROFT’ logo located in the video? A–D → A.</td></tr>
+            <tr><td></td><td>0:03 → 0:10</td><td>User → Asst.</td><td>What visual effect enhances the underwater scene with the shark? → The underwater scene is tinted green…</td></tr>
+            <tr><td>事件触发 · JoyAI-VL-Int.</td><td>0:00 → 0:03</td><td>User → Asst.</td><td>That gray dial on the vacuum cleaner… I need to know the moment someone twists it… → Dial’s been turned…</td></tr>
+            <tr><td>计数 · Streamo</td><td>0:05 → 0:15</td><td>User → Asst.</td><td>How many groups of stick figure characters face each other on the grassy field? → Two groups.</td></tr>
+            <tr><td>幻觉检测 · FineVideo</td><td>0:19 → 0:19</td><td>User → Asst.</td><td>What can be seen at the very end of the video? (five options, including “Unable to answer”) → E</td></tr>
+            <tr><td>流式 ASR · FineVideo</td><td>0:00 → 0:01–0:05</td><td>User → Asst.</td><td>Stream a verbatim transcription… → In this video, | we’re sharing some | free virtual hugs | with you. We know | that everyone needs a hug</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">“|” 为每秒一段的切分点。表注：User 段进入其时间戳所在的窗口，assistant 段是被监督的输出，其余每个窗口都监督为静默<span class="src">表 13</span>。</p>
+    </div>
+  </details>
+</section>
+
+<!-- 05 TRAIN -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：一阶段、全参数、一个 loss</h2>
+  <p class="sec-intro">论文给的理由是：视觉编码器看到的仍然是 RGB 像素，tile 放在原网格的中心坐标上，预训练的 3D-RoPE 可以直接用；新增的只有音频 adapter 和特殊 token 的 embedding，所以不需要单独的对齐阶段<span class="src">§3.3 · §7</span>。</p></div>
+
+  <div class="flow wide">
+    <div class="card stage"><div class="sid">STEP 1</div><h4>初始化</h4><dl><dt>视觉 + LLM</dt><dd>Qwen3.5-9B</dd><dt>音频编码器</dt><dd>Qwen2-Audio</dd><dt>出处</dt><dd>§3.3 · 表 5</dd></dl></div>
+    <div class="card stage"><div class="sid">STEP 2</div><h4>新增参数</h4><dl><dt>音频</dt><dd>线性 adapter</dd><dt>文本</dt><dd>特殊 token 的 embedding</dd><dt>出处</dt><dd>§3.1 · §3.3</dd></dl></div>
+    <div class="card stage"><div class="sid">STEP 3</div><h4>单阶段后训练</h4><dl><dt>可训练</dt><dd>全部模块</dd><dt>数据</dt><dd>2.16M 样本 · ≈10.2B token</dd><dt>loss</dt><dd>输出上的 next-token（含静默）</dd></dl></div>
+    <div class="card stage"><div class="sid">STEP 4</div><h4>评测用 checkpoint</h4><dl><dt>主结果</dt><dd>3,200 步</dd><dt>消融（表 3）</dt><dd>1,000 步</dd><dt>出处</dt><dd>§4.1 · 表 3</dd></dl></div>
+  </div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>原文给出的超参 <span class="tag ok-tag">表 5 · §8</span></h4>
+      <dl class="kv">
+        <dt>优化器</dt><dd>AdamW（β₁ = 0.9，β₂ = 0.999），weight decay 0</dd>
+        <dt>学习率</dt><dd>5×10⁻⁵，cosine 衰减到 0.1×，1% warmup</dd>
+        <dt>梯度裁剪</dt><dd>1.0</dd>
+        <dt>步数</dt><dd>3,200</dd>
+        <dt>序列打包</dt><dd>每条打包序列最多 110K token</dd>
+        <dt>并行</dt><dd>FSDP2 + Ulysses 序列并行（度 2）</dd>
+        <dt>精度</dt><dd>bf16</dd>
+        <dt>硬件 / 时长</dt><dd>64 GPU，94.6 h（约 6.1K GPU·h）</dd>
+        <dt>训练 token</dt><dd>≈10.2B（平均每步约 3.19M<span class="src calc">推算</span>）</dd>
+        <dt>Codec 输入</dt><dd>最多 256 帧，自适应 GOP，最大区域 256 px</dd>
+      </dl></div>
+    <div class="card mod"><h4>没写的 <span class="tag nd-tag">原文未披露</span></h4><ul>
+      <li>GPU 型号、global batch size、epoch 数</li>
+      <li>各来源 / 各任务的采样权重（只有总体构成）</li>
+      <li>音频 adapter 的结构细节，特殊 token 的初始化方式</li>
+      <li>各速率档 L<sub>r</sub> 的具体取值；训练时 ⟨pad⟩ 是否计入 loss</li>
+      <li>训练过程中的验证曲线；3,200 步以外的 checkpoint 对比</li>
+    </ul></div>
+  </div>
+
+  <h3 class="wide">训练成本：和同类 codec 模型比阶段数</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th class="l">训练流程</th><th class="l">报告的成本</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>LLaVA-OneVision-2</td><td class="l">4 个训练阶段</td><td class="l">—</td><td>§3.3</td></tr>
+        <tr><td>Mage-VL</td><td class="l">先预训练 codec-native 视觉编码器，再走 5 个 VLM 阶段</td><td class="l">—</td><td>§3.3 · 图 1d</td></tr>
+        <tr><td>AdaCodec</td><td class="l">2 个阶段</td><td class="l">约 12 天，64 张“高性能训练 GPU”</td><td>§3.3</td></tr>
+        <tr class="hl"><td>TileStream</td><td class="l">1 个阶段（从 Qwen3.5-9B 起步）</td><td class="l">64 GPU × 94.6 h ≈ 6.1K GPU·h</td><td>表 5 · §8</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">几家的 GPU 型号都没写，起点模型也不同，这张表只比流程复杂度，不比算力<span class="src">图 1d 注</span>。</p>
+</section>
+
+<!-- 06 EVAL -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：流式、离线、音视频，外加效率</h2>
+  <p class="sec-intro">流式：OVO-Bench（RT 实时感知、BW 回溯、FW 前向主动响应）和 StreamingBench（RTVU 实时理解、SQA 顺序问答、CU 上下文理解、OSU 全源音视频理解）。离线：Video-MME、Video-MME-v2。音视频：DailyOmni、WorldSense<span class="src">§4.1</span>。</p></div>
+
+  <div class="card mod wide"><h4>先看口径 <span class="tag">§4.1 · §9 · 表 7</span></h4>
+    <ul>
+      <li><b>准确率按 QA 模式测</b>：每个问题单独 prefill 完整离线视频，或截至提问时刻的流前缀，不给未来帧；TileStream 默认最多均匀采 256 帧、自适应 GOP，问题放在最后一个窗口。OVO-Bench 的前向主动题按探测时刻拆成一串查询。</li>
+      <li><b>所有基线都由作者按同一协议复现</b>，不是官方报告的数字：任务 prompt 相同，min(30, N/D) FPS，单帧最多 360,448 像素，最多生成 128 token。InternVL3.5-8B、MiniCPM-o 4.5、Realtime-Venus-Omni 在 256 帧时超出上下文，改用 128 帧；Qwen3-Omni-30B 开启 thinking。</li>
+      <li><b>codec 类基线</b>（Mage-VL、LLaVA-OV-2 的 codec 模式）用各自的预处理，单帧最多 150,000 像素。</li>
+      <li><b>音频</b>：只有 MiniCPM-o 4.5、Realtime-Venus-Omni（每秒画面后接 1 秒音频）和 Qwen3-Omni（DailyOmni、WorldSense、Video-MME）用了音频，其余基线只看视频。</li>
+      <li><b>记号</b>：表 1、表 2 原文没有 * / † 记号，只用粗体标最佳，本页用 ● 表示。† 出现在图 1d（AdaCodec 通过 JoyAI-VL-Interaction 框架实现流式）和表 12（该演示在 262,144 token 上限处停止）。</li>
+    </ul></div>
+
+  <div class="chart-grid wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="OVO-Bench 平均分（轴 0–80）">
+<text class="ch-t" x="0" y="15">OVO-Bench Avg ↑（轴 0–80）</text><text class="ch-src" x="0" y="30">表 1 · 节选 8 个模型</text>
+<line class="grid-l" x1="132" y1="36" x2="132" y2="232"/><text class="ch-ax" x="132" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="177.5" y1="36" x2="177.5" y2="232"/><text class="ch-ax" x="177.5" y="246" text-anchor="middle">20</text>
+<line class="grid-l" x1="223" y1="36" x2="223" y2="232"/><text class="ch-ax" x="223" y="246" text-anchor="middle">40</text>
+<line class="grid-l" x1="268.5" y1="36" x2="268.5" y2="232"/><text class="ch-ax" x="268.5" y="246" text-anchor="middle">60</text>
+<line class="grid-l" x1="314" y1="36" x2="314" y2="232"/><text class="ch-ax" x="314" y="246" text-anchor="middle">80</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">TileStream</text><rect class="bar-q" x="132" y="44" width="143.5" height="15" rx="3"/><text class="ch-val" x="280.5" y="56">63.08</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">Qwen3.5-9B</text><rect class="bar-qi" x="132" y="68" width="142.5" height="15" rx="3"/><text class="ch-val" x="279.5" y="80">62.62</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">RT-Venus-Omni</text><rect class="bar-o2" x="132" y="92" width="143.3" height="15" rx="3"/><text class="ch-val" x="280.3" y="104">62.99</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">AURA</text><rect class="bar-o2" x="132" y="116" width="140.4" height="15" rx="3"/><text class="ch-val" x="277.4" y="128">61.70</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">JoyAI-VL-Int.</text><rect class="bar-o2" x="132" y="140" width="137.8" height="15" rx="3"/><text class="ch-val" x="274.8" y="152">60.57</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">MiniCPM-o 4.5</text><rect class="bar-o2" x="132" y="164" width="130.1" height="15" rx="3"/><text class="ch-val" x="267.1" y="176">57.20</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">LLaVA-OV-2 (codec)</text><rect class="bar-o" x="132" y="188" width="121.1" height="15" rx="3"/><text class="ch-val" x="258.1" y="200">53.24</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Mage-VL (codec)</text><rect class="bar-o" x="132" y="212" width="120.7" height="15" rx="3"/><text class="ch-val" x="257.7" y="224">53.04</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="StreamingBench 平均分（轴 0–80）">
+<text class="ch-t" x="0" y="15">StreamingBench Avg ↑（轴 0–80）</text><text class="ch-src" x="0" y="30">表 1 · 节选 8 个模型</text>
+<line class="grid-l" x1="132" y1="36" x2="132" y2="232"/><text class="ch-ax" x="132" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="177.5" y1="36" x2="177.5" y2="232"/><text class="ch-ax" x="177.5" y="246" text-anchor="middle">20</text>
+<line class="grid-l" x1="223" y1="36" x2="223" y2="232"/><text class="ch-ax" x="223" y="246" text-anchor="middle">40</text>
+<line class="grid-l" x1="268.5" y1="36" x2="268.5" y2="232"/><text class="ch-ax" x="268.5" y="246" text-anchor="middle">60</text>
+<line class="grid-l" x1="314" y1="36" x2="314" y2="232"/><text class="ch-ax" x="314" y="246" text-anchor="middle">80</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">TileStream</text><rect class="bar-q" x="132" y="44" width="130.8" height="15" rx="3"/><text class="ch-val" x="267.8" y="56">57.51</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">Qwen3.5-9B</text><rect class="bar-qi" x="132" y="68" width="109.7" height="15" rx="3"/><text class="ch-val" x="246.7" y="80">48.23</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">RT-Venus-Omni</text><rect class="bar-o2" x="132" y="92" width="128.2" height="15" rx="3"/><text class="ch-val" x="265.2" y="104">56.36</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">AURA</text><rect class="bar-o2" x="132" y="116" width="129.2" height="15" rx="3"/><text class="ch-val" x="266.2" y="128">56.81</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">JoyAI-VL-Int.</text><rect class="bar-o2" x="132" y="140" width="113.0" height="15" rx="3"/><text class="ch-val" x="250.0" y="152">49.65</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">MiniCPM-o 4.5</text><rect class="bar-o2" x="132" y="164" width="112.8" height="15" rx="3"/><text class="ch-val" x="249.8" y="176">49.60</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">LLaVA-OV-2 (codec)</text><rect class="bar-o" x="132" y="188" width="99.1" height="15" rx="3"/><text class="ch-val" x="236.1" y="200">43.58</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Mage-VL (codec)</text><rect class="bar-o" x="132" y="212" width="96.6" height="15" rx="3"/><text class="ch-val" x="233.6" y="224">42.45</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 258" role="img" aria-label="StreamingBench OSU 音视频子项（轴 0–80）">
+<text class="ch-t" x="0" y="15">StreamingBench OSU ↑（轴 0–80）</text><text class="ch-src" x="0" y="30">表 1 · 音视频全源理解子项</text>
+<line class="grid-l" x1="132" y1="36" x2="132" y2="232"/><text class="ch-ax" x="132" y="246" text-anchor="middle">0</text>
+<line class="grid-l" x1="177.5" y1="36" x2="177.5" y2="232"/><text class="ch-ax" x="177.5" y="246" text-anchor="middle">20</text>
+<line class="grid-l" x1="223" y1="36" x2="223" y2="232"/><text class="ch-ax" x="223" y="246" text-anchor="middle">40</text>
+<line class="grid-l" x1="268.5" y1="36" x2="268.5" y2="232"/><text class="ch-ax" x="268.5" y="246" text-anchor="middle">60</text>
+<line class="grid-l" x1="314" y1="36" x2="314" y2="232"/><text class="ch-ax" x="314" y="246" text-anchor="middle">80</text>
+<text class="ch-lbl" x="124" y="55" text-anchor="end">TileStream</text><rect class="bar-q" x="132" y="44" width="149.9" height="15" rx="3"/><text class="ch-val" x="286.9" y="56">65.90</text>
+<text class="ch-lbl" x="124" y="79" text-anchor="end">Qwen3.5-9B</text><rect class="bar-qi" x="132" y="68" width="98.1" height="15" rx="3"/><text class="ch-val" x="235.1" y="80">43.10</text>
+<text class="ch-lbl" x="124" y="103" text-anchor="end">RT-Venus-Omni</text><rect class="bar-o2" x="132" y="92" width="134.0" height="15" rx="3"/><text class="ch-val" x="271.0" y="104">58.90</text>
+<text class="ch-lbl" x="124" y="127" text-anchor="end">AURA</text><rect class="bar-o2" x="132" y="116" width="115.8" height="15" rx="3"/><text class="ch-val" x="252.8" y="128">50.90</text>
+<text class="ch-lbl" x="124" y="151" text-anchor="end">JoyAI-VL-Int.</text><rect class="bar-o2" x="132" y="140" width="99.4" height="15" rx="3"/><text class="ch-val" x="236.4" y="152">43.70</text>
+<text class="ch-lbl" x="124" y="175" text-anchor="end">MiniCPM-o 4.5</text><rect class="bar-o2" x="132" y="164" width="125.1" height="15" rx="3"/><text class="ch-val" x="262.1" y="176">55.01</text>
+<text class="ch-lbl" x="124" y="199" text-anchor="end">LLaVA-OV-2 (codec)</text><rect class="bar-o" x="132" y="188" width="89.0" height="15" rx="3"/><text class="ch-val" x="226.0" y="200">39.10</text>
+<text class="ch-lbl" x="124" y="223" text-anchor="end">Mage-VL (codec)</text><rect class="bar-o" x="132" y="212" width="87.1" height="15" rx="3"/><text class="ch-val" x="224.1" y="224">38.30</text>
+<line class="axis" x1="132" y1="36" x2="132" y2="232"/></svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l1">TileStream</span><span class="l2">基座 Qwen3.5-9B（稠密 256 帧）</span><span class="l4">稠密帧的在线模型</span><span class="l3">codec 类模型</span></div>
+  <p class="tbl-note wide">三张图都从 0 起画。OVO-Bench 上前五名只差 2.5 分以内，TileStream 和基座、Realtime-Venus-Omni 基本持平；差距主要拉开在 StreamingBench，尤其是需要音频的 OSU 子项（65.90，基座 43.10）。相对 codec 类模型，OVO-Bench 高 9.84，StreamingBench 高 13.93<span class="src calc">推算</span>。</p>
+
+  <h3 class="wide">表 1：流式基准全表</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>RT</th><th>BW</th><th>FW</th><th class="q">OVO Avg</th><th>RTVU</th><th>SQA</th><th>CU</th><th>OSU</th><th class="q">SB Avg</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="10">离线视频 LLM</td></tr>
+        <tr><td>Qwen3-VL-8B</td><td>68.02</td><td>46.72</td><td>55.78</td><td class="q">56.84</td><td>75.96</td><td>42.80</td><td>36.40</td><td>40.60</td><td class="q">48.94</td></tr>
+        <tr><td>Qwen3-Omni-30B</td><td>68.25</td><td>58.40</td><td>56.61</td><td class="q">61.09</td><td>77.88</td><td>36.40</td><td>35.20</td><td>39.70</td><td class="q">47.30</td></tr>
+        <tr><td>InternVL3.5-8B</td><td>70.05</td><td>43.43</td><td>54.95</td><td class="q">56.14</td><td>76.84</td><td class="best">47.20</td><td>37.40</td><td>44.20</td><td class="q">51.41</td></tr>
+        <tr class="grp"><td colspan="10">在线视频 LLM</td></tr>
+        <tr><td>JoyAI-VL-Interaction</td><td>70.00</td><td>53.49</td><td>58.23</td><td class="q">60.57</td><td>77.88</td><td>41.60</td><td>35.40</td><td>43.70</td><td class="q">49.65</td></tr>
+        <tr><td>Mage-VL（256 全帧）</td><td>65.82</td><td>45.47</td><td>55.17</td><td class="q">55.49</td><td>74.96</td><td>38.80</td><td>34.60</td><td>40.00</td><td class="q">47.09</td></tr>
+        <tr><td>AURA</td><td class="best">74.11</td><td>57.75</td><td>53.25</td><td class="q">61.70</td><td>79.52</td><td class="best">47.20</td><td class="best">49.60</td><td>50.90</td><td class="q">56.81</td></tr>
+        <tr><td>MiniCPM-o 4.5</td><td>65.75</td><td>48.56</td><td>57.29</td><td class="q">57.20</td><td>68.63</td><td>36.29</td><td>38.48</td><td>55.01</td><td class="q">49.60</td></tr>
+        <tr><td>Realtime-Venus-Omni</td><td>68.70</td><td>64.69</td><td>55.58</td><td class="q">62.99</td><td>79.32</td><td class="best">47.20</td><td>40.00</td><td>58.90</td><td class="q">56.36</td></tr>
+        <tr class="grp"><td colspan="10">codec 类 VLM</td></tr>
+        <tr><td>LLaVA-OV-2</td><td>61.69</td><td>41.16</td><td>56.86</td><td class="q">53.24</td><td>72.20</td><td>28.80</td><td>34.20</td><td>39.10</td><td class="q">43.58</td></tr>
+        <tr><td>Mage-VL（codec 输入）</td><td>61.50</td><td>41.59</td><td>56.03</td><td class="q">53.04</td><td>71.08</td><td>30.00</td><td>30.40</td><td>38.30</td><td class="q">42.45</td></tr>
+        <tr class="grp"><td colspan="10">基座与本文</td></tr>
+        <tr><td>Qwen3.5-9B（基座）</td><td>67.19</td><td>60.29</td><td class="best">60.38</td><td class="q">62.62</td><td class="best">80.40</td><td>35.60</td><td>33.80</td><td>43.10</td><td class="q">48.23</td></tr>
+        <tr class="hl"><td>TileStream</td><td>71.83</td><td class="best">66.85</td><td>50.56</td><td class="q best">63.08</td><td>78.32</td><td>40.40</td><td>45.40</td><td class="best">65.90</td><td class="q best">57.51</td></tr>
+        <tr><td>Δ vs. 基座</td><td><span class="up">+4.64</span></td><td><span class="up">+6.56</span></td><td><span class="down">−9.82</span></td><td class="q"><span class="up">+0.46</span></td><td><span class="down">−2.08</span></td><td><span class="up">+4.80</span></td><td><span class="up">+11.60</span></td><td><span class="up">+22.80</span></td><td class="q"><span class="up">+9.28</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">← 表格可左右滑动 →</p>
+  <div class="keybox wide"><span class="k-best">原表粗体（列最佳）</span><span class="k-q">平均分列</span></div>
+  <p class="tbl-note wide">所有模型都按作者的评测设置复现<span class="src">表 1 注</span>。进步最大的是 BW（回溯早先事件，66.85 对 60.29）和 CU（45.40 对 33.80）；最弱的是 FW，它要求等到证据出现才回答，还包含重复计数题，论文承认这类数据偏少<span class="src">§4.2</span>。</p>
+
+  <h3 class="wide">表 2：离线与音视频</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>Video-MME</th><th>V-MME-v2 NL</th><th>V-MME-v2 Acc</th><th>DailyOmni</th><th>WorldSense</th></tr></thead>
+      <tbody>
+        <tr><td>JoyAI-VL-Int.</td><td>71.22</td><td>13.38</td><td>29.63</td><td>57.14</td><td>44.10</td></tr>
+        <tr><td>Mage-VL</td><td>69.67</td><td>13.12</td><td>28.69</td><td>54.89</td><td class="best">45.24</td></tr>
+        <tr><td>InternVL3.5-8B</td><td>66.11</td><td>10.91</td><td>25.63</td><td>51.96</td><td>39.82</td></tr>
+        <tr><td>Qwen3.5-9B（基座）</td><td class="best">73.15</td><td>15.29</td><td>31.81</td><td>60.40</td><td>43.41</td></tr>
+        <tr class="hl"><td>TileStream</td><td>70.48 <small class="down">−2.67</small></td><td class="best">17.36 <small class="up">+2.07</small></td><td class="best">36.09 <small class="up">+4.28</small></td><td class="best">62.57 <small class="up">+2.17</small></td><td>44.48 <small class="up">+1.07</small></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">V-MME-v2 报告非线性分（NL）和平均准确率（Acc）；所有基线都按作者的协议复现<span class="src">表 2 注</span>。相对基座的差值为本页计算<span class="src calc">推算</span>。Video-MME 低 2.67，论文猜测与以流式为主的训练配比有关，但没有验证<span class="src">§4.3</span>。表 2 里的 Mage-VL 用的是全帧还是 codec 输入，原文没有标明。</p>
+
+  <h3 class="wide">效率：首 token 延迟、上下文容量、流式积压</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig4.png" alt="论文图 4：(a) TTFT 随前缀帧数增长的曲线；(b) 262K 上下文能容纳的流时长柱状图；(c) 8 和 16 FPS 下响应延迟随流时间变化的曲线" loading="lazy"></div>
+    <figcaption><b>延迟与上下文效率。</b>(a) 首 token 延迟随视频前缀（8 FPS）变长的变化，色带为 4 个视频 × 3 次重复的 5–95 百分位；(b) 262K token 内能放下的流时长；(c) 8 / 16 FPS 下强制 25 token 回答时的响应延迟，色带为 3 个视频的最小–最大值，叉号表示队列延迟超过 10 s 后停止。图中的倍数标注：(a) 3.0× / 3.4× / 3.8×，(b) 3.1× / 4.0× / 4.6×，(c) 4.4×（8 FPS）、8.5×（16 FPS）。<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>指标</th><th>稠密输入</th><th>TileStream</th><th>倍数</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>TTFT 中位数 · 256 帧前缀</td><td>10.50 s</td><td>3.51 s</td><td>3.0×</td><td>§4.4</td></tr>
+        <tr><td>TTFT 中位数 · 1,024 帧前缀</td><td>60.85 s</td><td>15.90 s</td><td>3.8×</td><td>§4.4</td></tr>
+        <tr><td>prompt token</td><td colspan="2" style="text-align:center">TileStream 少 60–65%</td><td>—</td><td>§4.4</td></tr>
+        <tr class="grp"><td colspan="5">262,144 token 内能放下的帧数（3 个视频的中位数）</td></tr>
+        <tr><td>8 FPS</td><td>1,168（146 s）</td><td>3,656（457 s）</td><td>3.1×</td><td>表 8</td></tr>
+        <tr><td>16 FPS</td><td>1,168（73 s）</td><td>4,624（289 s）</td><td>4.0×</td><td>表 8</td></tr>
+        <tr><td>24 FPS</td><td>1,176（49 s）</td><td>5,424（226 s）</td><td>4.6×</td><td>表 8</td></tr>
+        <tr class="grp"><td colspan="5">流式压测：开始积压前能持续多久（强制 25 token 回答）</td></tr>
+        <tr><td>8 FPS</td><td>102 s</td><td>436 s（p95 lag 1.14 s）</td><td class="flag">4.3×</td><td>§4.4</td></tr>
+        <tr><td>16 FPS</td><td>28 s</td><td>281 s</td><td class="flag">10.0×</td><td>§4.4</td></tr>
+        <tr class="grp"><td colspan="5">不计入上面 TTFT 与 lag 的部分</td></tr>
+        <tr><td>CPU codec 预处理 p95 / 每窗口</td><td colspan="2" style="text-align:center">0.42 s（8 FPS）· 0.70 s（16 FPS）· 0.92 s（24 FPS）</td><td>—</td><td>§9</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">测速用 vLLM，单 GPU 单引擎，bf16，并发 1，关闭 prefix caching；稠密输入用相同的帧和时间打包方式，两者只差视觉 tokenization<span class="src">§4.4 · §9</span>。加框的两个倍数是正文的数字，与图 4c 的标注（4.4×、8.5×）对不上，见<a href="#limits">局限</a>。压测强制 25 token、关掉 EOS，测的是吞吐，不代表自然回答，也不代表回答质量<span class="src">§4.4</span>。</p>
+
+  <h3 class="wide">视觉 token：每个基准都少 2.5–3.5×</h3>
+  <div class="card wide" style="padding:14px 16px 10px">
+    <div class="scroll-x"><svg class="chart" viewBox="0 0 720 272" role="img" aria-label="每个视频的平均视觉 token：稠密输入与 TileStream 在六个基准上的对比">
+      <text class="ch-t" x="0" y="15">每个视频的平均视觉 token（最多 256 帧）</text><text class="ch-src" x="0" y="30">表 4 · 缓存的评测输入 · 轴 0–100K</text>
+      <line class="grid-l" x1="150" y1="38" x2="150" y2="240"/><text class="ch-ax" x="150" y="254" text-anchor="middle">0</text>
+      <line class="grid-l" x1="254" y1="38" x2="254" y2="240"/><text class="ch-ax" x="254" y="254" text-anchor="middle">20K</text>
+      <line class="grid-l" x1="358" y1="38" x2="358" y2="240"/><text class="ch-ax" x="358" y="254" text-anchor="middle">40K</text>
+      <line class="grid-l" x1="462" y1="38" x2="462" y2="240"/><text class="ch-ax" x="462" y="254" text-anchor="middle">60K</text>
+      <line class="grid-l" x1="566" y1="38" x2="566" y2="240"/><text class="ch-ax" x="566" y="254" text-anchor="middle">80K</text>
+      <line class="grid-l" x1="670" y1="38" x2="670" y2="240"/><text class="ch-ax" x="670" y="254" text-anchor="middle">100K</text>
+      <text class="ch-lbl" x="142" y="58" text-anchor="end">OVO-Bench · 3,035</text>
+      <rect class="bar-o" x="150" y="44" width="347.9" height="12" rx="3"/><text class="ch-val" x="503" y="54">66.9K</text>
+      <rect class="bar-q" x="150" y="58" width="133.6" height="12" rx="3"/><text class="ch-val" x="289" y="68">25.7K</text><text class="ch-mark" x="545" y="62">÷2.6</text>
+      <text class="ch-lbl" x="142" y="92" text-anchor="end">StreamingBench · 4,282</text>
+      <rect class="bar-o" x="150" y="78" width="457.1" height="12" rx="3"/><text class="ch-val" x="612" y="88">87.9K</text>
+      <rect class="bar-q" x="150" y="92" width="179.9" height="12" rx="3"/><text class="ch-val" x="335" y="102">34.6K</text><text class="ch-mark" x="655" y="96">÷2.5</text>
+      <text class="ch-lbl" x="142" y="126" text-anchor="end">Video-MME · 900</text>
+      <rect class="bar-o" x="150" y="112" width="442.5" height="12" rx="3"/><text class="ch-val" x="598" y="122">85.1K</text>
+      <rect class="bar-q" x="150" y="126" width="165.9" height="12" rx="3"/><text class="ch-val" x="321" y="136">31.9K</text><text class="ch-mark" x="641" y="130">÷2.7</text>
+      <text class="ch-lbl" x="142" y="160" text-anchor="end">Video-MME-v2 · 800</text>
+      <rect class="bar-o" x="150" y="146" width="464.4" height="12" rx="3"/><text class="ch-val" x="620" y="156">89.3K</text>
+      <rect class="bar-q" x="150" y="160" width="176.3" height="12" rx="3"/><text class="ch-val" x="331" y="170">33.9K</text><text class="ch-mark" x="662" y="164">÷2.6</text>
+      <text class="ch-lbl" x="142" y="194" text-anchor="end">DailyOmni · 684</text>
+      <rect class="bar-o" x="150" y="180" width="277.2" height="12" rx="3"/><text class="ch-val" x="433" y="190">53.3K</text>
+      <rect class="bar-q" x="150" y="194" width="79.6" height="12" rx="3"/><text class="ch-val" x="235" y="204">15.3K</text><text class="ch-mark" x="475" y="198">÷3.5</text>
+      <text class="ch-lbl" x="142" y="228" text-anchor="end">WorldSense · 1,662</text>
+      <rect class="bar-o" x="150" y="214" width="286.5" height="12" rx="3"/><text class="ch-val" x="442" y="224">55.1K</text>
+      <rect class="bar-q" x="150" y="228" width="100.4" height="12" rx="3"/><text class="ch-val" x="256" y="238">19.3K</text><text class="ch-mark" x="484" y="232">÷2.9</text>
+      <line class="axis" x1="150" y1="38" x2="150" y2="240"/>
+    </svg></div>
+    <div class="chart-legend"><span class="l3">稠密输入</span><span class="l1">TileStream</span><span class="l5">橙色 = 原表的缩减倍数</span></div>
+    <p class="tbl-note">基准名后的数字是视频输入数（#Videos）<span class="src">表 4</span>。</p>
+  </div>
+
+  <h3 class="wide">相同 token 预算下的精度</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig5.png" alt="论文图 5：八个指标下，TileStream 与 token 数匹配的 Qwen3.5-9B 均匀帧随视觉 token 预算变化的曲线，阴影为两者差距" loading="lazy"></div>
+    <figcaption><b>相同视觉 token 预算下的精度。</b>每个点把 TileStream（帧数上限 32–256）和 Qwen3.5-9B（稠密均匀帧，平均视觉 token 数与之相同）放在一起比，阴影是两个完整系统的分差。八个指标里 TileStream 曲线都在上方；读图可见 Video-MME 在最大预算处两条线几乎重合。<span class="from">来源：论文图 5</span></figcaption>
+  </figure>
+  <p class="tbl-note wide">基线的帧数 K 取“TileStream 平均视觉 token ÷ 单帧 token”最接近的偶数，分辨率相同<span class="src">§9</span>。最小预算处，OVO-Bench 领先 5.65，V-MME-v2 NL 领先 6.36；最大预算处，StreamingBench 领先 11.16。用 9.6K token，TileStream 在 StreamingBench 上就超过了 256 帧稠密输入的 Qwen3.5-9B，视觉 token 少 9.2×<span class="src">§4.4</span>。因为后训练也不同，这里比的仍是完整系统<span class="src">§4.4</span>。</p>
+
+  <h3 class="wide">消融：合并 vs 选择、帧数、音频</h3>
+  <div class="grid2 wide">
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>视觉输入（1,000 步）</th><th>#F</th><th>RT</th><th>BW</th><th>FW</th><th class="q">OVO</th><th class="q">SB</th></tr></thead>
+          <tbody>
+            <tr><td>Selection（patch 选择）</td><td>256</td><td>62.69</td><td>61.33</td><td>49.71</td><td class="q">57.91</td><td class="q">46.95</td></tr>
+            <tr class="hl"><td>Merge（本文）</td><td>256</td><td>68.76</td><td>61.00</td><td>46.56</td><td class="q">58.77</td><td class="q">52.07</td></tr>
+            <tr><td>Merge w/o audio</td><td>256</td><td>68.52</td><td>61.48</td><td>50.36</td><td class="q">60.12</td><td class="q">50.02</td></tr>
+            <tr><td>Merge</td><td>128</td><td>67.30</td><td>56.21</td><td>51.75</td><td class="q">58.42</td><td class="q">49.37</td></tr>
+            <tr><td>Merge</td><td>512</td><td>69.19</td><td>57.64</td><td>52.48</td><td class="q">59.77</td><td class="q">52.31</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">表 3：均为 1,000 步的结果；Selection 沿用前人做法，把选出的 patch 打包进 canvas<span class="src">表 3</span>。</p>
+    </div>
+    <div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>OVO-Bench（同一配方）</th><th>RT</th><th>BW</th><th>FW</th><th class="q">Avg</th></tr></thead>
+          <tbody>
+            <tr><td>Qwen3.5-9B（基座）</td><td>67.19</td><td>60.29</td><td>60.38</td><td class="q">62.62</td></tr>
+            <tr class="hl"><td>TileStream</td><td>71.83</td><td>66.85</td><td>50.56</td><td class="q">63.08</td></tr>
+            <tr><td>TileStream w/o audio</td><td>71.70</td><td>61.77</td><td>58.72</td><td class="q">64.06</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">表 9：用同一训练配方去掉音频输入；TileStream 一行与表 1 相同<span class="src">表 9 · §11</span>。</p>
+    </div>
+  </div>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>合并 vs 选择 <span class="tag">§4.5</span></h4><p>合并让 OVO 平均分高 0.86、StreamingBench 高 5.12，RT 高得最多（+6.07）；BW 接近（61.00 对 61.33），FW 反而更低。选择方案的分组方式和分辨率也不同，论文自己说这比的是“表示”，结论与全覆盖的好处一致，但没有把它单独隔离出来。</p></div>
+    <div class="card mod"><h4>帧数与音频 <span class="tag">§4.5 · §11</span></h4><p>帧数上限从 128 提到 256，两个基准都涨；再提到 512 只多 1.00 和 0.24，所以选 256。去掉音频后 StreamingBench 从 52.07 降到 50.02，OVO 从 58.77 升到 60.12，主要涨在 FW（50.36 对 46.56）。完整训练下，去掉音频 FW 回到 58.72，BW 降 5.08。</p></div>
+  </div>
+
+  <h3 class="wide">定性：合并保住了整帧，选择丢掉了大半</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig6.png" alt="论文图 6：同一段维修显卡视频的五帧，四行分别为原帧、逐格 bitcost 与合并区域、编码器看到的合并 tile、patch 选择的结果，下方标注每帧视觉 token 数" loading="lazy"></div>
+    <figcaption><b>同一段视频上，codec 引导的 tile 与 patch 选择对比</b>（QA 模式，自适应 GOP）。第 1–2 行：采样帧，以及逐格 bitcost 和合并后的区域；第 3 行：编码器实际看到的 tile，覆盖整帧；第 4 行：同分辨率下的 patch 选择（IPPP），每帧大部分画面被丢掉。每帧 token 数：稠密 338；合并后参考帧 338，后续帧 76 / 95 / 87 / 69；选择为 27 / 6 / 1 / 132 / 14。电路板纹理和移动的手保持块分辨率，平整的桌面和背景合并成大区域。<span class="from">来源：论文图 6 · §4.6</span></figcaption>
+  </figure>
+
+  <details class="more wide">
+    <summary>表 10：8 段可视化片段的每帧 token 与覆盖率<span class="hint">每段 8 s · 最多 256 帧 · 自适应 GOP</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>片段</th><th>GOP 数</th><th>稠密 token/帧</th><th class="q">TileStream token/帧</th><th class="q">缩减</th><th>选择 token/帧</th><th>选择覆盖率</th></tr></thead>
+          <tbody>
+            <tr><td>Cooking</td><td>19</td><td>350</td><td class="q">61.6</td><td class="q">5.7×</td><td>43.8</td><td>13%</td></tr>
+            <tr><td>Time-lapse</td><td>19</td><td>350</td><td class="q">62.4</td><td class="q">5.6×</td><td>46.7</td><td>13%</td></tr>
+            <tr><td>Cup shuffle</td><td>16</td><td>350</td><td class="q">77.6</td><td class="q">4.5×</td><td>52.5</td><td>15%</td></tr>
+            <tr><td>Household object</td><td>14</td><td>165</td><td class="q">38.4</td><td class="q">4.3×</td><td>19.2</td><td>12%</td></tr>
+            <tr><td>Ego-centric riding</td><td>17</td><td>220</td><td class="q">86.3</td><td class="q">2.5×</td><td>29.3</td><td>13%</td></tr>
+            <tr><td>Math animation</td><td>14</td><td>350</td><td class="q">49.0</td><td class="q">7.1×</td><td>40.8</td><td>12%</td></tr>
+            <tr><td>Geometry tutorial A</td><td>11</td><td>350</td><td class="q">41.8</td><td class="q">8.4×</td><td>35.0</td><td>10%</td></tr>
+            <tr><td>Geometry tutorial B</td><td>11</td><td>350</td><td class="q">42.9</td><td class="q">8.2×</td><td>40.8</td><td>12%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">覆盖率 = 至少被一个 token 表示的帧面积占比；合并方案始终为 100%<span class="src">表 10 · §12</span>。背景静止的合成内容压缩到 7–8×，骑行第一视角因为镜头一直在动，只有 2.5×。注意同分辨率下选择方案的 token 数比合并更少，这组数据比较的是表示方式，不是同 token 预算。</p>
+    </div>
+  </details>
+
+  <details class="more wide">
+    <summary>表 12：8 段实时回放演示的延迟与 token 速率<span class="hint">8 FPS · closed 1 s GOP · 3,200 步 checkpoint</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>演示</th><th>时长</th><th>回答秒数</th><th>lag 中位 / p95</th><th>视觉 token/s（稠密）</th><th>上下文</th></tr></thead>
+          <tbody>
+            <tr><td>Cup shuffle<sup>†</sup></td><td>4:58</td><td>3</td><td>0.79 / 0.96 s</td><td>849（2,800）</td><td>262K</td></tr>
+            <tr><td>Time-lapse</td><td>5:01</td><td>2</td><td>0.57 / 0.93 s</td><td>745（2,800）</td><td>233K</td></tr>
+            <tr><td>Tiling puzzle</td><td>5:30</td><td>6</td><td>0.41 / 0.52 s</td><td>593（2,800）</td><td>206K</td></tr>
+            <tr><td>Geometry (two circles)</td><td>3:03</td><td>6</td><td>0.32 / 0.38 s</td><td>551（2,800）</td><td>106K</td></tr>
+            <tr><td>Geometry (quarter circles)</td><td>3:15</td><td>5</td><td>0.33 / 0.40 s</td><td>552（2,800）</td><td>114K</td></tr>
+            <tr><td>Geometry (square)</td><td>5:26</td><td>5</td><td>0.36 / 0.43 s</td><td>546（2,800）</td><td>188K</td></tr>
+            <tr><td>Transmission repair</td><td>4:03</td><td>6</td><td>0.65 / 0.75 s</td><td>703（1,760）</td><td>178K</td></tr>
+            <tr><td>Streaming ASR</td><td>1:40</td><td>86</td><td>0.48 / 0.56 s</td><td>431（1,760）</td><td>47K</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">† 在视频结束前 3 s 触到 262,144 token 上限而停止（式 7）<span class="src">表 12</span>。这里的 lag 包含 codec 预处理，从窗口关闭开始算。用的是 Video-MME-v2 和 WorldSense 的留出视频，原声音频，prompt 由作者编写；采样参数为 temperature 0.7、top-p 0.95、top-k 50<span class="src">§13</span>。视觉 token 速率比稠密输入低 2.5–5.1×，所以 5 分钟的演示能放进 262K；按稠密速率 2,800 token/s 只能放约 90 s。</p>
+    </div>
+  </details>
+</section>
+
+<!-- 07 NOVEL -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+  <p class="sec-intro">x265 编码、相邻区域贪心合并（与 ToMe 一类做法相近）、KV cache 复用、每秒交错音频都不是新东西。新意在于：codec 信号拿来<b>合并</b>而不是<b>丢弃</b>；整套设计压到能原样复用 RGB 视觉编码器、一个阶段训完；并把“何时说”做成了普通的 token 预测。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>codec 信号用来决定空间粒度，而不是决定留哪些 patch</h4><p>LLaVA-OV-2、Mage-VL 按 codec 线索挑 RGB patch，丢掉每帧的其余部分；CoPE、AdaCodec 把运动矢量和残差编码成预测 token，需要专用编码器。TileStream 把低 bitcost 区域合并成大 tile，每帧仍然全覆盖。</p><p class="why">可核对：表 10，覆盖率 100% 对 10–15%；表 3，合并比选择在 StreamingBench 上高 5.12（1,000 步、分组和分辨率也不同）<span class="src">表 3 · 表 10</span>。</p></div>
+    <div class="card nv"><h4>按 GOP 的编码体积定 token 预算，压缩率随内容自动变化</h4><p>N<sub>min</sub> = max(F, ⌈B<sub>gop</sub>/24,576⌉)：编码比特越多的 GOP 分到越多 tile，不需要逐视频调参。</p><p class="why">可核对：表 10，同样 8 s 的片段，几何教程压到 8.4×，第一视角骑行只有 2.5×<span class="src">表 10 · §12</span>。这个常数和阈值（第 75 百分位、GOP 8–64 帧、区域单边 ≤ 256 px）都没有做消融。</p></div>
+    <div class="card nv"><h4>“任意区域 = 1 个 token”的 tile 接口，让预训练 ViT 不用改</h4><p>缩放到 32×32 正好对上编码器的 patch 和 2×2 merger；位置取区域中心，绝对位置嵌入在整帧网格上插值；patch 沿时间轴复制，避免两帧被塞进同一个 temporal patch；canvas 打包时按源帧分段做注意力。</p><p class="why">可核对：附录 §6 给了逐步的形状示例（416×832 帧、128×64 区域 → 位置 (8, 14)）。因此新参数只有音频 adapter 和特殊 token，训练只需一个阶段<span class="src">§3.3 · §6</span>。</p></div>
+    <div class="card nv"><h4>decision token + 速率 token：把“何时说、说多少”变成 next-token 预测</h4><p>每秒的第一个输出 token 是 ⟨sil⟩ 或 ρ<sub>r</sub>，同时把这一窗的输出长度封顶为 L<sub>r</sub>+2，每窗成本有界；不需要单独训练的事件 gate。</p><p class="why">可核对：式 2；演示中模型多数秒保持静默，流式 ASR 在 100 个窗口里说了 86 个，与语音密度一致<span class="src">§13</span>。但没有“decision token vs. 独立 gate”的对照消融。</p></div>
+    <div class="card nv"><h4>离线和在线共用一种格式、一套权重</h4><p>所有训练数据都转成带时间戳的 1 秒窗口序列，离线问答只是“问题放在末窗”的特例；在线流式逐窗追加、复用 KV cache，不切模式。</p><p class="why">可核对：表 1 与表 2 用同一个 3,200 步 checkpoint；OVO-Bench 前向主动题按探测时刻拆成多次查询<span class="src">§3.3 · §9</span>。</p></div>
+  </div>
+</section>
+
+<!-- 08 IMPLICATIONS -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">这篇是视频理解论文，不涉及图像编辑。下面只挑能和编辑数据、评测、caption 直接对接的做法：每条先写论文怎么做（带出处），灰底框里是<b>迁移建议，不是论文内容</b>。最值得拿走的是 bitcost 这个信号：它不用训练，又和任务无关，能告诉你“哪里有新信息”。</p>
+
+    <div class="impl-group">编辑数据构建</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>用编码残差给编辑对出“改动热度图”，做自动质检</h4>
+        <p class="paper">论文：bitcost 是运动补偿之后 codec 还要花的比特，新出现或在变化的区域高，静止或可预测的区域低；直接使用，不加运动矢量加权，也不用学习出来的显著性模型<span class="src">§3.2 式 3</span>。图 6 中电路板和移动的手 bitcost 高，桌面和背景低<span class="src">图 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>把（源图, 目标图）当成两帧序列，用 x265 无损编码，源图作 I 帧，读目标帧每个 4×4 格的比特，得到一张不用训练的改动热度图。可以做三道过滤：总比特接近 0，可能根本没改；局部指令却全图都热，可能整体漂移或过度编辑；热区和指令目标物体的检测框不重合，可能改错了位置。调色、换光一类全局编辑本来就全图热，阈值要按编辑类型分开定。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>加“不该动”的负样本，教模型不凭先验瞎改</h4>
+        <p class="paper">论文：幻觉检测对问片段之外的内容，目标是 “Unable to answer”，共 19,954 条，占 0.9%；另外，没有回答的每一秒都监督为静默<span class="src">表 13–14 · §14</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据里加两类负样本：指令提到图里不存在的物体（目标为原图不变或显式拒绝），以及指令已经满足的情况（如“把天空改蓝”而天空本来就是蓝的）。比例可以从 1% 左右起试，评测时单独报一项“误改率”。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>数据卡同时报样本数和去重后的源素材量</h4>
+        <p class="paper">论文：表 14 一边按样本数给任务配比，一边按去重视频时长（按 media path 去重）给来源配比；按时长看，LLaVA-OneVision-2 一家占 72.8%<span class="src">表 14</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据卡用两种口径并列：编辑对数量，以及按路径或感知哈希去重后的源图数量，并写出最大单一来源的占比。一张源图派生几十个编辑对时，只看样本数会高估多样性。</p></div>
+      <div class="impl"><h4><span class="ix">D4</span>画“标注位置分布”查偏置</h4>
+        <p class="paper">论文：图 3 右画了提问和回答在视频进度上的分布，有意让答案铺满整段视频，模型才能在流中途作答<span class="src">图 3 · §3.4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据固定配两张图：编辑区域中心的空间热力图，以及编辑面积占比的直方图（可以直接用 D1 的热区来算），用来发现“编辑都在画面中央”“都是大面积改动”这类偏置，再决定补什么数据。</p></div>
+    </div>
+
+    <div class="impl-group">评测协议</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>比较压缩方案时画“质量–token 预算”曲线</h4>
+        <p class="paper">论文：TileStream 取 32–256 帧上限，Qwen3.5-9B 取平均 token 数相同的稠密帧（K 取最接近的偶数），画出八个指标随预算变化的曲线，并说明后训练也不同，比的是完整系统<span class="src">图 5 · §9</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>评测参考图降分辨率、token 合并这类条件压缩时，至少给 3–4 个预算点的曲线，不要只比默认设置下的一个点。基线要用同样的数据和步数重训，才能把增益算到“表示方式”上。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>VLM 裁判看编辑结果，保留全图的粗视图</h4>
+        <p class="paper">论文：合并方案覆盖率 100%，patch 选择只有 10–15%；同分辨率下选择方案常把“板子、手和场景的大部分”都丢掉<span class="src">表 10 · §4.6</span>。合并比选择在 StreamingBench 上高 5.12<span class="src">表 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>让 VLM 判编辑质量时，不要只裁出编辑区域：保留整图的低分辨率视图，再加编辑区的高分辨率细节，否则看不到“没让改的地方被改坏了”。做 token 压缩时，在报告里把 token 数和覆盖率写在一起。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>测速用留出数据、包含预处理、报 p95</h4>
+        <p class="paper">论文：效率测试的视频都是训练样本，回答强制 25 token，CPU codec 预处理（24 FPS 下 p95 0.92 s / 窗口）不计入 TTFT 和 lag，单独计时<span class="src">§9 · §5</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑模型测速用留出集和真实的分辨率分布，把编码、缩放、人脸检测等预处理都算进端到端时间，分别报 p50 和 p95；预处理接近预算时单独列出来，别藏进脚注。</p></div>
+    </div>
+
+    <div class="impl-group">caption / 指令文本</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>用改动热区给“改了什么”的描述定位</h4>
+        <p class="paper">论文：密集 caption 占 36.5%，事件触发响应占 10.4%，监督模型在画面变化的那一秒描述变化<span class="src">表 14 · 表 13</span>；bitcost 集中在正在变化的区域<span class="src">图 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给编辑对写差异描述或反推指令时，把 D1 得到的热区框和两张图一起交给 captioner，要求逐框描述改动；没有框到的区域不许写成改动，以减少凭空捏造的改动描述。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>用显式长度档位 token 管 caption 长短</h4>
+        <p class="paper">论文：速率 token ρ<sub>r</sub>（r ∈ {13, 25, 50} Hz）在每个窗口开头决定输出速率，把回答长度封顶为 L<sub>r</sub>+2，作为普通 next-token 预测来学<span class="src">式 2</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑指令或 caption 数据按短、中、长分档，训练时在目标前加显式的长度档 token，下游可以按档采样；评测按档分开报指令遵循，避免把“长 caption 更具体”误读成模型能力差异。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS &amp; DOUBTS</div><h2>局限与存疑</h2></div>
+  <ul class="limits wide">
+    <li class="key"><b>“codec tile 优于稠密帧”没有被单独证明。</b>和 Qwen3.5-9B 的所有对比（包括图 5 的同预算对比）都混入了后训练数据的差异，论文自己也说测的是“完整系统”，同等适配的稠密基线留作以后的工作<span class="src">§4.4 · §5</span>。</li>
+    <li class="key"><b>FW 下降的归因前后矛盾。</b>正文和 Limitations 说原因（token 少、联合音频训练、计数数据少）“尚未隔离”<span class="src">§4.2 · §5</span>；附录 §11 却写“FW 下降因此是音频造成的”。可是去掉音频后 FW 是 58.72，仍比基座低 1.66<span class="src calc">推算</span>，BW 还降了 5.08；而且去掉音频的版本 OVO 平均分（64.06）比发布配置（63.08）更高<span class="src">表 9</span>。</li>
+    <li><b>正文与图 4c 的数字对不上。</b>正文：8 FPS 持续 436 s 对 102 s，为 4.3×；16 FPS 为 281 s 对 28 s，为 10.0×<span class="src">§4.4</span>。图 4c 标的是 4.4× 和 8.5×，读图看 16 FPS 的 TileStream 曲线在约 230 s 处就停了。两者用的统计量有什么不同，没有说明。</li>
+    <li><b>效率测试的口径偏乐观。</b>测试视频是训练样本；回答强制 25 token、关闭 EOS；并发 1；CPU codec 预处理不计入（24 FPS 下 p95 已到 0.92 s / 窗口，接近 1 秒预算）；所有 lag 都在固定 1 s 采集延迟之上计时<span class="src">§7 · §9</span>。</li>
+    <li><b>没有记忆和淘汰机制。</b>8 FPS 约 7.6 分钟就填满 262K 上下文；杯子换位演示在结束前 3 s 触顶停止<span class="src">§5 · 表 12</span>。</li>
+    <li><b>基线设置没有完全对齐。</b>InternVL3.5-8B、MiniCPM-o 4.5、Realtime-Venus-Omni 只用 128 帧；codec 类基线单帧最多 150,000 像素，TileStream 最多 360,448；只有部分基线有音频；Qwen3-Omni 开了 thinking。表 2 没标明 Mage-VL 是哪种输入<span class="src">§9 · 表 7</span>。</li>
+    <li><b>消融偏薄。</b>表 3 只有 1,000 步的单次结果，没有方差；选择方案的分组和分辨率也不同（论文承认）<span class="src">§4.5</span>。式 (4) 的常数、第 75 百分位阈值、GOP 8–64 帧、区域单边 256 px、速率档 {13, 25, 50} 都没有消融；decision token 也没有和独立 gate 做对照。</li>
+    <li><b>同预算曲线的“全面领先”在顶端有例外。</b>论文说 codec tile 在所有预算和基准上都领先<span class="src">§4.4</span>，但图 5 的 Video-MME 在最大预算处两条线几乎重合（读图）。</li>
+    <li><b>数据处理细节缺失。</b>过滤规则、样本级去重、各来源采样权重、epoch 数都没有；计数数据、ASR 对齐、JumpScore 怎么构造的没说，JumpScore 也没有出处引用；表 13 的“长视频 caption”在表 14 里没有对应类别<span class="src">§8 · 表 13–14</span>。</li>
+    <li><b>开源与规模信息不全。</b>只说代码“将公开”；权重是否发布、许可证、总参数量、GPU 型号、global batch 都没写<span class="src">摘要 · 表 5</span>。</li>
+    <li><b>演示样本少，失败案例不少。</b>8 段回放，prompt 由作者编写。杯子换位：只报了一次抬起、一次换位，漏掉后面的换位，0:59 的提问到 2:02 才回答；正方形教程：3:19 的提问一直没答；变速箱维修：计数题晚了 30 s；延时摄影：只报了几处可见变化中的一处<span class="src">§13</span>。</li>
+  </ul>
+</section>
+
+<!-- 10 FIGS -->
+<section class="sec" id="figs">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>编号</th><th>页码</th><th style="text-align:left">内容</th><th style="text-align:left">本页位置</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">本页引用的论文原图</td></tr>
+        <tr><td>图 1</td><td>p.1</td><td>一图概览：三类 codec 表示、基准得分、262K 上下文容量、codec 类 VLM 对比、流式演示</td><td><a href="#">页首</a></td></tr>
+        <tr><td>图 2</td><td>p.3</td><td>整体结构：bitcost 引导的 GOP 与 tile；流式架构与 decision token</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 3</td><td>p.4</td><td>后训练数据：按任务的样本数、按来源的视频时长、标注位置分布</td><td><a href="#data">数据</a></td></tr>
+        <tr><td>图 4</td><td>p.6</td><td>TTFT、262K 上下文流时长、8 / 16 FPS 流式延迟</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 5</td><td>p.7</td><td>相同视觉 token 预算下与 Qwen3.5-9B 的精度对比</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 6</td><td>p.8</td><td>同一段视频上合并 tile 与 patch 选择的对比</td><td><a href="#eval">评测</a></td></tr>
+        <tr class="grp"><td colspan="4">只做文字转述的图</td></tr>
+        <tr><td>图 7</td><td>p.12</td><td>单个 GOP 的 bitcost 合并伪代码</td><td><a href="#arch">架构</a>（公式框与模块卡片）</td></tr>
+        <tr><td>图 8</td><td>p.15</td><td>另外四段视频上的合并 tile 与 patch 选择</td><td><a href="#eval">评测 · 表 10 折叠</a></td></tr>
+        <tr><td>图 9</td><td>p.15</td><td>两段流式演示在各输出时刻的画面</td><td>—</td></tr>
+        <tr class="grp"><td colspan="4">表格</td></tr>
+        <tr><td>表 1</td><td>p.5</td><td>OVO-Bench 与 StreamingBench 全表</td><td><a href="#eval">评测</a>（全表 + 三张柱状图）</td></tr>
+        <tr><td>表 2</td><td>p.6</td><td>Video-MME、Video-MME-v2、DailyOmni、WorldSense</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 3</td><td>p.7</td><td>1,000 步消融：合并 vs 选择、帧数、音频</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 4</td><td>p.12</td><td>六个基准上每个视频的平均视觉 token</td><td><a href="#eval">评测</a>（柱状图）</td></tr>
+        <tr><td>表 5</td><td>p.13</td><td>训练设置</td><td><a href="#train">训练配方</a></td></tr>
+        <tr><td>表 6</td><td>p.13</td><td>各结果的执行模式（QA / 原生流式、GOP 类型、帧数）</td><td><a href="#eval">评测</a>（口径说明）</td></tr>
+        <tr><td>表 7</td><td>p.13</td><td>各基线的后端、帧数、解码方式、上下文长度</td><td><a href="#eval">评测</a>（口径说明）</td></tr>
+        <tr><td>表 8</td><td>p.14</td><td>262,144 token 内的帧数与时长</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 9</td><td>p.14</td><td>音频对 OVO-Bench 的影响</td><td><a href="#eval">评测</a>、<a href="#limits">局限</a></td></tr>
+        <tr><td>表 10</td><td>p.14</td><td>8 段片段的每帧 token 与覆盖率</td><td><a href="#eval">评测 · 折叠</a></td></tr>
+        <tr><td>表 11</td><td>p.16</td><td>两段流式演示的完整对话记录</td><td>—</td></tr>
+        <tr><td>表 12</td><td>p.16</td><td>8 段实时回放演示的统计</td><td><a href="#eval">评测 · 折叠</a></td></tr>
+        <tr><td>表 13</td><td>p.17</td><td>每类任务一条转换后的训练样本</td><td><a href="#data">数据 · 折叠</a></td></tr>
+        <tr><td>表 14</td><td>p.17</td><td>训练配比：按任务的样本数、按来源的去重时长</td><td><a href="#data">数据</a>（两张柱状图）</td></tr>
+        <tr class="grp"><td colspan="4">本页自绘</td></tr>
+        <tr><td>示意</td><td>—</td><td>GOP 内的 bitcost 合并与“区域 → 1 token”流程；1 秒窗口与 decision token（简化示意，非原图）</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>柱状图</td><td>—</td><td>任务 / 来源配比（据表 14）；OVO、SB、OSU 节选（据表 1）；视觉 token 对比（据表 4）</td><td><a href="#data">数据</a>、<a href="#eval">评测</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">页码为 arXiv v1 PDF 中图表题注所在的页。</p>
+</section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 <a href="https://arxiv.org/abs/2612.24502" target="_blank" rel="noopener">TileStream: A Codec-Guided Omni Model for Offline and Streaming Video Understanding（arXiv:2612.24502）</a> v1（2026-12-15）全文及附录。文中数字均来自原文；标注 <span class="src calc">推算</span> 的为本页自行计算，“读图”为从论文图中读出的约值；“迁移建议”是本页观点，不是论文内容。论文图片版权归原作者所有。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>
