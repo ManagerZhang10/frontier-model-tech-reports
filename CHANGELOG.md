@@ -1,5 +1,16 @@
 # 更新日志
 
+## 2026-12-28
+
+- 本周（2026-12-21 至 12-28）新增 6 篇：1 篇深读 + 5 篇【短记】（短记仅依据官方系统卡 / 博客 / 模型卡，不是完整深读）：
+  - [【短记】Claude Opus 5.6 / Sonnet 5.6](./reports/llm/claude-opus-5.6-card/)（LLM · 短记，仅 276 页系统卡，2026-12-21）
+  - [【短记】GPT-Ada](./reports/llm/gpt-ada-card/)（LLM · 短记，GPT-6.3 Astra 系统卡的补充卡，邀请制企业预览，2026-12-21）
+  - [【短记】GPT-6.2 Cyber System Card](./reports/llm/gpt-6.2-cyber-card/)（LLM · 短记，仅 22 页系统卡，网络安全专用变体，2026-12-21）
+  - [【短记】Kimi K3.2 Flash](./reports/llm/kimi-k3.2-flash-blog/)（LLM · 短记，仅官方博客，K3 系列首个 Flash 模型，2026-12-22）
+  - [dots.scribe](./reports/vlm/dots-scribe/)（语音 · 中英双语多人说话人归属转写，开放权重，归入 VLM 分区；小红书 dots & 上海交大 X-LANCE 等，arXiv v1 2026-12-22）
+  - [【短记】Hy4.1 flash](./reports/llm/hy4.1-flash-card/)（LLM · 短记，仅 HF 模型卡，220B-A12B 开放权重 MoE，日期取 HF 仓库创建日 2026-12-22）
+- 其余本周候选与跳过项（NVIDIA Nemotron-Labs Dory2.0、OpenAI Sound 系统卡、Mistral Voxtral 3.1、Tencent Hy-World 3、Meta Muse Glimmer 1.5、Gemini 4 Hydrogen、Nemotron 3.5 Decision、Gemini Live 1 / Live Duplex 1 等）记入 CANDIDATES.md。
+
 ## 2026-12-21
 
 - 本周（2026-12-14 至 12-21）新增 6 篇：2 篇深读 + 4 篇【短记】（短记仅依据官方博客 / 模型卡 / 系统卡，不是完整深读）：

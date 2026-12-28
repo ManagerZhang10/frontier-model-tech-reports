@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dots.scribe 技术报告中文深读 · 前沿模型技术报告</title>
+<meta name="description" content="dots.scribe 中文深读：基于 Qwen3-Omni-30B-A3B 的中英双语端到端说话人归属转写；2 秒音频块与原生数字时间标记交错、双轨合成多人数据、GSPO-token 强化学习；600 ms 停顿约定、ovF1 与 SOR@0.6s 重叠指标及评测口径核对。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>
+  /* 页面专属：SVG 示意图与少量表格对齐 */
+  .grid-l { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .arch .hd { fill: var(--ink); font: 700 13px var(--f-body); }
+  .arch .aud { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 40%, var(--line)); stroke-width: 1; }
+  .arch .mk { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.3; }
+  .arch .mk-t { fill: var(--warm); font: 700 12px var(--f-mono); }
+  .arch .tick { fill: var(--card); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 2; }
+  .arch .tick-t { fill: var(--muted); font: 700 10px var(--f-mono); }
+  .arch .rest { fill: var(--bg-accent); stroke: var(--line); stroke-width: 1; }
+  .arch .solid { fill: var(--accent); }
+  .arch .num { fill: var(--ink); font: 600 12px var(--f-mono); }
+  .arch .num.hot { fill: var(--accent-ink); font-weight: 700; }
+  .tl-p1 { fill: var(--accent); } .tl-p0 { fill: var(--good); } .tl-p3 { fill: var(--warm); }
+  .tl-ov { fill: color-mix(in srgb, var(--warm) 16%, transparent); stroke: var(--warm); stroke-width: 1; stroke-dasharray: 3 2; }
+  .tl-row { fill: var(--bg-accent); }
+  .formula { font: 500 .9rem/1.8 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; overflow-x: auto; white-space: nowrap; }
+  .formula .c { color: var(--muted); }
+  .promptbox { font: 500 .82rem/1.65 var(--f-mono); background: var(--bg-accent); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; margin: 8px 0; }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) { .scroll-x > svg.arch { min-width: 800px; } }
+  .legend-sp { display: flex; gap: 16px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin-top: 6px; }
+  .legend-sp span::before { content: ""; display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--accent); }
+  .legend-sp .p0::before { background: var(--good); } .legend-sp .p3::before { background: var(--warm); }
+  .legend-sp .ov::before { background: color-mix(in srgb, var(--warm) 16%, transparent); outline: 1px dashed var(--warm); }
+  .idx-table.wrap td:last-child { white-space: normal; }
+  th.l, td.l { text-align: left; }
+  @media (min-width: 961px) { .grid2.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cellset td { font-size: .84rem; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文深读 · 语音（多人说话人归属转写 SA-ASR · 开放权重 · 归入 VLM 分区）</div>
+    <h1>dots.scribe<span class="sub">dots.scribe Technical Report · 中英双语、单次推理的端到端说话人归属转写</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>dots, Xiaohongshu Inc.</b> &amp; <b>X-LANCE Lab, Shanghai Jiao Tong University</b>（与 Nanjing University 合作）</span>
+      <span>arXiv v1 <b>2026-12-22</b></span>
+      <span>arXiv <b>2612.37240</b></span>
+    </div>
+    <p class="lede">把“谁、什么时候、说了什么”当作一次结构化生成来做：从 <strong>Qwen3-Omni-30B-A3B-Instruct</strong> 微调，整段音频一次推理，直接输出带说话人、起止时间和重叠轮次的 JSON，不接外部 VAD、聚类或滑窗。三个关键做法是：每 2 秒音频前插一个<strong>原生数字时间标记</strong>，用<strong>双轨合成数据</strong>补足多人与重叠场景，再用 <strong>GSPO-token 强化学习</strong>纠正模型“回避重叠”的倾向。</p>
+    <div class="badges">
+      <span class="badge acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>0.65B 音频塔 + 30B MoE（3B 激活）</span>
+      <span class="badge">开放权重 · 推理代码与评测脚本</span>
+      <span class="badge">许可证：<span class="nd">原文未披露</span></span>
+      <span class="badge">语音 · 多人说话人归属转写（SA-ASR）</span>
+      <span class="badge">英文 + 中文</span>
+      <span class="badge">64K 上下文 · 离线整段</span>
+    </div>
+    <div class="links">
+      <a href="https://arxiv.org/abs/2612.37240" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>arXiv 论文</a>
+      <a href="https://github.com/studio-dots-ai/dots.scribe" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></svg>代码</a>
+      <a href="https://huggingface.co/collections/dots-studio/dotsscribe" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>模型</a>
+      <a href="https://studio-dots-ai.github.io/dots.scribe" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>Demo</a>
+    </div>
+    <figure class="fig card hero-fig wide">
+      <div class="img-pad"><img src="figures/fig1.jpg" alt="论文图 1：左为多人音频经 dots.scribe 输出带时间戳的说话人转写；右为六组柱状图，对比五个系统在 Short+Long 与 NOTSOFAR-1 上的 tcpWER、DER 与 SOR" loading="lazy"></div>
+      <figcaption><b>任务与总成绩。</b>左：多人音频进，“谁 / 何时 / 说什么”的结构化转写出，粉色框是重叠段。右：上排为双语 Short+Long 六拆分平均，下排为 NOTSOFAR-1 官方盲测。柱色依次为蓝 dots.scribe、墨绿 GPT-6.3 Astra、橙 MOSS-Transcribe-Diarize、紫 Nemotron-3.5-Transcribe、红 Gemini 4 Neon。斜纹柱 25.7* 是 cpWER：Nemotron 在该集只输出无时间戳文本，算不了 tcpWER。<span class="from">来源：论文图 1</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#glance">速览</a></li>
+      <li><a href="#tldr">TL;DR</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#data">数据</a></li>
+      <li><a href="#train">训练配方</a></li>
+      <li><a href="#eval">评测</a></li>
+      <li><a href="#novel">新在哪</a></li>
+      <li><a href="#impl">对编辑的启示</a></li>
+      <li><a href="#limits">局限与存疑</a></li>
+      <li><a href="#figs">图表索引</a></li>
+    </ol>
+    <div class="toc-foot">数字均摘自原文；<span class="src calc">推算</span> 为本页自行计算。</div>
+  </nav>
+
+  <main>
+
+<!-- 01 GLANCE -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">模型规模</div><div class="stat-num sm">0.65B + 30B-A3B</div><div class="stat-sub">音频塔（含投影层）+ MoE 语言模型，每 token 激活 3B</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">音频 token 率</div><div class="stat-num">26 / 2 s</div><div class="stat-sub">100 Hz log-Mel 降到 13 Hz</div><span class="src">§2.1 表 1</span></div>
+    <div class="card stat"><div class="stat-k">时间标记</div><div class="stat-num sm">"0" "2" "4" …</div><div class="stat-sub">每 2 秒一个，用原生数字，词表扩展为 0</div><span class="src">§2.2</span></div>
+    <div class="card stat"><div class="stat-k">上下文</div><div class="stat-num">64K</div><div class="stat-sub">单次推理上限约 25–30 分钟，为作者估计</div><span class="src">表 1</span></div>
+    <div class="card stat"><div class="stat-k">目标人数</div><div class="stat-num">2–8 人</div><div class="stat-sub">合成数据覆盖 2–12 人</div><span class="src">表 1 §2.3</span></div>
+    <div class="card stat"><div class="stat-k">会议六拆分 · DER@0.25s</div><div class="stat-num">6.28%</div><div class="stat-sub">MOSS 9.44%，Nemotron 12.58%</div><span class="src">表 2 表 8</span></div>
+    <div class="card stat"><div class="stat-k">会议六拆分 · SOR@0.6s</div><div class="stat-num">84.57%</div><div class="stat-sub">持续重叠召回；RL 前为 55.28%</div><span class="src">表 2 §4.1</span></div>
+    <div class="card stat"><div class="stat-k">NOTSOFAR-1 盲测</div><div class="stat-num sm">tcpWER 23.25%<br>DER 5.43%</div><div class="stat-sub">tcpWER 次于 GPT-6.3 Astra（22.76%）</div><span class="src">表 3</span></div>
+    <div class="card stat"><div class="stat-k">OOD 开放域 · DER@0.25s</div><div class="stat-num">16.28%</div><div class="stat-sub">133 段，18 类场景；Nemotron 18.23%</div><span class="src">表 4</span></div>
+    <div class="card stat"><div class="stat-k">训练数据规模 / 配比</div><div class="stat-num sm"><span class="nd">原文未披露</span></div><div class="stat-sub">只说明了三类来源和各自的标注方式</div><span class="src">§2.4</span></div>
+  </div>
+  <details class="more wide">
+    <summary>四个指标一分钟看懂<span class="hint">cpWER · tcpWER · DER · ovF1 / SOR</span></summary>
+    <div class="body">
+      <dl class="kv">
+        <dt>cpWER / cpCER ↓</dt><dd>按说话人各自拼接文本，取最优说话人配对后算编辑距离。认错人和听错字都会扣分，不看时间<span class="src">式 5</span></dd>
+        <dt>tcpWER / tcpCER@5s ↓</dt><dd>在 cpWER 上加时间约束：预测词的时间须落在参考词区间前后各 5 秒内才可匹配，用来惩罚时间戳漂移<span class="src">§3.2</span></dd>
+        <dt>DER@0.25s ↓</dt><dd>漏检、虚警、说话人混淆三项时长之和除以计分时长，边界前后各容忍 0.25 秒，重叠段计入<span class="src">式 6</span></dd>
+        <dt>ovF1 ↑</dt><dd>只看“同时有 2 人以上说话”的时间区间，算精确率与召回率的 F1<span class="src">式 7</span></dd>
+        <dt>SOR@0.6s ↑</dt><dd>参考中持续 ≥ 0.6 秒的重叠事件，若预测的重叠覆盖其至少一半时长，就算召回<span class="src">式 8</span></dd>
+      </dl>
+    </div>
+  </details>
+</section>
+
+<!-- 02 TLDR -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>五句话看懂</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>重叠直接写进 JSON，不设说话人槽位</h3><p>两个人同时说话，就输出两条时间区间相交的记录。没有固定槽位上限，也没有语音分离头<span class="src">§2.1</span>。单个 checkpoint 换 prompt 还能做普通单人 ASR<span class="src">§4.4</span>。</p></div>
+    <div class="card tl"><span class="idx">02</span><h3>时间锚点用现成的数字 token</h3><p>在 10 分钟的 AMI Long 上，小规模 SFT 对照的 DER 从无标记的 29.72% 降到 21.76%，特殊 token 方案为 23.70%；短音频精度没有受损<span class="src">表 7</span>。</p></div>
+    <div class="card tl"><span class="idx">03</span><h3>领先优势是强化学习这一步带来的</h3><p>六拆分 DER 从 12.10% 降到 6.28%，SOR@0.6s 从 55.28% 升到 84.57%<span class="src">§4.1</span>。只做 SFT 的版本 DER 还不如 MOSS-Transcribe-Diarize（9.44%）<span class="src">表 8</span>。</p></div>
+    <div class="card tl"><span class="idx">04</span><h3>词错率接近时，重叠指标才分得出高下</h3><p>NOTSOFAR-1 上 GPT-6.3 Astra 的 tcpWER 更低（22.76% 对 23.25%），但它把同时说话排成了先后，SOR@0.6s 只有 29.57%，dots.scribe 为 91.90%<span class="src">表 3</span>。</p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>最关键的两块没有公开</h3><p>训练数据的时长与配比没有给出；奖励设计、优势构造和 RL 数据选择留给后续的 companion paper<span class="src">§2.4</span>。合成数据、R3、IcePOP 都没有单独消融。</p></div>
+  </div>
+</section>
+
+<!-- 03 ARCH -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：骨干不动，只在音频里插数字</h2>
+  <p class="sec-intro">骨干沿用 Qwen3-Omni-30B-A3B-Instruct 的音频塔和语言模型，用不到的视觉塔冻结。真正的结构改动只有一处：音频 token 与时间标记交错排列。</p></div>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig2.png" alt="论文图 2：音频切成 2 秒块，每块编码为 26 个音频 token，前面插入 0、2、4 等数字标记，与任务 prompt 拼接后送入 30B MoE，自回归输出带重叠区间的 JSON" loading="lazy"></div>
+    <figcaption><b>整体结构。</b>16 kHz 单声道音频按 2 秒切块，每个完整块编码为 26 个音频 token（蓝）；块前插入该块的起始秒数（黄），与任务 prompt（紫）拼成前缀，MoE 自回归输出 JSON（绿）。底部示例中 speaker_0 的 0.20–3.40 与 speaker_1 的 2.60–4.85 相交，这就是重叠的表示方式。<span class="from">来源：论文图 2</span></figcaption>
+  </figure>
+
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 960 372" role="img" aria-label="示意：三种时间对齐排法及其在 AMI Long 上的误差，以及 64K 上下文中音频 token 的占用">
+<text class="hd" x="0" y="16">① 同一段音频的三种排法，以及 AMI Long 上的误差（小规模 SFT 对照）</text>
+<text class="dg-s" x="790" y="40" text-anchor="middle">cpWER ↓</text><text class="dg-s" x="890" y="40" text-anchor="middle">DER@0.25s ↓</text>
+<text class="dg-t" x="0" y="63">无时间标记</text><text class="dg-s" x="0" y="78">靠 RoPE 隐式定位</text>
+<rect class="aud" x="180" y="50" width="118" height="28" rx="5"/><text class="dg-s" x="239.0" y="68" text-anchor="middle">26 音频 token</text>
+<rect class="aud" x="301" y="50" width="118" height="28" rx="5"/><text class="dg-s" x="360.0" y="68" text-anchor="middle">26 音频 token</text>
+<rect class="aud" x="422" y="50" width="118" height="28" rx="5"/><text class="dg-s" x="481.0" y="68" text-anchor="middle">26 音频 token</text>
+<rect class="aud" x="573" y="50" width="127" height="28" rx="5"/><text class="dg-s" x="636.5" y="68" text-anchor="middle">26 音频 token</text>
+<text class="dg-t" x="558" y="68" text-anchor="middle">…</text>
+<text class="num" x="790" y="68" text-anchor="middle">35.11%</text><text class="num" x="890" y="68" text-anchor="middle">29.72%</text>
+<text class="dg-t" x="0" y="109">特殊 token</text><text class="dg-s" x="0" y="124">词表 +1，随机初始化</text>
+<rect class="tick" x="180" y="96" width="26" height="28" rx="5"/><text class="tick-t" x="193.0" y="114" text-anchor="middle">T</text>
+<rect class="aud" x="209" y="96" width="88" height="28" rx="5"/><text class="dg-s" x="253" y="114" text-anchor="middle">26 音频</text>
+<rect class="tick" x="301" y="96" width="26" height="28" rx="5"/><text class="tick-t" x="314.0" y="114" text-anchor="middle">T</text>
+<rect class="aud" x="330" y="96" width="88" height="28" rx="5"/><text class="dg-s" x="374" y="114" text-anchor="middle">26 音频</text>
+<rect class="tick" x="422" y="96" width="26" height="28" rx="5"/><text class="tick-t" x="435.0" y="114" text-anchor="middle">T</text>
+<rect class="aud" x="451" y="96" width="88" height="28" rx="5"/><text class="dg-s" x="495" y="114" text-anchor="middle">26 音频</text>
+<rect class="tick" x="573" y="96" width="36" height="28" rx="5"/><text class="tick-t" x="591.0" y="114" text-anchor="middle">T</text>
+<rect class="aud" x="612" y="96" width="88" height="28" rx="5"/><text class="dg-s" x="656" y="114" text-anchor="middle">26 音频</text>
+<text class="dg-t" x="558" y="114" text-anchor="middle">…</text>
+<text class="num" x="790" y="114" text-anchor="middle">29.67%</text><text class="num" x="890" y="114" text-anchor="middle">23.70%</text>
+<text class="dg-t" x="0" y="155">原生数字（采用）</text><text class="dg-s" x="0" y="170">词表不变</text>
+<rect class="mk" x="180" y="142" width="26" height="28" rx="5"/><text class="mk-t" x="193.0" y="160" text-anchor="middle">0</text>
+<rect class="aud" x="209" y="142" width="88" height="28" rx="5"/><text class="dg-s" x="253" y="160" text-anchor="middle">26 音频</text>
+<rect class="mk" x="301" y="142" width="26" height="28" rx="5"/><text class="mk-t" x="314.0" y="160" text-anchor="middle">2</text>
+<rect class="aud" x="330" y="142" width="88" height="28" rx="5"/><text class="dg-s" x="374" y="160" text-anchor="middle">26 音频</text>
+<rect class="mk" x="422" y="142" width="26" height="28" rx="5"/><text class="mk-t" x="435.0" y="160" text-anchor="middle">4</text>
+<rect class="aud" x="451" y="142" width="88" height="28" rx="5"/><text class="dg-s" x="495" y="160" text-anchor="middle">26 音频</text>
+<rect class="mk" x="573" y="142" width="36" height="28" rx="5"/><text class="mk-t" x="591.0" y="160" text-anchor="middle">100</text>
+<rect class="aud" x="612" y="142" width="88" height="28" rx="5"/><text class="dg-s" x="656" y="160" text-anchor="middle">26 音频</text>
+<text class="dg-t" x="558" y="160" text-anchor="middle">…</text>
+<text class="num hot" x="790" y="160" text-anchor="middle">26.47%</text><text class="num hot" x="890" y="160" text-anchor="middle">21.76%</text>
+<text class="hd" x="0" y="222">② 64K 上下文里，音频占多少（推算：13 token/s ÷ 65,536）</text>
+<text class="dg-t" x="0" y="249">10 分钟音频</text><text class="dg-s" x="0" y="264">Long 拆分的量级</text>
+<rect class="rest" x="180" y="236" width="780" height="26" rx="5"/><rect class="solid" x="180" y="236" width="92.8" height="26" rx="5"/>
+<text class="num" x="280.8" y="253">7,800 · 12%</text>
+<text class="dg-t" x="0" y="291">25 分钟音频</text><text class="dg-s" x="0" y="306">作者估计的上限下沿</text>
+<rect class="rest" x="180" y="278" width="780" height="26" rx="5"/><rect class="solid" x="180" y="278" width="232.1" height="26" rx="5"/>
+<text class="num" x="420.1" y="295">19,500 · 30%</text>
+<text class="dg-t" x="0" y="333">30 分钟音频</text><text class="dg-s" x="0" y="348">作者估计的上限上沿</text>
+<rect class="rest" x="180" y="320" width="780" height="26" rx="5"/><rect class="solid" x="180" y="320" width="278.5" height="26" rx="5"/>
+<text class="num" x="466.5" y="337">23,400 · 36%</text>
+<text class="dg-s" x="950" y="253" text-anchor="end">其余留给 prompt、时间标记和输出 JSON</text></svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="cap">示意，非论文原图。① 三种排法与数字来自 §4.5 和表 7；特殊 token 与音频块的先后顺序原文未写明，这里按与数字标记相同的位置画。② 音频 token 数按 13 token/s 推算；数字标记每 2 秒一个，30 分钟共 900 个<span class="src calc">推算</span>，因占比小没有单独画出。原文没有给出每分钟转写会产生多少输出 token。</div>
+  </div>
+
+  <div class="grid2 two wide">
+    <div class="card mod"><h4>音频前端 <span class="tag">§2.1 表 1</span></h4><p>128 维 log-Mel（100 Hz）进 32 层 Transformer（d = 1280，20 头，FFN 5120），每秒输出 13 个投影后的 embedding。token 数由有效 Mel 帧直接算出，不做尾部补齐。</p></div>
+    <div class="card mod"><h4>语言模型 <span class="tag">表 1</span></h4><p>48 层，d = 2048，GQA（32Q / 4KV），128 个专家取 top-8，词表 152,064，上下文 65,536 个位置。</p></div>
+    <div class="card mod"><h4>时间标记 <span class="tag">§2.2 式 1</span></h4><p>标记是普通 ASCII 数字，直接查预训练 embedding；每段录音从 0 重新计。它<b>只作输入</b>，不计入损失；JSON 里的起止时间才是监督目标，分辨率 0.01 秒。</p></div>
+    <div class="card mod"><h4>输出与超长音频 <span class="tag">§2.1</span></h4><p>说话人按首次出现的顺序编号。小时级录音不在单次推理范围内，仓库另给了可选流程：按停顿切块，再用 WeSpeaker 向量和 PLDA-VBx 聚类统一身份。</p></div>
+  </div>
+
+  <h3 class="wide">和同类路线的差别</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>路线</th><th class="l">代表系统（原文列举）</th><th class="l">原文指出的问题</th><th class="l">dots.scribe 的选择</th></tr></thead>
+      <tbody>
+        <tr><td>级联 / 模块化</td><td>pyannote.audio、Sortformer、DiCoW、Pandemonium、Nemotron-3.5-Transcribe</td><td>说话人跟踪与文本解码分开，难以联合优化；固定槽位的前端在重叠密集时容易漏人<span class="src">§1</span></td><td>单模型同时输出身份、时间和文本</td></tr>
+        <tr><td>端到端 Speech-LLM</td><td>MOSS-Transcribe-Diarize、VibeVoice-ASR，以及商用多模态 API</td><td>回避重叠；短音频训练的模型在长音频上时间戳漂移<span class="src">§1</span></td><td>数字时间标记抑制漂移，RL 奖励约束重叠</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="wide">时间标记消融（表 7）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>对齐方式</th><th>新增词表</th><th>AMI Short cpWER ↓</th><th>AMI Short DER ↓</th><th class="q">AMI Long cpWER ↓</th><th class="q">AMI Long DER ↓</th></tr></thead>
+      <tbody>
+        <tr><td>无时间标记</td><td>无</td><td>21.85</td><td>19.64</td><td class="q">35.11</td><td class="q">29.72</td></tr>
+        <tr><td>特殊 &lt;AUD_TICK&gt;，每 2 秒</td><td>+1</td><td>23.19</td><td>19.37</td><td class="q">29.67</td><td class="q">23.70</td></tr>
+        <tr class="hl"><td>交错数字标记，每 2 秒（采用）</td><td>无</td><td class="best">21.11</td><td class="best">19.12</td><td class="q best">26.47</td><td class="q best">21.76</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %。这是正式训练前的小规模 SFT 对照，三组数据子集和训练设置相同，只在英文 AMI 上测<span class="src">§4.5 表 7</span>。● 为列最佳。随机初始化的特殊 token 让短音频 cpWER 变差（21.85 → 23.19），数字标记没有这个副作用。</p>
+</section>
+
+<!-- 04 DATA -->
+<section class="sec" id="data">
+  <div class="sec-head"><div class="sec-num">04 · DATA</div><h2>数据：人工标注只用公开会议集，难例靠合成</h2>
+  <p class="sec-intro">流程写得细，数量几乎没写。能核对的是来源、合成步骤、质量门和标注格式；各来源的时长、条数和混合比例均为<span class="nd">原文未披露</span>，因此本节不画占比图。</p></div>
+
+  <h3 class="wide">三类来源</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>来源</th><th class="l">内容</th><th class="l">标注从哪来</th><th class="l">作用</th><th class="l">规模</th></tr></thead>
+      <tbody>
+        <tr><td>大规模双语语音</td><td>多样的中英文语音</td><td>没有人工转写；标签如何产生<span class="nd">原文未披露</span></td><td>保住声学覆盖面、词汇鲁棒性和单人识别精度</td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>公开多人语料</td><td>AMI、AliMeeting、AISHELL-4、DiPCo、NOTSOFAR-1，只用官方训练划分</td><td><b>人工标注</b>，全流程唯一的人工来源</td><td>真实会议的说话人与时间监督</td><td><span class="nd">原文未披露</span></td></tr>
+        <tr><td>合成与自动整理的多人对话</td><td>双轨合成（下图），另加自动整理的双语多人录音，最长 22 分钟</td><td>合成部分为样本级精确标签；自动整理部分的标注方法<span class="nd">原文未披露</span></td><td>扩展人数、重叠和长时结构</td><td><span class="nd">原文未披露</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">三类来源均见 §2.4。隔离规则：只有官方训练划分进训练，开发集和测试集的录音与说话人均不进入<span class="src">§2.4</span>。</p>
+
+  <h3 class="wide">双轨合成流水线</h3>
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig3.png" alt="论文图 3：Track A 由场景脚本驱动 TTS 合成，Track B 由真实单人语句拼接，两轨都经过统一确定性质量门后导出 16 kHz 混音与 JSON/RTTM 标注" loading="lazy"></div>
+    <figcaption><b>两条轨道，一道质量门。</b>左 Track A 先写剧本再合成语音，长处是语义连贯、难度可控；右 Track B 用真实单人语句拼多人对话，长处是真实音色与节奏。右下示意四种轮次关系：BC 附和、TH 继续说、IR 打断、TS 换人。<span class="from">来源：论文图 3</span></figcaption>
+  </figure>
+
+  <div class="legend-dots wide"><span>素材与脚本</span><span class="m">合成与编排</span><span class="o">声学处理</span></div>
+  <div class="pipe wide">
+    <div class="pipe-head"><span>轨道</span><span>第 1 步</span><span>第 2 步</span><span>第 3 步</span></div>
+    <div class="pipe-row"><div class="lbl">Track A<br>脚本驱动 TTS</div>
+      <div class="chip"><b>写剧本并冻结。</b>32 个场景、每场景 32 个中性角色位、4 种说话风格、2–12 人。LLM 先定角色目标、权限和事件因果账本，再写多轮对话，逐句标重叠提示（none / backchannel / interrupt），由独立的语义一致性审查通过后冻结<span class="src">§2.3</span></div>
+      <div class="chip m"><b>绑定音色并合成。</b>每个角色绑一条真实参考音，说话人互不重复，并按说话人向量相似度分档抽取，以控制音色混淆难度；用 dots.tts 零样本合成，再裁边、质检、校准时长</div>
+      <div class="chip o"><b>排时间线并加声学。</b>按重叠提示和并发上限摆放；每人的干声分别卷积不同的房间脉冲响应（RIR），可选混入真实噪声、音乐和信道效应</div>
+    </div>
+    <div class="pipe-row"><div class="lbl">Track B<br>真实语句拼接</div>
+      <div class="chip"><b>素材准入。</b>VAD 裁静音、单人纯度检查、说话人向量可区分性检查，全程不需要人工做多人标注<span class="src">§2.3</span></div>
+      <div class="chip m"><b>事件驱动编排。</b>TH / TS / IR / BC 四种状态，重叠分 O0–O3 四档；间隔、打断和续说概率取自真实会议统计，再做多候选搜索，满足重叠率、个人独白量、重叠分散到不同人对、三人并发稀疏等约束</div>
+      <div class="chip o"><b>实测 RIR 与噪声。</b>同一房间、同一麦克风通道下每人占不同位置，保留完整混响尾；噪声在 RIR 之后混入，分 N0–N3 档，先用音频事件检测排除含语音或音乐的片段，<b>不改动标签时间</b></div>
+    </div>
+  </div>
+  <p class="tbl-note wide">O0–O3 各档的重叠率、N0–N3 各档的信噪比、写剧本的 LLM 型号、两轨产量与占比，均为<span class="nd">原文未披露</span>。</p>
+
+  <div class="card mod wide"><h4>统一确定性质量门 <span class="tag">§2.3 图 3</span></h4>
+    <p>两轨的每个 session 都要通过同一道规则检查，才会导出为 16 kHz 混音和 JSON / RTTM 标注：</p>
+    <ul>
+      <li>说话人按先来先编号（speaker_0 … speaker_K）</li>
+      <li>起止边界精确到采样点</li>
+      <li>重叠量和每人最少独白量达到配额，信号完整</li>
+      <li>训练 / 评测划分严格隔离，语句零复用</li>
+    </ul>
+  </div>
+
+  <h3 class="wide">标注格式：一套固定 JSON 约定</h3>
+  <p class="prose">训练和推理用同一个固定 prompt<span class="src">附录 B</span>。对做结构化 caption 的人来说，值得看的是它怎样把歧义提前规定死：</p>
+  <div class="grid2 wide">
+    <div class="card mod"><h4>编号与字段</h4><ul>
+      <li>顶层只有 <code>speaker_count</code> 和 <code>segments</code>，前者必须等于后者中不同说话人的数量</li>
+      <li>说话人按<b>首次可辨认的发言</b>编号，全程保持一致</li>
+      <li>每段四个必填字段：speaker、start_s、end_s、text</li></ul></div>
+    <div class="card mod"><h4>重叠与文本</h4><ul>
+      <li>同时说话写成多条区间相交的记录，<b>不得为消除重叠而改时间戳</b></li>
+      <li>时间保留两位小数，按 start_s 升序</li>
+      <li>text 为原语言逐字转写，不能为空；忽略静音和非语音噪声</li></ul></div>
+  </div>
+  <details class="more wide">
+    <summary>论文给出的 prompt 要点原文与输出片段<span class="hint">附录 B · 节选</span></summary>
+    <div class="body">
+      <div class="promptbox">2. Index speakers as speaker_0, speaker_1, speaker_2, ... by order of first identifiable speech; keep IDs consistent across the recording.
+5. Order segments by ascending start_s (0 &lt;= start_s &lt; end_s). Output simultaneous speech from different speakers as separate overlapping entries; never alter timestamps to remove overlap. Ignore silence and non-speech noise.</div>
+      <div class="promptbox">{"speaker": "speaker_0", "start_s": 105.88, "end_s": 107.11, "text": "Right, okay."},
+{"speaker": "speaker_3", "start_s": 106.51, "end_s": 109.61, "text": "If you come to a meeting, let’s keep it short, but."},</div>
+    </div>
+  </details>
+
+  <h3 class="wide">评测数据怎么建的</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>评测集</th><th class="l">规模</th><th class="l">构成</th><th class="l">参考标注处理</th></tr></thead>
+      <tbody>
+        <tr><td>Short（≤ 60 s）</td><td>2,163 段，31.5 小时，均长 52.4 s</td><td>AMI 602、AliMeeting 737、AISHELL-4 824；每段 1–7 人，中位 3 人</td><td rowspan="2">单人静音超过 600 ms 处切开：FireRedVAD 只在单人区间内运行，再核对文本边界；共修正 1,180 处，约 18.4 分钟<span class="src">§3.3</span></td></tr>
+        <tr><td>Long（约 10 min）</td><td>196 段，32.0 小时，均长 588.6 s，最长 11.9 min</td><td>AMI 56、AliMeeting 60、AISHELL-4 80；每段 1–7 人，中位 4 人</td></tr>
+        <tr><td>NOTSOFAR-1 eval_set</td><td>160 段完整会议，每段约 6 min</td><td>单通道远场英文，3–7 人，9,482 个 ≥ 0.6 s 重叠事件</td><td>官方参考，未改动</td></tr>
+        <tr><td>OOD 开放域</td><td>133 段，来自 109 个录音 / 视频，均长 141.1 s，中位 79.0 s</td><td>中文 73、英文 60；108 段带标签，覆盖 18 个场景，另 25 段未标场景</td><td>人工标注；同一人间隔小于 600 ms 的片段合并；文本只在 93 段边界完整的样本上计分</td></tr>
+        <tr><td>单人回归</td><td>17,735 句</td><td>LibriSpeech test-clean / test-other、AISHELL-1、AISHELL-2</td><td>官方测试集</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">见 §3.1、§3.3。Short 与 Long 取自同一批测试录音，重叠率均为 12.85%，共 6,239 个 ≥ 0.6 s 的重叠事件。两个拆分连同对齐后的参考标注发布在 Open-Bench<span class="src">§3.1</span>。</p>
+
+  <h3 class="wide">披露情况逐项核对</h3>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>维度</th><th class="l">原文怎么说</th><th class="l">出处</th></tr></thead>
+      <tbody>
+        <tr><td>总时长 / 条数</td><td><span class="nd">原文未披露</span></td><td>—</td></tr>
+        <tr><td>三类来源配比</td><td><span class="nd">原文未披露</span>；SFT 与 RL 是否用不同配比也没写</td><td>—</td></tr>
+        <tr><td>合成规模参数</td><td>32 场景 × 32 角色位，4 种风格，2–12 人；中英双语</td><td>§2.3</td></tr>
+        <tr><td>最长训练录音</td><td>自动整理的多人录音最长 22 分钟</td><td>§2.4</td></tr>
+        <tr><td>过滤规则</td><td>合成数据有质量门和准入检查；纯度、相似度等阈值<span class="nd">原文未披露</span></td><td>§2.3</td></tr>
+        <tr><td>训练标签的停顿约定</td><td>600 ms 约定只写明用于评测参考；训练标签是否同样处理<span class="nd">原文未披露</span></td><td>§3.3</td></tr>
+        <tr><td>RL 数据选择</td><td>留待 companion paper</td><td>§2.4</td></tr>
+        <tr><td>语料许可</td><td>称公开多人语料为 “commercially permissible open-source”，没有逐个列出许可</td><td>§2.4</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 05 TRAIN -->
+<section class="sec" id="train">
+  <div class="sec-head"><div class="sec-num">05 · TRAINING RECIPE</div><h2>训练配方：一段 SFT，一段 RL</h2>
+  <p class="sec-intro">两段都用 64K 上下文，视觉分支始终冻结。SFT 学会格式和局部时间定位，RL 处理交叉熵管不好的序列级目标：说话人归属、全局时间一致性，以及不回避重叠<span class="src">§2.4</span>。</p></div>
+
+  <div class="post-flow wide">
+    <div class="card stage"><div class="sid">STAGE 1 · SFT</div><h4>统一 64K 监督微调</h4>
+      <ul>
+        <li>从 Qwen3-Omni-30B-A3B-Instruct 出发，音频塔和语言模型<b>一起更新</b></li>
+        <li>多条录音打包进 64K，注意力按文档隔离，时间标记逐条归零</li>
+        <li>损失只算在输出 JSON 上，prompt、音频、输入时间标记全部屏蔽</li>
+      </ul></div>
+    <div class="card stage"><div class="sid">STAGE 2 · RL</div><h4>GSPO-token 后训练</h4>
+      <ul>
+        <li>音频塔<b>冻结</b>，只更新 MoE 语言模型</li>
+        <li>每条音频采样 G 份候选转写，在 64K 上下文里在线 rollout</li>
+        <li>重要性比用序列级（按长度归一），优势按 token 给；裁剪上下界不对称，另加对参考策略的 KL 惩罚</li>
+      </ul></div>
+    <div class="card stage"><div class="sid">稳定手段</div><h4>R3 + IcePOP</h4>
+      <ul>
+        <li>R3（Rollout Routing Replay）用于稳定稀疏 MoE 的 RL 训练，IcePOP 对 rollout 引擎与训练引擎之间的偏差做截断式重要性修正</li>
+        <li>奖励为可验证的序列级信号，原文列出 schema 合法性、转写准确度、说话人归属、时间对齐，并注明 “among others”</li>
+      </ul></div>
+  </div>
+  <div class="formula wide">
+    L<sub>SFT</sub> = −(1/|I<sub>ans</sub>|) · Σ<sub>j∈I_ans</sub> log π<sub>θ</sub>(y<sub>j</sub> | p, H̃(A), y<sub>&lt;j</sub>) <span class="c">// 式 (2)，只监督输出 JSON</span><br>
+    J(θ) = E[ (1/G) Σ<sub>i</sub> (1/L<sub>i</sub>) Σ<sub>t</sub> min( s<sub>i,t</sub>·Â<sub>i,t</sub> , clip(s<sub>i,t</sub>, 1−ε<sub>low</sub>, 1+ε<sub>high</sub>)·Â<sub>i,t</sub> ) ] − β·D<sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>ref</sub>) <span class="c">// 式 (3)</span><br>
+    s<sub>i,t</sub> = sg[s<sub>i</sub>] · π<sub>θ</sub>(o<sub>i,t</sub>) / sg[π<sub>θ</sub>(o<sub>i,t</sub>)] ，s<sub>i</sub> = ( π<sub>θ</sub>(o<sub>i</sub>|q) / π<sub>θ_old</sub>(o<sub>i</sub>|q) )<sup>1/|o<sub>i</sub>|</sup> <span class="c">// 式 (4)，sg 为停止梯度；条件项从略</span>
+  </div>
+
+  <h3 class="wide">RL 前后差多少</h3>
+  <div class="chart-grid wide">
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 206" role="img" aria-label="DER@0.25s ↓">
+<text class="ch-t" x="0" y="15">DER@0.25s ↓</text><text class="ch-src" x="0" y="30">表 2 · 三语料宏平均 · %</text>
+<line class="grid-l" x1="128.0" y1="38" x2="128.0" y2="184"/><text class="ch-ax" x="128.0" y="198" text-anchor="middle">0</text>
+<line class="grid-l" x1="191.3" y1="38" x2="191.3" y2="184"/><text class="ch-ax" x="191.3" y="198" text-anchor="middle">5</text>
+<line class="grid-l" x1="254.7" y1="38" x2="254.7" y2="184"/><text class="ch-ax" x="254.7" y="198" text-anchor="middle">10</text>
+<line class="grid-l" x1="318.0" y1="38" x2="318.0" y2="184"/><text class="ch-ax" x="318.0" y="198" text-anchor="middle">15</text>
+<text class="ch-lbl" x="120" y="56" text-anchor="end">Short · SFT</text><rect class="bar-qi" x="128" y="44" width="137.3" height="15" rx="3"/><text class="ch-val" x="270.3" y="56">10.84</text>
+<text class="ch-lbl" x="120" y="77" text-anchor="end">Short · RL 后</text><rect class="bar-q" x="128" y="65" width="82.7" height="15" rx="3"/><text class="ch-val" x="215.7" y="77">6.53</text>
+<text class="ch-lbl" x="120" y="98" text-anchor="end">Short · MOSS</text><rect class="bar-o" x="128" y="86" width="120.2" height="15" rx="3"/><text class="ch-val" x="253.2" y="98">9.49</text>
+<text class="ch-lbl" x="120" y="129" text-anchor="end">Long · SFT</text><rect class="bar-qi" x="128" y="117" width="169.2" height="15" rx="3"/><text class="ch-val" x="302.2" y="129">13.36</text>
+<text class="ch-lbl" x="120" y="150" text-anchor="end">Long · RL 后</text><rect class="bar-q" x="128" y="138" width="76.4" height="15" rx="3"/><text class="ch-val" x="209.4" y="150">6.03</text>
+<text class="ch-lbl" x="120" y="171" text-anchor="end">Long · MOSS</text><rect class="bar-o" x="128" y="159" width="118.8" height="15" rx="3"/><text class="ch-val" x="251.8" y="171">9.38</text>
+<line class="axis" x1="128" y1="38" x2="128" y2="184"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 206" role="img" aria-label="SOR@0.6s ↑">
+<text class="ch-t" x="0" y="15">SOR@0.6s ↑</text><text class="ch-src" x="0" y="30">表 2 · 三语料宏平均 · %</text>
+<line class="grid-l" x1="128.0" y1="38" x2="128.0" y2="184"/><text class="ch-ax" x="128.0" y="198" text-anchor="middle">0</text>
+<line class="grid-l" x1="175.5" y1="38" x2="175.5" y2="184"/><text class="ch-ax" x="175.5" y="198" text-anchor="middle">25</text>
+<line class="grid-l" x1="223.0" y1="38" x2="223.0" y2="184"/><text class="ch-ax" x="223.0" y="198" text-anchor="middle">50</text>
+<line class="grid-l" x1="270.5" y1="38" x2="270.5" y2="184"/><text class="ch-ax" x="270.5" y="198" text-anchor="middle">75</text>
+<line class="grid-l" x1="318.0" y1="38" x2="318.0" y2="184"/><text class="ch-ax" x="318.0" y="198" text-anchor="middle">100</text>
+<text class="ch-lbl" x="120" y="56" text-anchor="end">Short · SFT</text><rect class="bar-qi" x="128" y="44" width="107.9" height="15" rx="3"/><text class="ch-val" x="240.9" y="56">56.80</text>
+<text class="ch-lbl" x="120" y="77" text-anchor="end">Short · RL 后</text><rect class="bar-q" x="128" y="65" width="160.3" height="15" rx="3"/><text class="ch-val" x="293.3" y="77">84.39</text>
+<text class="ch-lbl" x="120" y="98" text-anchor="end">Short · MOSS</text><rect class="bar-o" x="128" y="86" width="115.5" height="15" rx="3"/><text class="ch-val" x="248.5" y="98">60.80</text>
+<text class="ch-lbl" x="120" y="129" text-anchor="end">Long · SFT</text><rect class="bar-qi" x="128" y="117" width="102.1" height="15" rx="3"/><text class="ch-val" x="235.1" y="129">53.75</text>
+<text class="ch-lbl" x="120" y="150" text-anchor="end">Long · RL 后</text><rect class="bar-q" x="128" y="138" width="161.0" height="15" rx="3"/><text class="ch-val" x="294.0" y="150">84.74</text>
+<text class="ch-lbl" x="120" y="171" text-anchor="end">Long · MOSS</text><rect class="bar-o" x="128" y="159" width="115.4" height="15" rx="3"/><text class="ch-val" x="248.4" y="171">60.73</text>
+<line class="axis" x1="128" y1="38" x2="128" y2="184"/></svg></div>
+<div class="chart-cell"><svg class="chart" viewBox="0 0 360 206" role="img" aria-label="cpWER / cpCER ↓">
+<text class="ch-t" x="0" y="15">cpWER / cpCER ↓</text><text class="ch-src" x="0" y="30">表 2 · 三语料宏平均 · %</text>
+<line class="grid-l" x1="128.0" y1="38" x2="128.0" y2="184"/><text class="ch-ax" x="128.0" y="198" text-anchor="middle">0</text>
+<line class="grid-l" x1="175.5" y1="38" x2="175.5" y2="184"/><text class="ch-ax" x="175.5" y="198" text-anchor="middle">5</text>
+<line class="grid-l" x1="223.0" y1="38" x2="223.0" y2="184"/><text class="ch-ax" x="223.0" y="198" text-anchor="middle">10</text>
+<line class="grid-l" x1="270.5" y1="38" x2="270.5" y2="184"/><text class="ch-ax" x="270.5" y="198" text-anchor="middle">15</text>
+<line class="grid-l" x1="318.0" y1="38" x2="318.0" y2="184"/><text class="ch-ax" x="318.0" y="198" text-anchor="middle">20</text>
+<text class="ch-lbl" x="120" y="56" text-anchor="end">Short · SFT</text><rect class="bar-qi" x="128" y="44" width="168.1" height="15" rx="3"/><text class="ch-val" x="301.1" y="56">17.69</text>
+<text class="ch-lbl" x="120" y="77" text-anchor="end">Short · RL 后</text><rect class="bar-q" x="128" y="65" width="141.8" height="15" rx="3"/><text class="ch-val" x="274.8" y="77">14.93</text>
+<text class="ch-lbl" x="120" y="98" text-anchor="end">Short · MOSS</text><rect class="bar-o" x="128" y="86" width="150.0" height="15" rx="3"/><text class="ch-val" x="283.0" y="98">15.79</text>
+<text class="ch-lbl" x="120" y="129" text-anchor="end">Long · SFT</text><rect class="bar-qi" x="128" y="117" width="179.5" height="15" rx="3"/><text class="ch-val" x="312.5" y="129">18.90</text>
+<text class="ch-lbl" x="120" y="150" text-anchor="end">Long · RL 后</text><rect class="bar-q" x="128" y="138" width="130.0" height="15" rx="3"/><text class="ch-val" x="263.0" y="150">13.68</text>
+<text class="ch-lbl" x="120" y="171" text-anchor="end">Long · MOSS</text><rect class="bar-o" x="128" y="159" width="146.7" height="15" rx="3"/><text class="ch-val" x="279.7" y="171">15.44</text>
+<line class="axis" x1="128" y1="38" x2="128" y2="184"/></svg></div>
+  </div>
+  <div class="chart-legend wide"><span class="l2">dots.scribe（Full SFT，RL 前）</span><span class="l1">dots.scribe（RL 后）</span><span class="l3">MOSS-Transcribe-Diarize（对照）</span></div>
+  <p class="tbl-note wide">三语料宏平均，取自表 2，横轴均从 0 起。看两点：只做 SFT 时三项都落后于 MOSS；从 Short 到 Long，SFT 版变差（DER 10.84 → 13.36），RL 版变好（6.53 → 6.03）。</p>
+
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>六拆分宏平均</th><th>cpWER/cpCER ↓</th><th>DER@0.25s ↓</th><th>ovF1 ↑</th><th>SOR@0.6s ↑</th><th>重复导致的截断</th></tr></thead>
+      <tbody>
+        <tr><td>Full SFT</td><td>18.30</td><td>12.10</td><td>58.70</td><td>55.28</td><td>17 / 2,359</td></tr>
+        <tr class="hl"><td>+ GSPO-token</td><td class="best">14.30</td><td class="best">6.28</td><td class="best">76.00</td><td class="best">84.57</td><td class="best">0 / 2,359</td></tr>
+        <tr><td>变化</td><td>−4.00 pp</td><td>−5.82 pp<span class="src calc">推算</span></td><td>+17.30 pp</td><td>+29.29 pp</td><td>−17</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %，出处 §4.1。</p>
+
+  <div class="card mod wide"><h4>为什么模型会“回避重叠” <span class="tag">§4.1</span></h4>
+    <p>论文的解释是指标不对称。写出一段没把握的重叠发言，边界不准或认错人，DER 会记虚警或混淆，cpWER 还会扣两次（错的人多一段插入，对的人少一段）。干脆不写，最多记一次漏检，而重叠通常只占活跃时间的 8%–25%。只按总体指标优化，模型就会滑向少写重叠的保守解。作者的对策是保留重叠的监督数据，加上同时约束说话人覆盖、边界和文本的奖励。</p></div>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>原文给出的 <span class="tag ok-tag">已披露</span></h4>
+      <ul>
+        <li>两阶段各更新哪些模块、上下文长度 64K<span class="src">§2.4</span></li>
+        <li>SFT 损失的屏蔽范围<span class="src">式 2</span></li>
+        <li>RL 目标函数形式，以及 R3、IcePOP 的使用<span class="src">式 3–4</span></li>
+        <li>四类奖励的名称<span class="src">§2.4</span></li>
+        <li>部署：单卡，BF16 或 FP8，vLLM<span class="src">表 1</span></li>
+      </ul></div>
+    <div class="card mod"><h4>没给的 <span class="tag nd-tag">原文未披露</span></h4>
+      <ul>
+        <li>学习率、batch、优化器、步数、算力与训练时长</li>
+        <li>G、β、ε<sub>low</sub>、ε<sub>high</sub> 的取值，IcePOP 的截断阈值</li>
+        <li>各奖励的公式与权重、优势如何分到 token、RL 数据选择（留待 companion paper）</li>
+        <li>推理延迟、实时率、显存占用</li>
+      </ul></div>
+  </div>
+</section>
+
+<!-- 06 EVAL -->
+<section class="sec" id="eval">
+  <div class="sec-head"><div class="sec-num">06 · EVALUATION</div><h2>评测：三套多人基准，外加单人回归</h2>
+  <p class="sec-intro">双语 Short / Long 会议集、NOTSOFAR-1 官方盲测、自建 OOD 开放域集。除表 2 的 Full SFT 行外，dots.scribe 的多人成绩都来自同一个 checkpoint<span class="src">§4</span>。</p></div>
+
+  <div class="card mod wide"><h4>先看口径 <span class="tag">§3 · 表 2–4 注</span></h4>
+    <ul>
+      <li><b>停顿约定</b>：会议集用 600 ms 约定重新切过参考标注；NOTSOFAR-1 用未改动的官方参考；OOD 按 600 ms 合并。三套的 DER 不能直接横比。</li>
+      <li><b>音频与归一化</b>：模型吃单通道音频，NOTSOFAR-1 为官方单通道赛道；三个会议集取自哪路麦克风<span class="nd">原文未披露</span>。英文用 Whisper normalizer 按词计，中文用 WeText ITN 去标点按字计。NOTSOFAR-1 的盲测用官方 CHiME-8 Whisper normalizer。</li>
+      <li><b>谁测的</b>：表 2–5 的外部基线由作者在统一打分流程下运行；图 6a 里 Pandemonium、SE-DiCoW、VibeVoice-ASR 和 MAI-Transcribe-2、ElevenLabs、gpt-4o 等为<b>引用已发表结果</b>，不是复测<span class="src">§4.2 图 6</span>。</li>
+      <li><b>星号有三种意思</b>：表 2 的 Nemotron* 指用 CTC 回填时间戳后计分；图 1 的 25.7* 是用 cpWER 顶替 tcpWER；图 6a 的 * 指仅支持英文的两阶段系统。结果表里没有 † 记号。</li>
+      <li><b>精度</b>：公开基准用 BF16 权重，OOD 用 FP8 发布版<span class="src">§4</span>。</li>
+      <li><b>缺席的基线</b>：Qwen3.1-ASR-Flash 输入上限 300 秒，Long 的 196 段里有 169 段超限，故不参与 Long 和 NOTSOFAR-1<span class="src">表 2 表 3</span>。</li>
+    </ul></div>
+
+  <h3 class="wide">停顿约定能改变 DER 名次</h3>
+  <figure class="fig card wide" id="fig4">
+    <div class="img-pad"><img src="figures/fig4.png" alt="论文图 4：左为粗标注把 0.85 秒静音并入语音的示意；右为 AMI Short 上参考停顿阈值从原始到 200 ms 时五个系统的 DER 变化折线" loading="lazy"></div>
+    <figcaption><b>同一批预测，只改参考标注的切分阈值。</b>左：人工标注常把句中静音并进语音，边界卡得准的模型反被记漏检。右：AMI Short 上用纯声学 FireRedVAD 逐档收紧，Nemotron 从第 5（24.05%）升到第 1（14.12%），其余四家全部变差。右侧浅红区是阈值小于 500 ms 的范围，两侧 0.25 秒容忍带会相互重叠，把整段停顿盖掉。<span class="from">来源：论文图 4</span></figcaption>
+  </figure>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>AMI Short · DER@0.25s ↓</th><th>原始标注</th><th>600 ms（纯声学）</th><th>400 ms</th><th>200 ms</th><th class="q">600 ms 冻结版（正式口径）</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>dots.scribe</td><td class="best">9.27</td><td class="best">13.11</td><td class="best">14.34</td><td>15.83</td><td class="q best">9.54</td></tr>
+        <tr><td>Qwen3.1-ASR-Flash</td><td>9.41</td><td>16.29</td><td>17.66</td><td>19.27</td><td class="q">10.03</td></tr>
+        <tr><td>MOSS-Transcribe-Diarize</td><td>16.12</td><td>19.30</td><td>20.37</td><td>22.04</td><td class="q">16.39</td></tr>
+        <tr><td>GPT-6.3 Astra</td><td>21.35</td><td>21.62</td><td>22.02</td><td>23.08</td><td class="q">21.31</td></tr>
+        <tr><td>Nemotron-3.5-Transcribe</td><td>24.05</td><td>17.77</td><td>15.54</td><td class="best">14.12</td><td class="q">23.11</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %，前四列来自图 4b 标注，末列来自表 8。作者选 600 ms 的三条理由：语音韵律研究中的停顿分布；它大于 2 × 250 ms 的容忍带；与原始标注对照后名次不变<span class="src">§3.3</span>。注意“600 ms 纯声学”与“冻结版”差别很大（dots.scribe 为 13.11 对 9.54），因为冻结版只在通过文本边界核对的位置切分。</p>
+
+  <h3 class="wide">双语会议：Short 与 Long（表 2 宏平均）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>cp ↓</th><th>tcp@5s ↓</th><th>DER@0.25s ↓</th><th class="q">ovF1 ↑</th><th class="q">SOR@0.6s ↑</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="6">Short · ≤ 60 s · 2,163 段</td></tr>
+        <tr class="hl"><td>dots.scribe</td><td class="best">14.93</td><td class="best">15.13</td><td class="best">6.53</td><td class="q best">76.08</td><td class="q best">84.39</td></tr>
+        <tr><td>Qwen3.1-ASR-Flash</td><td>15.98</td><td>16.36</td><td>7.29</td><td class="q">75.08</td><td class="q">75.86</td></tr>
+        <tr><td>MOSS-Transcribe-Diarize</td><td>15.79</td><td>16.00</td><td>9.49</td><td class="q">62.37</td><td class="q">60.80</td></tr>
+        <tr><td>Nemotron-3.5-Transcribe<sup>*</sup></td><td>25.48</td><td>26.12</td><td>12.52</td><td class="q">67.92</td><td class="q">63.87</td></tr>
+        <tr><td>GPT-6.3 Astra</td><td>17.92</td><td>18.16</td><td>16.95</td><td class="q">32.25</td><td class="q">17.27</td></tr>
+        <tr><td>Gemini 4 Neon</td><td>18.26</td><td>18.75</td><td>17.30</td><td class="q">39.20</td><td class="q">25.66</td></tr>
+        <tr><td>Qwen3.8-Omni-Flash</td><td>30.18</td><td>31.84</td><td>25.82</td><td class="q">29.29</td><td class="q">17.91</td></tr>
+        <tr class="grp"><td colspan="6">Long · 约 10 min · 196 段</td></tr>
+        <tr class="hl"><td>dots.scribe</td><td class="best">13.68</td><td class="best">14.12</td><td class="best">6.03</td><td class="q best">75.92</td><td class="q best">84.74</td></tr>
+        <tr><td>MOSS-Transcribe-Diarize</td><td>15.44</td><td>15.82</td><td>9.38</td><td class="q">60.15</td><td class="q">60.73</td></tr>
+        <tr><td>Nemotron-3.5-Transcribe<sup>*</sup></td><td>45.72</td><td>46.83</td><td>12.64</td><td class="q">68.02</td><td class="q">63.03</td></tr>
+        <tr><td>GPT-6.3 Astra</td><td>17.00</td><td>17.46</td><td>15.51</td><td class="q">34.34</td><td class="q">17.97</td></tr>
+        <tr><td>Gemini 4 Neon</td><td>19.41</td><td>82.30</td><td>45.22</td><td class="q">16.49</td><td class="q">8.67</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox wide"><span class="k-best">该拆分内最佳</span><span class="k-q">重叠指标</span><span>cp / tcp：英文按词、中文按字</span></div>
+  <p class="tbl-note wide">单位 %。* Nemotron 按 CTC 回填时间戳后的输出计分；其不带时间戳的原始文本 cp 宏平均为 Short 23.76、Long 34.43<span class="src">表 2 注</span>。Gemini 4 Neon 在 Long 上 cp 只有 19.41，tcp 却到 82.30，说明文本基本在，时间戳漂了。</p>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig5.png" alt="论文图 5：Short 与 Long 两行、四个指标的分语料柱状图，对比七个系统" loading="lazy"></div>
+    <figcaption><b>分语料看。</b>上排 Short，下排 Long。英文 AMI 最能拉开差距：MOSS 在中文 AliMeeting 上的 SOR 有 81.88–83.23%，到 AMI 只剩 21.88–27.58%。Short 上有四格不是 dots.scribe 最好：AMI 的 ovF1、AliMeeting 的 cpCER 与 tcpCER、AISHELL-4 的 DER。<span class="from">来源：论文图 5，数字据表 2</span></figcaption>
+  </figure>
+
+  <details class="more wide">
+    <summary>表 2 全表：逐语料五项指标<span class="hint">cp / tcp / DER / ovF1 / SOR，%</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table class="cellset">
+          <thead><tr><th>模型</th><th>AMI（EN）</th><th>AliMeeting（ZH）</th><th>AISHELL-4（ZH）</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="4">Short</td></tr>
+            <tr><td>Qwen3.8-Omni-Flash</td><td>30.97 / 33.65 / 30.81 / 14.97 / 6.73</td><td>36.35 / 38.15 / 29.53 / 37.18 / 24.20</td><td>23.21 / 23.71 / 17.11 / 35.71 / 22.80</td></tr>
+            <tr><td>Nemotron-3.5-Transcribe<sup>*</sup></td><td>16.48 / 16.95 / 23.11 / 62.55 / 49.15</td><td>32.91 / 33.75 / 10.36 / 76.60 / 74.37</td><td>27.04 / 27.67 / <b>4.09</b> / 64.61 / 68.09</td></tr>
+            <tr><td>Gemini 4 Neon</td><td>15.10 / 15.39 / 20.68 / 37.00 / 24.79</td><td>23.22 / 24.09 / 19.91 / 42.74 / 25.97</td><td>16.47 / 16.76 / 11.31 / 37.85 / 26.22</td></tr>
+            <tr><td>GPT-6.3 Astra</td><td>15.36 / 15.60 / 21.31 / 30.47 / 17.09</td><td>22.45 / 22.76 / 16.70 / 34.79 / 18.61</td><td>15.94 / 16.13 / 12.83 / 31.49 / 16.11</td></tr>
+            <tr><td>Qwen3.1-ASR-Flash</td><td>15.49 / 16.08 / 10.03 / <b>77.58</b> / 76.61</td><td>17.89 / 18.26 / 7.06 / 82.79 / 80.90</td><td>14.56 / 14.75 / 4.78 / 64.87 / 70.06</td></tr>
+            <tr><td>MOSS-Transcribe-Diarize</td><td>15.46 / 15.69 / 16.39 / 38.72 / 27.58</td><td><b>17.23</b> / <b>17.48</b> / 6.42 / 83.00 / 83.23</td><td>14.68 / 14.84 / 5.67 / 65.40 / 71.58</td></tr>
+            <tr><td>dots.scribe（Full SFT）</td><td>17.49 / 17.82 / 17.57 / 36.25 / 24.55</td><td>20.37 / 20.58 / 9.14 / 76.15 / 73.82</td><td>15.22 / 15.37 / 5.80 / 64.80 / 72.04</td></tr>
+            <tr class="hl"><td>dots.scribe</td><td><b>13.50</b> / <b>13.70</b> / <b>9.54</b> / 73.95 / <b>80.18</b></td><td>17.43 / 17.67 / <b>5.50</b> / <b>85.70</b> / <b>89.03</b></td><td><b>13.85</b> / <b>14.01</b> / 4.54 / <b>68.58</b> / <b>83.97</b></td></tr>
+            <tr class="grp"><td colspan="4">Long</td></tr>
+            <tr><td>Nemotron-3.5-Transcribe<sup>*</sup></td><td>16.14 / 17.22 / 22.98 / 62.79 / 48.73</td><td>60.69 / 61.23 / 9.93 / 77.22 / 75.16</td><td>60.34 / 62.05 / 5.00 / 64.05 / 65.20</td></tr>
+            <tr><td>Gemini 4 Neon</td><td>15.42 / 73.06 / 49.82 / 16.27 / 8.42</td><td>23.96 / 101.32 / 58.10 / 17.70 / 7.64</td><td>18.86 / 72.53 / 27.73 / 15.51 / 9.95</td></tr>
+            <tr><td>GPT-6.3 Astra</td><td>14.31 / 15.05 / 19.86 / 31.48 / 16.91</td><td>19.87 / 20.18 / 14.80 / 36.59 / 19.37</td><td>16.83 / 17.15 / 11.86 / 34.95 / 17.63</td></tr>
+            <tr><td>MOSS-Transcribe-Diarize</td><td>15.63 / 16.25 / 16.80 / 31.85 / 21.88</td><td>15.20 / 15.44 / 5.80 / 81.82 / 81.88</td><td>15.49 / 15.77 / 5.53 / 66.78 / 78.42</td></tr>
+            <tr><td>dots.scribe（Full SFT）</td><td>15.93 / 16.66 / 17.99 / 42.87 / 26.48</td><td>23.80 / 23.97 / 14.19 / 67.61 / 64.47</td><td>16.97 / 17.35 / 7.89 / 64.54 / 70.29</td></tr>
+            <tr class="hl"><td>dots.scribe</td><td><b>12.36</b> / <b>12.98</b> / <b>9.07</b> / <b>74.34</b> / <b>82.00</b></td><td><b>15.09</b> / <b>15.31</b> / <b>4.58</b> / <b>84.67</b> / <b>89.09</b></td><td><b>13.60</b> / <b>14.08</b> / <b>4.44</b> / <b>68.76</b> / <b>83.13</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">粗体为本页按数值标出的单项最佳。* Nemotron 不带时间戳的原始 cp：Short 为 11.93 / 29.41 / 29.95，Long 为 11.46 / 52.76 / 39.07（依次为 AMI / AliMeeting / AISHELL-4）<span class="src">表 2 注</span>。</p>
+    </div>
+  </details>
+
+  <details class="more wide">
+    <summary>表 8 节选：原始标注与 600 ms 冻结版的 DER 拆解<span class="hint">六拆分宏平均</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>模型</th><th>原始 DER</th><th>漏检 / 虚警 / 混淆</th><th class="q">600 ms DER</th><th class="q">漏检 / 虚警 / 混淆</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>dots.scribe</td><td class="best">6.01</td><td>3.83 / 1.24 / 0.94</td><td class="q best">6.28</td><td class="q">3.67 / 1.66 / 0.95</td></tr>
+            <tr><td>MOSS-Transcribe-Diarize</td><td>9.27</td><td>7.41 / 0.82 / 1.04</td><td class="q">9.44</td><td class="q">7.21 / 1.18 / 1.06</td></tr>
+            <tr><td>Nemotron-3.5-Transcribe</td><td>12.86</td><td>11.65 / 0.63 / 0.58</td><td class="q">12.58</td><td class="q">11.16 / 0.84 / 0.59</td></tr>
+            <tr><td>GPT-6.3 Astra</td><td>16.20</td><td>13.78 / 1.09 / 1.33</td><td class="q">16.23</td><td class="q">13.48 / 1.40 / 1.35</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tbl-note">dots.scribe 的优势几乎全在漏检上；虚警是四家里最高的，与“敢写重叠”的取向一致。它在 6 个拆分里 5 个排第一，例外是 AISHELL-4 Short<span class="src">附录 A 表 8</span>。</p>
+    </div>
+  </details>
+
+  <h3 class="wide">CHiME-8 NOTSOFAR-1 官方盲测（表 3）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>系统</th><th class="l">类型</th><th>tcpWER@5s ↓</th><th>cpWER ↓</th><th>DER@0.25s ↓</th><th class="q">ovF1 ↑</th><th class="q">SOR@0.6s ↑</th><th>人数全对率 ↑</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>dots.scribe</td><td class="l">开放 · 端到端 30B-A3B</td><td>23.25</td><td>22.50</td><td class="best">5.43</td><td class="q best">85.19</td><td class="q best">91.90</td><td>83.12</td></tr>
+        <tr><td>GPT-6.3 Astra</td><td class="l">商用多模态</td><td class="best">22.76</td><td class="best">22.12</td><td>12.25</td><td class="q">46.33</td><td class="q">29.57</td><td class="best">96.25</td></tr>
+        <tr><td>Nemotron-3.5-Transcribe</td><td class="l">开放 · 模块化 30B-A4B</td><td>–</td><td>25.68</td><td>6.67</td><td class="q">81.48</td><td class="q">85.41</td><td>77.50</td></tr>
+        <tr><td>MOSS-Transcribe-Diarize</td><td class="l">开放 · 端到端 0.9B</td><td>29.18</td><td>28.20</td><td>11.09</td><td class="q">66.57</td><td class="q">57.48</td><td>60.00</td></tr>
+        <tr><td>Qwen3.8-Omni-Flash</td><td class="l">商用 Omni API</td><td>61.25</td><td>54.91</td><td>40.99</td><td class="q">11.62</td><td class="q">6.44</td><td>47.50</td></tr>
+        <tr><td>Gemini 4 Neon</td><td class="l">商用多模态</td><td>74.27</td><td>25.79</td><td>53.22</td><td class="q">28.92</td><td class="q">19.62</td><td>87.50</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %；160 段，3–7 人。“–” 表示该集上没有 Nemotron 的带时间戳输出<span class="src">表 3 注</span>。</p>
+
+  <figure class="fig card wide">
+    <div class="img-pad"><img src="figures/fig6.png" alt="论文图 6：NOTSOFAR-1 tcpWER 排名条形图、按 3 到 7 人分层的 cpWER 与 DER 折线、四基准 DER 与 SOR 散点图" loading="lazy"></div>
+    <figcaption><b>排名、人数分层、四基准前沿。</b>(a) dots.scribe 23.25%，与两阶段的 Pandemonium + pyannoteAI（23.41%）基本持平。(b) 3–7 人各档 DER 为 3.9 / 3.4 / 6.7 / 3.1 / 10.2%，cpWER 为 20.5 / 16.1 / 25.8 / 17.6 / 33.0%，7 人时明显变难。(c) 四个长音频基准平均：dots.scribe DER 5.88%、SOR 86.53%；GPT-6.3 Astra 为 14.69% 和 20.87%。<span class="from">来源：论文图 6</span></figcaption>
+  </figure>
+
+  <h3 class="wide">一段 8 秒的重叠，四种写法</h3>
+  <div class="card diagram wide">
+    <div class="scroll-x"><svg class="arch" viewBox="0 0 960 340" role="img" aria-label="同一重叠片段的参考标注与三个系统输出的时间线">
+<rect class="tl-row" x="186" y="8" width="770" height="66" rx="8"/>
+<rect class="tl-row" x="186" y="84" width="770" height="66" rx="8"/>
+<rect class="tl-row" x="186" y="160" width="770" height="66" rx="8"/>
+<rect class="tl-row" x="186" y="236" width="770" height="66" rx="8"/>
+<line class="grid-l" x1="263.6" y1="6" x2="263.6" y2="306"/><text class="ch-ax" x="263.6" y="322" text-anchor="middle">105 s</text>
+<line class="grid-l" x1="355.6" y1="6" x2="355.6" y2="306"/><text class="ch-ax" x="355.6" y="322" text-anchor="middle">106 s</text>
+<line class="grid-l" x1="447.6" y1="6" x2="447.6" y2="306"/><text class="ch-ax" x="447.6" y="322" text-anchor="middle">107 s</text>
+<line class="grid-l" x1="539.6" y1="6" x2="539.6" y2="306"/><text class="ch-ax" x="539.6" y="322" text-anchor="middle">108 s</text>
+<line class="grid-l" x1="631.6" y1="6" x2="631.6" y2="306"/><text class="ch-ax" x="631.6" y="322" text-anchor="middle">109 s</text>
+<line class="grid-l" x1="723.6" y1="6" x2="723.6" y2="306"/><text class="ch-ax" x="723.6" y="322" text-anchor="middle">110 s</text>
+<line class="grid-l" x1="815.6" y1="6" x2="815.6" y2="306"/><text class="ch-ax" x="815.6" y="322" text-anchor="middle">111 s</text>
+<line class="grid-l" x1="907.6" y1="6" x2="907.6" y2="306"/><text class="ch-ax" x="907.6" y="322" text-anchor="middle">112 s</text>
+<text class="dg-t" x="0" y="38">参考标注</text><text class="dg-s" x="0" y="56">重叠 1.52 s</text>
+<rect class="tl-ov" x="351.0" y="10" width="94.8" height="62"/>
+<rect class="tl-ov" x="594.8" y="10" width="13.8" height="62"/>
+<rect class="tl-ov" x="643.6" y="10" width="31.3" height="62"/>
+<rect class="tl-p1" x="213.9" y="51" width="44.2" height="14" rx="4"/>
+<rect class="tl-p3" x="339.0" y="33" width="269.6" height="14" rx="4"/>
+<rect class="tl-p0" x="351.0" y="15" width="94.8" height="14" rx="4"/>
+<rect class="tl-p1" x="594.8" y="51" width="336.7" height="14" rx="4"/>
+<rect class="tl-p3" x="643.6" y="33" width="31.3" height="14" rx="4"/>
+<text class="dg-t" x="0" y="114">dots.scribe</text><text class="dg-s" x="0" y="132">重叠 1.60 s</text>
+<rect class="tl-ov" x="402.5" y="86" width="55.2" height="62"/>
+<rect class="tl-ov" x="595.7" y="86" width="92.0" height="62"/>
+<rect class="tl-p1" x="209.3" y="127" width="64.4" height="14" rx="4"/>
+<rect class="tl-p0" x="344.6" y="91" width="113.2" height="14" rx="4"/>
+<rect class="tl-p3" x="402.5" y="109" width="285.2" height="14" rx="4"/>
+<rect class="tl-p1" x="595.7" y="127" width="337.6" height="14" rx="4"/>
+<text class="dg-t" x="0" y="190">GPT-6.3 Astra</text><text class="dg-s" x="0" y="208">重叠 0.00 s</text>
+<rect class="tl-p0" x="349.2" y="167" width="69.9" height="14" rx="4"/>
+<rect class="tl-p3" x="420.0" y="185" width="178.5" height="14" rx="4"/>
+<rect class="tl-p1" x="605.8" y="203" width="316.5" height="14" rx="4"/>
+<text class="dg-t" x="0" y="266">MOSS-Transcribe-Diarize</text><text class="dg-s" x="0" y="284">重叠 0.00 s</text>
+<rect class="tl-p0" x="350.1" y="243" width="84.6" height="14" rx="4"/>
+<rect class="tl-p3" x="437.5" y="261" width="162.8" height="14" rx="4"/>
+<rect class="tl-p1" x="603.1" y="279" width="324.8" height="14" rx="4"/>
+</svg></div>
+    <p class="scroll-hint">← 手机上可左右滑动查看 →</p>
+    <div class="legend-sp"><span>“Yeah.” / “But do you think…” 的说话人</span><span class="p0">“Right, okay.” 的说话人</span><span class="p3">“If you come to a meeting…” 的说话人</span><span class="ov">多人同时说话</span></div>
+    <div class="cap">本页按表 9 的区间数据绘制，非论文原图；颜色按发言内容对应，不按各系统自己的编号。片段为 NOTSOFAR-1 的 MTG_32020_sc_plaza_0，104.4–112.3 秒。GPT-6.3 Astra 和 MOSS 的主要词句都对，但漏了开头的 “Yeah.”，并把边界排成首尾相接，重叠为 0<span class="src">附录 C 表 9</span>。</div>
+  </div>
+
+  <h3 class="wide">OOD 开放域（表 4、表 5）</h3>
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>模型</th><th>DER ↓</th><th>漏检 / 虚警 / 混淆</th><th class="q">ovF1 ↑</th><th class="q">SOR@0s ↑</th><th>中文 DER ↓</th><th>英文 DER ↓</th><th>中文 CER / cpCER ↓</th><th>英文 WER / cpWER ↓</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>dots.scribe</td><td class="best">16.28</td><td><b>4.40</b> / 3.86 / 8.01</td><td class="q best">69.54</td><td class="q best">68.90</td><td class="best">20.27</td><td class="best">7.71</td><td><b>16.01</b> / 33.86</td><td>17.87 / <b>15.42</b></td></tr>
+        <tr><td>Nemotron-3.5-Transcribe</td><td>18.23</td><td>9.80 / 2.42 / 6.01</td><td class="q">64.26</td><td class="q">46.69</td><td>23.07</td><td>7.85</td><td>39.03 / 59.41</td><td>37.23 / 38.17</td></tr>
+        <tr><td>MOSS-Transcribe-Diarize</td><td>19.31</td><td>11.52 / <b>2.29</b> / <b>5.50</b></td><td class="q">25.65</td><td class="q">12.07</td><td>21.35</td><td>14.94</td><td>19.31 / <b>32.15</b></td><td><b>17.78</b> / 20.78</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %。DER 与重叠在 133 段上算，转写只在 93 段上算（中文 35、英文 58）。这里用 <b>SOR@0s</b>：去掉 0.6 秒下限，所有重叠事件都计入，不能与前面的 SOR@0.6s 横比<span class="src">§3.2</span>。不做合并的原始 DER 依次为 dots.scribe 16.39、Nemotron 17.63、MOSS 18.95<span class="src">表 4 注</span>。</p>
+
+  <div class="tbl-wrap wide">
+    <table>
+      <thead><tr><th>场景大类 · DER@0.25s ↓</th><th>段数</th><th>MOSS</th><th>Nemotron-3.5</th><th>dots.scribe</th></tr></thead>
+      <tbody>
+        <tr><td>访谈、播客、现场报道</td><td>32</td><td>13.92</td><td>11.83</td><td class="best">9.04</td></tr>
+        <tr><td>公共事务、辩论、听证</td><td>30</td><td>15.49</td><td>9.85</td><td class="best">8.68</td></tr>
+        <tr><td>未标场景的开放域</td><td>25</td><td>12.61</td><td>7.96</td><td class="best">7.84</td></tr>
+        <tr class="hl"><td>综艺与群像剧</td><td>19</td><td class="best">36.92</td><td>46.21</td><td>43.53</td></tr>
+        <tr><td>社交游戏与生活 vlog</td><td>12</td><td>25.71</td><td>21.78</td><td class="best">20.63</td></tr>
+        <tr><td>体育与电竞解说</td><td>7</td><td>14.21</td><td>13.99</td><td class="best">10.04</td></tr>
+        <tr><td>舞台喜剧与即兴</td><td>5</td><td>20.23</td><td>21.01</td><td class="best">14.68</td></tr>
+        <tr><td>学术、课堂、工作讨论</td><td>3</td><td>4.56</td><td>6.15</td><td class="best">1.11</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">单位 %，出处表 5；大类内按段数加权各场景 DER。快切综艺是唯一输给基线的大类，论文归因于短促画外音和突然切镜造成的说话人混淆<span class="src">§4.3</span>。最后三类只有 3–7 段，差距参考价值有限。</p>
+
+  <div class="grid2 wide">
+    <div class="card mod"><h4>输入变长会不会拖累 <span class="tag">§4.3</span></h4><p>把 71 段原片两侧补上同源音频，凑成 2–10 分钟输入，<b>只在原片段上计分</b>。从原片到 10 分钟，dots.scribe 的 DER 从 9.66% 降到 8.83%，MOSS 和 Nemotron 分别变差 0.51 和 0.94 pp。截断次数为 0，对照为 9 和 32。</p></div>
+    <div class="card mod"><h4>单人语音会不会多认出人 <span class="tag">表 6</span></h4><p>17,735 句单人语音用多人 JSON prompt 跑，JSON 合法率 100.0%，误分成多人的比例 0.35%。误分主要在 LibriSpeech（0.61% / 1.40%），多是一人分饰多角的对白；两个中文集均为 0.04%。</p></div>
+  </div>
+
+  <details class="more wide">
+    <summary>表 6：同一 checkpoint 的两种 prompt<span class="hint">WER / CER，%</span></summary>
+    <div class="body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>测试集</th><th>句数</th><th>指标</th><th>纯 ASR prompt</th><th>Diarizer JSON prompt</th><th>判为 1 人</th><th>误分 ≥ 2 人</th></tr></thead>
+          <tbody>
+            <tr><td>LibriSpeech test-clean</td><td>2,620</td><td>WER</td><td>1.54</td><td>1.56</td><td>99.39%</td><td>0.61%</td></tr>
+            <tr><td>LibriSpeech test-other</td><td>2,939</td><td>WER</td><td>3.44</td><td>3.11</td><td>98.60%</td><td>1.40%</td></tr>
+            <tr><td>AISHELL-1 test</td><td>7,176</td><td>CER</td><td>1.56</td><td>1.68</td><td>99.96%</td><td>0.04%</td></tr>
+            <tr><td>AISHELL-2 test</td><td>5,000</td><td>CER</td><td>2.61</td><td>2.73</td><td>99.96%</td><td>0.04%</td></tr>
+            <tr class="hl"><td>合计</td><td>17,735</td><td>–</td><td>–</td><td>–</td><td>99.65%</td><td>0.35%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- 07 NOVEL -->
+<section class="sec" id="novel">
+  <div class="sec-head"><div class="sec-num">07 · WHAT'S NEW</div><h2>新在哪</h2>
+  <p class="sec-intro">GSPO、R3、IcePOP 和 FastMSS 式编排都来自已有工作，端到端 Speech-LLM 做 SA-ASR 也有先例。以下四点是能在本文里核对到的增量。</p></div>
+  <div class="novel wide">
+    <div class="card nv"><h4>用原生数字当时间锚，并做了三组对照</h4><p>每 2 秒插入一个普通数字 token，不扩词表，也不改输出头。</p><p class="why">可核对：表 7。AMI Long 上 DER 比无标记低 7.96 pp，比特殊 token 低 1.94 pp<span class="src">§4.5</span>。</p></div>
+    <div class="card nv"><h4>把“回避重叠”单独拿出来量</h4><p>在 DER 和 cpWER 之外加 ovF1 与 SOR@0.6s，让少写重叠的模型无处可藏。</p><p class="why">可核对：表 3。GPT-6.3 Astra 的 tcpWER 最低，SOR@0.6s 只有 29.57%。</p></div>
+    <div class="card nv"><h4>把停顿约定写成评测协议的一部分</h4><p>说明参考标注的切分习惯能让 DER 名次翻转，并公布 600 ms 冻结参考、Short / Long 配对拆分和评测脚本，同时附上原始标注下的成绩。</p><p class="why">可核对：图 4b、表 8、§3.1。</p></div>
+    <div class="card nv"><h4>把 GSPO-token 用在 64K 上下文的 MoE 语音转写上</h4><p>给出 RL 前后同一套数据上的完整对照，重叠召回提升最大。</p><p class="why">可核对：表 2 的 Full SFT 行，SOR@0.6s 55.28% → 84.57%。但奖励设计未公开，目前无法复现。</p></div>
+  </div>
+</section>
+
+<!-- 08 IMPLICATIONS -->
+<section class="sec" id="impl">
+  <div class="impl-wrap wide">
+    <div class="sec-num">08 · FOR IMAGE-EDIT DATA / EVAL / CAPTION</div>
+    <h2>对图像编辑数据、评测与 caption 的启示</h2>
+    <p class="sec-intro">这是一篇语音论文，但“多个实体、各有边界、彼此重叠”与多主体编辑、区域 caption 是同一类问题。每条先写论文怎么做，灰底框里的都是<b>迁移建议，不是论文内容</b>。</p>
+
+    <div class="impl-group">数据构建</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">D1</span>先冻结“剧本”，再花 GPU 渲染</h4>
+        <p class="paper">论文：Track A 把文本侧的写剧本与 GPU 侧的语音合成拆开，剧本经独立的语义审查后进入不可变的对话池<span class="src">§2.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑数据也拆成两步：先产出“源图 + 改哪里 + 改成什么 + 哪些必须不变”的编辑计划，审过、去重、冻结并编号，再送去生成目标图。换生成模型时复用同一批计划，质量变化就能归因到模型。</p></div>
+      <div class="impl"><h4><span class="ix">D2</span>难度做成可控的档位</h4>
+        <p class="paper">论文：音色相似度分档抽样，重叠分 O0–O3，噪声分 N0–N3，人数覆盖 2–12<span class="src">§2.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给编辑样本打显式难度档：主体间外观相似度（同款衣服、双胞胎脸）、主体互相遮挡的程度、编辑区域占比、画面人数。按档设配额，也按档出评测分，不要只报一个总均值。</p></div>
+      <div class="impl"><h4><span class="ix">D3</span>模型合成与真实拼接互补</h4>
+        <p class="paper">论文：Track A 保证语义连贯和可控，Track B 用真实单人语句补自然声学和节奏，两轨共用一道确定性质量门<span class="src">§2.3 图 3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑对同样走两轨：模型生成的编辑对覆盖语义，真实素材合成（抠图粘贴、反向移除）保证真实纹理与精确 mask。两轨过同一套规则检查：尺寸对齐、非编辑区差异、指令字段齐全、源图不跨训练 / 评测划分。论文没有分轨消融，两轨占比要自己做实验定。</p></div>
+      <div class="impl"><h4><span class="ix">D4</span>后加退化，不动标签</h4>
+        <p class="paper">论文：背景噪声在 RIR 之后混入，先排除含语音或音乐的噪声片段，标签时间保持不变<span class="src">§2.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给源图加压缩、噪点、暗光等退化时，放在流水线最后一步，并确认退化不会改变 mask 和指令的真值。源图与目标图是同步退化还是只退化源图，写进样本元数据，否则模型会学成“顺手修复画质”。</p></div>
+    </div>
+
+    <div class="impl-group">评测与奖励</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">E1</span>给“少做少错”单独设指标</h4>
+        <p class="paper">论文：漏写重叠最多记一次漏检，写错却会多处扣分，模型因此倾向回避；作者用 ovF1 和 SOR@0.6s 把它量出来<span class="src">§3.2 §4.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑里的对应现象是“几乎不改图”，这样保真分很高。把每条指令拆成若干原子要求，单报<b>编辑执行召回率</b>，并与非编辑区保真度并列；多主体指令再单报“每个目标都改到”的比例。</p></div>
+      <div class="impl"><h4><span class="ix">E2</span>先冻结参考约定，再比模型</h4>
+        <p class="paper">论文：同一批预测，仅改停顿阈值，AMI Short 的第一名就换人；作者冻结 600 ms 约定，并同时公布原始标注下的 DER<span class="src">图 4b 表 8</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑评测里的等价物是 mask 膨胀几个像素、缩放到多大再算 LPIPS、裁判模型的 prompt。对这些参数做一次扫描，看名次是否翻转；翻转就把约定写死并版本化，报告里同时给原始口径和规范口径。</p></div>
+      <div class="impl"><h4><span class="ix">E3</span>加长上下文，只对原目标计分</h4>
+        <p class="paper">论文：给原片段两侧补同源音频到 2–10 分钟，只在原片段上算 DER，用来分离“输入变长”的影响<span class="src">§4.3</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>测多图参考或多轮编辑时照此设计：同一个编辑目标，逐步加入无关参考图或历史轮次，只评原目标。分数下降就是上下文干扰，与任务本身的难度分得开。</p></div>
+      <div class="impl"><h4><span class="ix">E4</span>奖励同时管“做了”和“做对”</h4>
+        <p class="paper">论文：奖励覆盖格式合法、转写准确、说话人归属和时间对齐；表 2 保留了 RL 前的 Full SFT 行，SOR@0.6s 由 55.28% 升到 84.57%<span class="src">§2.4 §4.1</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>编辑 RL 的奖励至少包含执行、归属（改对了哪个主体）、非编辑区保持三项，任何一项单独上都可能养出回避或过度编辑。发布报告时固定保留 SFT 对照行，才看得清 RL 贡献了什么。</p></div>
+    </div>
+
+    <div class="impl-group">caption / 结构化标注</div>
+    <div class="impl-grid">
+      <div class="impl"><h4><span class="ix">C1</span>实体编号规则写死，重叠照实写</h4>
+        <p class="paper">论文：说话人按首次可辨认的发言编号，人数字段必须与实际条目一致；重叠写成多条相交记录，禁止改时间戳来消除重叠<span class="src">附录 B</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>多主体 caption 用固定顺序给实体编号（例如按框中心从左到右），每个实体一条记录，框允许相交；另设 <code>entity_count</code>，与条目数做自动校验。编辑指令再引用同一套编号，避免“左边那个人”这类歧义。</p></div>
+      <div class="impl"><h4><span class="ix">C2</span>坐标优先用原生数字</h4>
+        <p class="paper">论文：数字时间标记优于随机初始化的特殊 token，后者让短音频 cpWER 从 21.85% 升到 23.19%<span class="src">表 7</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>让 VLM 输出区域坐标或读取网格位置时，先试普通数字文本，再考虑新增位置 token；对照实验除了 grounding 精度，还要看普通 caption 有没有退化。</p></div>
+      <div class="impl"><h4><span class="ix">C3</span>结构化输出要测“凭空多出来的实体”</h4>
+        <p class="paper">论文：用多人 JSON prompt 跑 17,735 句单人语音，报 JSON 合法率 100.0%、误分率 0.35%，并与纯文本 prompt 对比<span class="src">表 6</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>给结构化 caption 模型配一组单主体图和空场景图，统计多报实体的比例和 JSON 合法率；再用同一模型的自由文本 caption 做对照，确认结构化没有牺牲描述质量。</p></div>
+      <div class="impl"><h4><span class="ix">C4</span>人工标注留给最难自动化的部分</h4>
+        <p class="paper">论文：全流程只有公开多人语料用人工标注，其余靠合成的精确标签或无人工转写的数据<span class="src">§2.4</span>。</p>
+        <p class="do"><b>迁移建议，不是论文内容：</b>把人工预算集中在真实多主体、遮挡、细粒度归属的样本上，简单 caption 交给模型。数据卡里逐源写明“人工 / 合成真值 / 模型伪标”，论文没写清大规模语料的标签来源，这一点不要照学。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">09 · LIMITATIONS &amp; DOUBTS</div><h2>局限与存疑</h2>
+  <p class="sec-intro">先列影响结论可信度的，再列口径和文字上的不一致。</p></div>
+  <ul class="limits wide">
+    <li class="key"><b>决定性的一步没公开。</b>Full SFT 六拆分 DER 为 12.10%，差于 MOSS 的 9.44%；加 RL 后才到 6.28%<span class="src">§4.1 表 8</span>。而奖励设计、优势构造和 RL 数据选择都推给 companion paper，G、β、裁剪阈值也没给<span class="src">§2.4</span>。</li>
+    <li class="key"><b>数据规模与配比未披露。</b>三类来源的时长、条数、比例，合成两轨的产量，大规模语料的标签来源，自动整理多人录音的出处，都没有写<span class="src">§2.4</span>。</li>
+    <li class="key"><b>“长音频更稳”归因存疑。</b>正文把 Long 优于 Short 归因于数字时间标记锚定了全局时间<span class="src">§4.1</span>。但 Full SFT 用的是同一种标记，Long 反而更差：DER 10.84 → 13.36，cp 17.69 → 18.90<span class="src">表 2</span>。</li>
+    <li><b>消融偏少。</b>只有时间标记做了对照，且是小规模 SFT、只测英文 AMI<span class="src">表 7</span>。双轨合成数据、R3、IcePOP、KL 惩罚、奖励各项都没有单独消融。</li>
+    <li><b>“Long 上各语料每项第一”有前提。</b>表 2 的 Nemotron 用 CTC 回填输出计分。按表注里不带时间戳的原始文本，它的 AMI cpWER 为 Short 11.93%、Long 11.46%，都低于 dots.scribe 的 13.50% 和 12.36%<span class="src">§4.1 表 2 注</span>。</li>
+    <li><b>图 5 题注比表格强。</b>题注写 dots.scribe 在转写、分离、重叠指标上全面领先，但 Short 上有四格落后：AMI ovF1（73.95 对 Qwen3.1 的 77.58），AliMeeting cpCER 和 tcpCER（17.43 / 17.67 对 MOSS 的 17.23 / 17.48），AISHELL-4 DER（4.54 对 Nemotron 的 4.09）<span class="src">表 2</span>。</li>
+    <li><b>600 ms 口径的具体做法影响很大。</b>同为 600 ms，纯声学切分下 dots.scribe 在 AMI Short 为 13.11%，冻结版为 9.54%<span class="src">图 4b</span>。附录 A 说名次在原始与冻结版之间不变；在图 4b 的纯声学 600 ms 下，第 3–5 名是变了的，第一名不变。</li>
+    <li><b>OOD 上 600 ms 合并拉大了领先。</b>dots.scribe 对 Nemotron 的 DER 优势由原始口径的 1.24 pp 变为 1.95 pp<span class="src calc">推算</span>，两种口径下名次相同<span class="src">表 4</span>。</li>
+    <li><b>OOD 对照不全，“每列第一”只对主列成立。</b>表 4 只比了两个开放模型，没有商用 API。dots.scribe 的漏检最低，但虚警（3.86）和混淆（8.01）都是三家最高<span class="src">表 4</span>。其英文 cpWER（15.42）低于不分说话人的 WER（17.87），原文没有解释。</li>
+    <li><b>主基准与训练同源。</b>AMI、AliMeeting、AISHELL-4、NOTSOFAR-1 的官方训练划分都进了训练<span class="src">§2.4</span>。录音和说话人已隔离，但仍出自同一批语料；各基线是否用过这些训练集，原文没有说明。</li>
+    <li><b>12 人以上、25–30 分钟没有成绩支撑。</b>摘要称可外推到 12+ 人和约 25–30 分钟；报告中给出人数的测试最多 7 人，最长输入约 11.9 分钟<span class="src">§3.1</span>。作者也承认人数更多时精度下降<span class="src">§5</span>。</li>
+    <li><b>“单人能力没退化”缺一个对照。</b>表 6 比的是同一 checkpoint 的两种 prompt，没有列出微调前 Qwen3-Omni 的成绩，因此只能说明 JSON prompt 几乎无损<span class="src">§4.4</span>。</li>
+    <li><b>定性样例按自家指标未必算召回。</b>表 9 中参考的第一段重叠为 105.95–106.98（1.03 s），dots.scribe 预测的重叠从 106.51 开始，只覆盖约 46%<span class="src calc">推算</span>，低于 SOR@0.6s 要求的一半。总重叠时长接近（1.60 对 1.52 s）不等于位置对齐<span class="src">表 9 式 8</span>。</li>
+    <li><b>API 上限说法不一致。</b>图 5 注称 Qwen3.1-ASR 与 Qwen3.8-Omni 都因超过 300 秒上限而略去 Long；表 3 却给出 Qwen3.8-Omni-Flash 在 355–489 秒会议上的成绩<span class="src">图 5 表 3</span>。</li>
+    <li><b>“Long”的长度写法不一。</b>图 5 标 “10+ min”，正文为约 10 分钟、均长 588.6 秒；按“169/196 段超过 300 秒上限”，还有 27 段不超过 5 分钟<span class="src calc">推算</span><span class="src">§3.1 表 2 注</span>。另外，“tcp 与 cp 差距在 0.44 pp 以内”是宏平均，AMI Long 单看为 0.62 pp<span class="src calc">推算</span>。</li>
+    <li><b>工程信息缺失。</b>模型许可证未写；没有延迟、实时率、显存；AMI、AliMeeting、AISHELL-4 评测用的是哪路麦克风也没说明。</li>
+    <li><b>作者自述的局限。</b>声音相近或多人热闹场景下混淆增加；远场人数估计不如头部商用系统；紧凑轮次的边界比帧级分离器粗；只支持离线，仅中英文<span class="src">§5</span>。</li>
+  </ul>
+</section>
+
+<!-- 10 FIGS -->
+<section class="sec" id="figs">
+  <div class="sec-head"><div class="sec-num">10 · INDEX</div><h2>图表索引</h2></div>
+  <div class="tbl-wrap wide">
+    <table class="idx-table wrap">
+      <thead><tr><th>编号</th><th>页码</th><th class="l">内容</th><th class="l">本页位置</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">论文原图</td></tr>
+        <tr><td>图 1</td><td>p.1</td><td>任务示意与五系统总成绩</td><td><a href="#">页首</a></td></tr>
+        <tr><td>图 2</td><td>p.3</td><td>架构：2 秒音频块与数字时间标记交错</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>图 3</td><td>p.6</td><td>双轨合成多人数据流水线与质量门</td><td><a href="#data">数据</a></td></tr>
+        <tr><td>图 4</td><td>p.11</td><td>停顿约定对 DER 名次的影响</td><td><a href="#fig4">评测</a></td></tr>
+        <tr><td>图 5</td><td>p.13</td><td>Short / Long 分语料四项指标</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>图 6</td><td>p.14</td><td>NOTSOFAR-1 排名、人数分层、四基准前沿</td><td><a href="#eval">评测</a></td></tr>
+        <tr class="grp"><td colspan="4">论文表格</td></tr>
+        <tr><td>表 1</td><td>p.4</td><td>架构与系统规格</td><td><a href="#glance">速览</a>、<a href="#arch">架构</a></td></tr>
+        <tr><td>表 2</td><td>p.12</td><td>双语会议 Short / Long 主表</td><td><a href="#eval">评测</a>（宏平均 + 全表折叠）</td></tr>
+        <tr><td>表 3</td><td>p.14</td><td>NOTSOFAR-1 官方盲测</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 4</td><td>p.15</td><td>OOD 总体成绩</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 5</td><td>p.16</td><td>OOD 八大类 DER</td><td><a href="#eval">评测</a></td></tr>
+        <tr><td>表 6</td><td>p.17</td><td>单人 ASR 回归与误分率</td><td><a href="#eval">评测 · 折叠</a></td></tr>
+        <tr><td>表 7</td><td>p.17</td><td>时间标记方案对照</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>表 8</td><td>p.24</td><td>原始标注与 600 ms 冻结版的 DER 拆解</td><td><a href="#eval">评测 · 折叠</a>（六拆分宏平均）</td></tr>
+        <tr><td>表 9</td><td>p.26</td><td>重叠片段逐字对比</td><td><a href="#eval">评测</a>（重绘为时间线）</td></tr>
+        <tr class="grp"><td colspan="4">本页自绘</td></tr>
+        <tr><td>示意</td><td>—</td><td>三种时间标记排法；64K 上下文中音频的占用</td><td><a href="#arch">架构</a></td></tr>
+        <tr><td>柱状图</td><td>—</td><td>RL 前后与 MOSS 的 cp / DER / SOR（据表 2）</td><td><a href="#train">训练配方</a></td></tr>
+        <tr><td>时间线</td><td>—</td><td>同一重叠片段的四种输出（据表 9）</td><td><a href="#eval">评测</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note wide">页码为 arXiv v1 PDF 中图表题注所在页。</p>
+</section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    本文基于 <a href="https://arxiv.org/abs/2612.37240" target="_blank" rel="noopener">dots.scribe Technical Report（arXiv:2612.37240）</a> v1（2026-12-22）全文。文中数字均来自原文；标注 <span class="src calc">推算</span> 的为本页自行计算；「迁移建议」为本页观点，不是论文内容。论文图片版权归原作者所有。<br>
+    <a href="../../../index.html" class="site-nav-back">← 返回 前沿模型技术报告</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

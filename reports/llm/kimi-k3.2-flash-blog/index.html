@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Kimi K3.2 Flash · 前沿模型技术报告</title>
+<meta name="description" content="Moonshot AI《Kimi K3.2 Flash Tech Blog》中文短记：2026-12-22 发布；K3 系列首个 Flash 模型，主打速度与成本，1M 上下文，原生图像与视频输入。整理官方评测表、价格与自述局限。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（官方博客）</div>
+    <h1>【短记】Kimi K3.2 Flash<span class="sub">Kimi K3.2 Flash Tech Blog</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Moonshot AI（Kimi）</b></span>
+      <span>博客日期 <b>2026-12-22</b></span>
+      <span>同系列参照 <b>Kimi K3.1 Pro</b></span>
+      <span>类型 <b>官方博客 · 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Moonshot AI 在 2026 年 12 月 22 日发布 <b>Kimi K3.2 Flash</b>，K3 系列的首个 Flash 模型，官方说法是「第一次尝试做一个更小、侧重速度与成本效率的模型」<span class="src">正文 · 开头</span>。它有 <b>1M 上下文</b>，原生支持<b>图像和视频输入</b><span class="src">正文 · 开头</span>；API 定价为每 1M token 输入 $0.3、输出 $1.2<span class="src">博客图片：Pricing</span>。官方评测表里，它在多数项目上高于 DeepSeek-V4.1-Flash-1214 和 MiniMax M4，在多数项目上低于 GPT 6.2 Sol 和 Claude Opus 5.5<span class="src">博客图片：Benchmark results</span>；博客也直说更难的任务仍是 K3.1 Pro 更强<span class="src">正文 · 开头</span>。架构、参数量、训练数据与训练配方均未披露。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">官方博客 · 短记</span>
+      <span class="badge">1M 上下文</span>
+      <span class="badge">原生图像 / 视频输入</span>
+      <span class="badge">参数 / 架构：原文未披露</span>
+      <span class="badge">开放权重：预告未来几周 · 许可证：原文未披露</span>
+      <span class="badge">输入 $0.3 / 输出 $1.2（每 1M token）</span>
+    </div>
+    <div class="links">
+      <a href="https://www.kimi.com/blog/kimi-k3-2-flash" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方博客</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#bench">评测对照</a></li>
+    <li><a href="#access">定位、可用性与价格</a></li>
+    <li><a href="#usage">用法与自述局限</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自官方博客；<span class="src">出处</span> 标博客正文的小节名（「开头」指第一个小标题之前的段落）或博客图片名。本页没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">官方博客 / 短记</div><div class="stat-sub">发布介绍加一张评测表、一张价格表，不是技术报告</div><span class="src">博客全文</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-22</div><div class="stat-sub">博客页面标注的发布日期</div><span class="src">datePublished</span></div>
+    <div class="card stat"><div class="stat-k">定位</div><div class="stat-num sm">首个 Flash 模型</div><div class="stat-sub">更小，侧重速度与成本，面向日常使用</div><span class="src">正文 · 开头</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 输入模态</div><div class="stat-num sm">1M · 图像 + 视频</div><div class="stat-sub">原生支持图像与视频输入；分辨率、时长上限未披露</div><span class="src">正文 · 开头</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数 / 训练</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">只说「更小」，没说多小，也没说相对谁</div><span class="src">博客全文</span></div>
+    <div class="card stat"><div class="stat-k">价格（每 1M token）</div><div class="stat-num sm">$0.3 / $1.2</div><div class="stat-sub">输入 / 输出；命中缓存的输入 $0.006，比未命中低 98%</div><span class="src">博客图片：Pricing</span><span class="src">正文 · Pricing</span></div>
+    <div class="card stat"><div class="stat-k">可用性</div><div class="stat-num sm">产品内已上线</div><div class="stat-sub">Kimi.ai、Kimi App、Kimi Work、Kimi Code；API 待开放</div><span class="src">正文 · Availability</span></div>
+    <div class="card stat"><div class="stat-k">权重 / 许可证</div><div class="stat-num sm">预告未来几周开放</div><div class="stat-sub">许可证：原文未披露</div><span class="src">正文 · 开头</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>K3 系列第一次出 Flash 档</h3><p>博客的由头是 K3 发布后很多用户想要更快、更便宜的日常模型。K3.2 Flash 主打大批量任务（文档处理、信息抽取、分类）和对延迟敏感的场景（实时助手、浏览器操作）。<span class="src">正文 · 开头</span><span class="src">正文 · Everyday Use Cases</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>对 DeepSeek 与 MiniMax：多数项目更高</h3><p>相对 DeepSeek-V4.1-Flash-1214，只有 Terminal-Bench 4.1（60.6 vs 61.1）、Kimi Science-Index（53.2 vs 54.0）、OSWorld v2.1（82.1 vs 83.3）、Kimi Expert Bench（41.7 vs 42.2）更低；相对 MiniMax M4，只有 HLE-Diamond（39.0 vs 43.7）更低。<span class="src">博客图片：Benchmark results</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>不带工具的看图题，比 DeepSeek、MiniMax 高出一截</h3><p>不带 Python 工具时，Chartography 59.6，DeepSeek-V4.1-Flash-1214 为 24.6、MiniMax M4 为 28.6；ZeroBench_main（avg@5/pass@5）31.8 / 40.0，另两家为 16.0 / 26.0 和 16.6 / 28.0。GPT 6.2 Sol 仍更高（76.6；40.0 / 50.0）。带上 Python 后差距收窄：Chartography 88.4，DeepSeek 83.6、MiniMax 77.4。<span class="src">博客图片：Benchmark results</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>更难的任务仍看 K3.1 Pro，和其他前沿模型也有差距</h3><p>这两点都是博客自己写的。官方推荐的搭配是 K3.1 Pro 做编排、K3.2 Flash 做并行子 agent。表里和前沿模型差得多的有 BenchCAD 2.1（42.3，GPT 6.2 Sol 73.1）、SWE-Marathon v1.2（48.3，Claude Opus 5.5 72.5）、OWE Bench（21.7，GPT 6.2 Sol 59.3）、HLE-Diamond（39.0，Claude Opus 5.5 67.9）。<span class="src">正文 · 开头</span><span class="src">正文 · Everyday Use Cases</span><span class="src">博客图片：Benchmark results</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>成绩全在 max 档，官方却不建议日常用 Max</h3><p>表注写明所有结果都用 max reasoning effort；自述局限又说 Max 下容易想太多，日常建议 Low 或 High。Low / High 档的分数、各档 token 消耗，原文未披露。<span class="src">博客图片：Benchmark results</span><span class="src">正文 · Known Limitations</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>主打速度，但没有速度数字</h3><p>博客把速度当卖点，并推荐用在延迟敏感的场景，但没有给出 tokens/s、首 token 延迟或与 K3.1 Pro 的速度对比；能核对的只有价格。<span class="src">正文 · 开头</span><span class="src">正文 · Everyday Use Cases</span><span class="src">博客图片：Pricing</span></p></div>
+  </div>
+</section>
+
+<!-- 03 评测对照 -->
+<section class="sec" id="bench">
+  <div class="sec-head"><div class="sec-num">03 · BENCHMARKS</div><h2>评测对照：官方 Benchmark results 表</h2></div>
+
+  <p>下表照录博客图片里的全部项目，分组和列顺序与原图一致。<b>表里没有 K3.1 Pro 一列</b>，所以「K3.1 Pro 在更难任务上更强」这句话在本文里没有对应数字。名称带 Internal 的是 Moonshot 内部评测。<span class="src">博客图片：Benchmark results</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>评测</th><th class="q">Kimi K3.2 Flash</th><th>DeepSeek-V4.1-Flash-1214</th><th>MiniMax M4</th><th>GPT 6.2 Sol</th><th>Claude Opus 5.5</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="6">Coding · 编码</td></tr>
+        <tr><td>Terminal-Bench 4.1</td><td class="q">60.6</td><td>61.1</td><td>56.6</td><td>61.5</td><td class="best">66.4</td></tr>
+        <tr><td>Terminal-Bench-Science 0.1</td><td class="q">47.1</td><td>46.5</td><td>42.9</td><td class="best">67.1</td><td>63.3</td></tr>
+        <tr><td>FrontierSWE v2</td><td class="q">46.2</td><td>39.7</td><td>38.8</td><td>46.8</td><td class="best">62.3</td></tr>
+        <tr><td>SWE-Marathon v1.2</td><td class="q">48.3</td><td>46.7</td><td>44.0</td><td>69.2</td><td class="best">72.5</td></tr>
+        <tr class="hl"><td>SWE-sweep<sup>*</sup></td><td class="q best">13.8</td><td>13.1</td><td>3.9</td><td>11.6</td><td>10.1</td></tr>
+        <tr><td>ProgramBench</td><td class="q">54.5</td><td>52.0</td><td>40.0</td><td class="best">66.0</td><td>65.0</td></tr>
+        <tr class="hl"><td>Physical-Engineering's Last Exam<sup>*</sup></td><td class="q">48.8</td><td>43.7</td><td>40.2</td><td>47.7</td><td class="best">49.3</td></tr>
+        <tr><td>BenchCAD 2.1</td><td class="q">42.3</td><td>35.6</td><td>32.1</td><td class="best">73.1</td><td>65.3</td></tr>
+        <tr><td>Kimi Coding Bench 3.3b (Internal)</td><td class="q best">74.0</td><td>70.6</td><td>62.6</td><td>空白</td><td>空白</td></tr>
+        <tr><td>Kimi SWE-Index (Internal)</td><td class="q">48.0</td><td>45.6</td><td>40.4</td><td class="best">71.5</td><td>68.9</td></tr>
+        <tr><td>Kimi RSI-Index (Internal)</td><td class="q">56.8</td><td>53.5</td><td>43.4</td><td>54.2</td><td class="best">70.1</td></tr>
+        <tr><td>Kimi Science-Index (Internal)</td><td class="q">53.2</td><td>54.0</td><td>24.0</td><td>69.9</td><td class="best">79.7</td></tr>
+        <tr class="grp"><td colspan="6">Agentic · 智能体</td></tr>
+        <tr><td>AA-Briefcase v1.1 (Elo)</td><td class="q">1747.0</td><td>1634.0</td><td>1625.0</td><td>1607.0</td><td class="best">1789.0</td></tr>
+        <tr><td>APEX-Agents</td><td class="q best">76.2</td><td>74.0</td><td>—</td><td>66.6</td><td>73.5</td></tr>
+        <tr><td>APEX-Agents Pro (Public Tasks)</td><td class="q">42.9</td><td>29.0</td><td>—</td><td class="best">47.7</td><td>47.5</td></tr>
+        <tr><td>Agents' Last Exam</td><td class="q">42.1</td><td>41.8</td><td>37.7</td><td>41.8</td><td class="best">43.4</td></tr>
+        <tr><td>AutomationBench-AA</td><td class="q best">76.0</td><td>75.8</td><td>71.4</td><td>68.9</td><td>64.7</td></tr>
+        <tr><td>Bloomytery</td><td class="q">80.0</td><td>78.2</td><td>79.3</td><td class="best">82.2</td><td>81.9</td></tr>
+        <tr><td>GDPpdf v1.1 - AA</td><td class="q best">49.0</td><td>38.8</td><td>35.6</td><td>44.8</td><td>39.4</td></tr>
+        <tr><td>OfficeQA Pro v2</td><td class="q">56.7</td><td>48.0</td><td>50.0</td><td class="best">62.2</td><td class="best">62.2</td></tr>
+        <tr><td>OSWorld v2.1</td><td class="q">82.1</td><td class="best">83.3</td><td>80.0</td><td>77.1</td><td>81.8</td></tr>
+        <tr><td>OWE Bench (CPU Only Subset)</td><td class="q">21.7</td><td>14.0</td><td>16.4</td><td class="best">59.3</td><td>45.3</td></tr>
+        <tr><td>Chartography w/ python</td><td class="q">88.4</td><td>83.6</td><td>77.4</td><td class="best">89.2</td><td>89.0</td></tr>
+        <tr><td>ZeroBench_main w/ python (avg@5/pass@5)</td><td class="q">45.6 / 60.0</td><td>38.0 / 54.0</td><td>31.6 / 49.0</td><td><b>58.2</b> / 63.0</td><td>55.8 / <b>65.0</b></td></tr>
+        <tr><td>Kimi Expert Bench (Internal)</td><td class="q">41.7</td><td>42.2</td><td>33.4</td><td class="best">54.1</td><td>空白</td></tr>
+        <tr><td>Kimi Finance Bench-Excel Modeling (Internal)</td><td class="q">61.0</td><td>54.1</td><td>—</td><td class="best">75.0</td><td>—</td></tr>
+        <tr><td>Kimi Finance Bench-Research (Internal)</td><td class="q best">61.7</td><td>37.0</td><td>—</td><td>49.1</td><td>—</td></tr>
+        <tr class="grp"><td colspan="6">Reasoning &amp; Knowledge &amp; Multimodal · 推理 / 知识 / 多模态</td></tr>
+        <tr><td>HLE-Diamond</td><td class="q">39.0</td><td>33.1</td><td>43.7</td><td>64.0</td><td class="best">67.9</td></tr>
+        <tr><td>GPQA-Diamond</td><td class="q">93.2</td><td>92.2</td><td>91.0</td><td class="best">96.2</td><td>94.1</td></tr>
+        <tr><td>Chartography</td><td class="q">59.6</td><td>24.6</td><td>28.6</td><td class="best">76.6</td><td>64.4</td></tr>
+        <tr><td>ZeroBench_main (avg@5/pass@5)</td><td class="q">31.8 / 40.0</td><td>16.0 / 26.0</td><td>16.6 / 28.0</td><td><b>40.0</b> / <b>50.0</b></td><td>35.0 / 43.0</td></tr>
+        <tr><td>MMMU-Pro</td><td class="q">83.9</td><td>82.3</td><td>81.3</td><td>87.6</td><td class="best">87.7</td></tr>
+        <tr><td>PerceptionBench</td><td class="q">68.3</td><td>59.3</td><td>59.6</td><td class="best">81.7</td><td>72.1</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Kimi K3.2 Flash 列</span><span class="k-best">该行最高分（含并列）；双指标行分别加粗</span><span>高亮行：带 * 表注，口径要单独看</span></div>
+  <p class="tbl-note"><b>评测设置（原表注）：</b>所有结果使用 max reasoning effort；K3.2 Flash 的 temperature = 1.0、top-p = 0.95；K3.2 Flash 的全部编码评测使用 Claude Code harness。<span class="src">博客图片：Benchmark results</span></p>
+  <p class="tbl-note"><b>SWE-sweep*：</b>MiniMax M4、GPT 6.2 Sol、Claude Opus 5.5 的分数引自 MiniMax M4 技术博客；这些测试可能用的是 mini-SWE，得分可能因此低于用 Claude Code 的情形。<span class="src">博客图片：Benchmark results</span></p>
+  <p class="tbl-note"><b>Physical-Engineering's Last Exam*：</b>使用 29 题的 dev set，由 Kimi K3.1 Pro（max effort）担任 LLM 评委。<span class="src">博客图片：Benchmark results</span></p>
+  <p class="tbl-note"><b>缺项：</b>原图中有的格子是空白，有的是「—」，这里照原样区分；原图没有解释两者的区别。<span class="src">博客图片：Benchmark results</span></p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 478" role="img" aria-label="Kimi K3.2 Flash 与四个对照模型在部分评测上的分数点图">
+      <text class="ch-t" x="0" y="16">Kimi K3.2 Flash 与四个对照模型：各组选几行看位置</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">博客图片：Benchmark results</text>
+      <circle class="bar-q" cx="6" cy="34" r="6"/><text class="ch-lbl" x="17" y="38">Kimi K3.2 Flash</text>
+      <circle class="bar-o2" cx="118" cy="34" r="4.5"/><text class="ch-lbl" x="129" y="38">DeepSeek-V4.1-Flash-1214</text>
+      <rect class="bar-o" x="282.00" y="30" width="8" height="8"/><text class="ch-lbl" x="297" y="38">MiniMax M4</text>
+      <circle cx="374" cy="34" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><text class="ch-lbl" x="385" y="38">GPT 6.2 Sol</text>
+      <path d="M458 28L464.00 34L458 40L452.00 34Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><text class="ch-lbl" x="469" y="38">Claude Opus 5.5</text>
+      <line x1="230.0" y1="52" x2="230.0" y2="454" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="230.0" y="470" text-anchor="middle">0</text>
+      <line x1="342.5" y1="52" x2="342.5" y2="454" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="342.5" y="470" text-anchor="middle">25</text>
+      <line x1="455.0" y1="52" x2="455.0" y2="454" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="455.0" y="470" text-anchor="middle">50</text>
+      <line x1="567.5" y1="52" x2="567.5" y2="454" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="567.5" y="470" text-anchor="middle">75</text>
+      <line x1="680.0" y1="52" x2="680.0" y2="454" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="680.0" y="470" text-anchor="middle">100</text>
+      <text class="ch-src" x="0" y="66">编码</text>
+      <text class="ch-lbl" x="220" y="92" text-anchor="end">FrontierSWE v2</text>
+      <line x1="404.6" y1="88" x2="510.35" y2="88" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="400.60" y="84" width="8" height="8"/><circle class="bar-o2" cx="408.65" cy="88" r="4.5"/><circle cx="440.6" cy="88" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M510.35 82L516.35 88L510.35 94L504.35 88Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="437.9" cy="88" r="6"/>
+      <text class="ch-val" x="437.9" y="78" text-anchor="middle">46.2</text>
+      <text class="ch-lbl" x="220" y="122" text-anchor="end">SWE-Marathon v1.2</text>
+      <line x1="428.0" y1="118" x2="556.25" y2="118" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="424.00" y="114" width="8" height="8"/><circle class="bar-o2" cx="440.15" cy="118" r="4.5"/><circle cx="541.4" cy="118" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M556.25 112L562.25 118L556.25 124L550.25 118Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="447.35" cy="118" r="6"/>
+      <text class="ch-val" x="447.35" y="108" text-anchor="middle">48.3</text>
+      <text class="ch-lbl" x="220" y="152" text-anchor="end">BenchCAD 2.1</text>
+      <line x1="374.45" y1="148" x2="558.95" y2="148" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="370.45" y="144" width="8" height="8"/><circle class="bar-o2" cx="390.2" cy="148" r="4.5"/><circle cx="558.95" cy="148" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M523.85 142L529.85 148L523.85 154L517.85 148Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="420.35" cy="148" r="6"/>
+      <text class="ch-val" x="420.35" y="138" text-anchor="middle">42.3</text>
+      <text class="ch-src" x="0" y="180">智能体</text>
+      <text class="ch-lbl" x="220" y="206" text-anchor="end">APEX-Agents</text>
+      <line x1="529.7" y1="202" x2="572.9" y2="202" stroke="var(--line)" stroke-width="2"/>
+      <circle class="bar-o2" cx="563.0" cy="202" r="4.5"/><circle cx="529.7" cy="202" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M560.75 196L566.75 202L560.75 208L554.75 202Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="572.9" cy="202" r="6"/>
+      <text class="ch-val" x="572.9" y="192" text-anchor="middle">76.2</text>
+      <text class="ch-lbl" x="220" y="236" text-anchor="end">GDPpdf v1.1 - AA</text>
+      <line x1="390.2" y1="232" x2="450.5" y2="232" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="386.20" y="228" width="8" height="8"/><circle class="bar-o2" cx="404.6" cy="232" r="4.5"/><circle cx="431.6" cy="232" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M407.3 226L413.30 232L407.3 238L401.30 232Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="450.5" cy="232" r="6"/>
+      <text class="ch-val" x="450.5" y="222" text-anchor="middle">49.0</text>
+      <text class="ch-lbl" x="220" y="266" text-anchor="end">OSWorld v2.1</text>
+      <line x1="576.95" y1="262" x2="604.85" y2="262" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="586.00" y="258" width="8" height="8"/><circle class="bar-o2" cx="604.85" cy="262" r="4.5"/><circle cx="576.95" cy="262" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M598.1 256L604.10 262L598.1 268L592.10 262Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="599.45" cy="262" r="6"/>
+      <text class="ch-val" x="599.45" y="252" text-anchor="middle">82.1</text>
+      <text class="ch-lbl" x="220" y="296" text-anchor="end">OWE Bench (CPU Only Subset)</text>
+      <line x1="293.0" y1="292" x2="496.85" y2="292" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="299.80" y="288" width="8" height="8"/><circle class="bar-o2" cx="293.0" cy="292" r="4.5"/><circle cx="496.85" cy="292" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M433.85 286L439.85 292L433.85 298L427.85 292Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="327.65" cy="292" r="6"/>
+      <text class="ch-val" x="327.65" y="282" text-anchor="middle">21.7</text>
+      <text class="ch-src" x="0" y="324">推理 / 知识 / 多模态</text>
+      <text class="ch-lbl" x="220" y="350" text-anchor="end">HLE-Diamond</text>
+      <line x1="378.95" y1="346" x2="535.55" y2="346" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="422.65" y="342" width="8" height="8"/><circle class="bar-o2" cx="378.95" cy="346" r="4.5"/><circle cx="518.0" cy="346" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M535.55 340L541.55 346L535.55 352L529.55 346Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="405.5" cy="346" r="6"/>
+      <text class="ch-val" x="405.5" y="336" text-anchor="middle">39.0</text>
+      <text class="ch-lbl" x="220" y="380" text-anchor="end">Chartography</text>
+      <line x1="340.7" y1="376" x2="574.7" y2="376" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="354.70" y="372" width="8" height="8"/><circle class="bar-o2" cx="340.7" cy="376" r="4.5"/><circle cx="574.7" cy="376" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M519.8 370L525.80 376L519.8 382L513.80 376Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="498.2" cy="376" r="6"/>
+      <text class="ch-val" x="498.2" y="366" text-anchor="middle">59.6</text>
+      <text class="ch-lbl" x="220" y="410" text-anchor="end">MMMU-Pro</text>
+      <line x1="595.85" y1="406" x2="624.65" y2="406" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="591.85" y="402" width="8" height="8"/><circle class="bar-o2" cx="600.35" cy="406" r="4.5"/><circle cx="624.2" cy="406" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M624.65 400L630.65 406L624.65 412L618.65 406Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="607.55" cy="406" r="6"/>
+      <text class="ch-val" x="607.55" y="396" text-anchor="middle">83.9</text>
+      <text class="ch-lbl" x="220" y="440" text-anchor="end">PerceptionBench</text>
+      <line x1="496.85" y1="436" x2="597.65" y2="436" stroke="var(--line)" stroke-width="2"/>
+      <rect class="bar-o" x="494.20" y="432" width="8" height="8"/><circle class="bar-o2" cx="496.85" cy="436" r="4.5"/><circle cx="597.65" cy="436" r="4.8" fill="var(--card)" stroke="var(--warm)" stroke-width="1.8"/><path d="M554.45 430L560.45 436L554.45 442L548.45 436Z" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/><circle class="bar-q" cx="537.35" cy="436" r="6"/>
+      <text class="ch-val" x="537.35" y="426" text-anchor="middle">68.3</text>
+    </svg>
+    <div class="cap">据官方数字重绘。各行评测不同，只看同一行内各点的相对位置；数值标注为 Kimi K3.2 Flash 的得分，其余见上表。每组各选几行，领先、接近和落后的都有。APEX-Agents 上 MiniMax M4 无数据；Chartography 为不带 Python 工具的版本。</div>
+  </div>
+
+  <h3>几个读法</h3>
+  <ul>
+    <li><b>K3.2 Flash 全场最高、且五个模型都有分的项目：</b>SWE-sweep（13.8，有口径问题，见表注）、AutomationBench-AA（76.0）、GDPpdf v1.1 - AA（49.0）。APEX-Agents（76.2）、Kimi Coding Bench 3.3b（74.0）、Kimi Finance Bench-Research（61.7）也是行内最高，但这几行有模型缺分。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>看图题要分清带不带 Python。</b>K3.2 Flash 的 Chartography 从 59.6 到带 Python 的 88.4，与 GPT 6.2 Sol 的 89.2、Claude Opus 5.5 的 89.0 接近；DeepSeek-V4.1-Flash-1214 从 24.6 到 83.6，和 K3.2 Flash 的差距也随之收窄。ZeroBench_main 上 K3.2 Flash 从 31.8 / 40.0 到 45.6 / 60.0。原图把带 Python 的版本归在 Agentic 组。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>APEX-Agents 两个版本，名次不同。</b>APEX-Agents 上 K3.2 Flash 在有分的四个模型里最高（76.2）；换到 APEX-Agents Pro（Public Tasks）是 42.9，低于 GPT 6.2 Sol 的 47.7 和 Claude Opus 5.5 的 47.5，但仍高于 DeepSeek-V4.1-Flash-1214 的 29.0。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>视频没有单列成绩。</b>博客称原生支持视频输入，但表里没有标明为视频理解的项目。<span class="src">正文 · 开头</span><span class="src">博客图片：Benchmark results</span></li>
+  </ul>
+</section>
+
+<!-- 04 定位、可用性与价格 -->
+<section class="sec" id="access">
+  <div class="sec-head"><div class="sec-num">04 · POSITIONING &amp; ACCESS</div><h2>定位、可用性与价格</h2></div>
+
+  <h3>与 K3.1 Pro 的关系</h3>
+  <ul>
+    <li><b>互补，不是替代。</b>博客写明在 Kimi 模型家族内，更难的任务仍是 K3.1 Pro 更强。<span class="src">正文 · 开头</span></li>
+    <li><b>推荐搭配：Pro 编排，Flash 执行。</b>K3.1 Pro 负责任务拆解、规划和代码审查，多个 K3.2 Flash 子 agent 并行去读代码库、改代码、跑测试。这个组合的成本或成功率数据，原文未披露。<span class="src">正文 · Everyday Use Cases</span></li>
+  </ul>
+
+  <h3>可用性</h3>
+  <ul>
+    <li><b>已上线：</b>Kimi.ai、Kimi 手机 App（iOS / Android / HarmonyOS）、Kimi Work 桌面端（Windows / macOS）、Kimi Code（用 <code>/model</code> 命令切换）。发布当日开始放量，最长可能要 12 小时才覆盖所有用户。<span class="src">正文 · Availability</span><span class="src">正文 · 开头</span></li>
+    <li><b>API：</b>尚未开放，预告未来几周上线 Kimi API Platform，没有具体日期。<span class="src">正文 · 开头</span><span class="src">正文 · Availability</span></li>
+    <li><b>开放权重：</b>同样预告未来几周；权重格式、规模与许可证，原文未披露。<span class="src">正文 · 开头</span></li>
+    <li><b>芯片适配：</b>称已在多种芯片上适配优化，点名华为 Ascend 950DT 和平头哥（T-Head）Zhenwu M890，并称不损失模型质量；吞吐数据与质量对照，原文未披露。<span class="src">正文 · 开头</span></li>
+  </ul>
+
+  <h3>API 价格</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>计费项</th><th class="q">每 1M token</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>输入（Input）</td><td class="q">$0.3</td><td><span class="src">博客图片：Pricing</span></td></tr>
+        <tr><td>输出（Output）</td><td class="q">$1.2</td><td><span class="src">博客图片：Pricing</span></td></tr>
+        <tr><td>命中缓存的输入（Cached Input）</td><td class="q">$0.006</td><td><span class="src">博客图片：Pricing</span></td></tr>
+        <tr><td>缓存写入，5 分钟（5m writes）</td><td class="q">$0.3</td><td><span class="src">博客图片：Pricing</span></td></tr>
+        <tr><td>缓存写入，1 小时（1h writes）</td><td class="q">$0.6</td><td><span class="src">博客图片：Pricing</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">博客正文只写了输入、输出和缓存输入三项，并称缓存输入比未缓存低 98%<span class="src">正文 · Pricing</span>；两项写入价只出现在图片里，原图只标「5m writes」「1h writes」，表中的「缓存写入」是本页的理解。图像、视频输入如何折算 token，以及长上下文是否分档计价，原文未披露。博客也没有列 K3.1 Pro 或其他厂商的价格作对照。</p>
+
+  <h3>训练：只有一段定性展示</h3>
+  <p>博客有一节讲强化学习过程中的能力变化：拿三个不同训练阶段的 checkpoint 跑同一条提示，用 Godot 4 做一个可交互的微缩花园，所有视觉素材由程序生成。博客称随训练推进，场景几何、空间构图和材质渲染都有改善，包括更真实的玻璃折射，以及与游戏状态切换同步的动态光照和粒子效果。这是写代码生成画面，不是图像生成；奖励设计、数据、算力和量化分数，原文未披露。<span class="src">正文 · Capability Gains During RL Training</span></p>
+</section>
+
+<!-- 05 用法与自述局限 -->
+<section class="sec" id="usage">
+  <div class="sec-head"><div class="sec-num">05 · USAGE &amp; KNOWN LIMITATIONS</div><h2>用法与官方自述局限</h2></div>
+
+  <h3>官方点名的场景</h3>
+  <ul>
+    <li><b>大批量与低延迟任务：</b>文档处理、信息抽取、分类；实时助手、浏览器操作。<span class="src">正文 · Everyday Use Cases</span></li>
+    <li><b>研究与资料处理：</b>文献综述、数据清洗、科研绘图、财务数据抽取、市场梳理。<span class="src">正文 · Everyday Use Cases</span></li>
+    <li><b>浏览器操作：</b>这类任务常有大量串行交互，单步延迟小幅下降就能明显缩短总时长；原文没有给实测。<span class="src">正文 · Everyday Use Cases</span></li>
+    <li><b>视频剪辑：</b>素材分析、镜头规划、动态图形，自家市场团队在用自定义 skill 自动化部分教程视频制作。这里说的是理解素材和编排流程，博客没有提到模型能直接生成图像或视频。<span class="src">正文 · Everyday Use Cases</span></li>
+  </ul>
+
+  <h3>官方自述的三个已知局限</h3>
+  <ul>
+    <li><b>Over-explaining（解释过多）。</b>只要一句话，它可能回一篇小作文。官方建议：在提示里写明长度或格式。<span class="src">正文 · Known Limitations</span></li>
+    <li><b>Overthinking（想太多）。</b>在 Max reasoning effort 下容易过度思考。官方建议：日常用 Low 或 High，最难的任务再开 Max；并把 Max 称为用推理时扩展（inference-time scaling）逼近小模型上限的早期尝试，推理长度与峰值性能的平衡还在调。<span class="src">正文 · Known Limitations</span></li>
+    <li><b>Scope overreach（越界探索）。</b>偶尔会去翻任务范围之外的文件或目录。官方建议：在提示或 <code>AGENTS.md</code> 里写清边界，并配合沙箱、目录权限或审批控制。<span class="src">正文 · Known Limitations</span></li>
+  </ul>
+  <p>三条都只有定性描述，发生频率和对照数据，原文未披露。如果按官方推荐拿它做并行子 agent，第三条要先处理：把目录权限和沙箱配好再放开跑。</p>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，材料只有官方博客。</b>来源是博客正文和其中的两张图片（评测表、价格表）；博客没有附技术报告、模型卡或 arXiv 论文，评测数字只存在于图片里，正文没有复述。<span class="src">博客全文</span></li>
+    <li class="key"><b>架构、参数量、训练数据与训练配方均未披露。</b>「更小的模型」没有给出规模，也没说明与 K3、K3.1 Pro 的关系（蒸馏、剪枝还是单独训练）；1M 上下文也没有对应成绩，表里没有标明为长上下文的项目。<span class="src">正文 · 开头</span><span class="src">正文 · Capability Gains During RL Training</span></li>
+    <li class="key"><b>评测为 Moonshot 自测，全部使用 max reasoning effort。</b>其中多项标为 Internal，博客没有给出题目或复现方式。官方日常推荐的 Low / High 档没有成绩，表里的分数只对应 max 档。<span class="src">博客图片：Benchmark results</span><span class="src">正文 · Known Limitations</span></li>
+    <li class="key"><b>部分对比数字是引用的，口径可能不同。</b>SWE-sweep 上 MiniMax M4（3.9）、GPT 6.2 Sol（11.6）、Claude Opus 5.5（10.1）来自 MiniMax M4 技术博客，可能用了 mini-SWE，而 K3.2 Flash（13.8）用 Claude Code；表注自己提示，用 mini-SWE 的得分可能低于用 Claude Code，这一行要连同表注一起看。DeepSeek-V4.1-Flash-1214（13.1）的来源，表注没有提。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>对照模型的 harness 没有交代。</b>表注只说明 K3.2 Flash 的编码评测用 Claude Code，没有逐项说明其他模型用什么 harness 和采样参数。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>Physical-Engineering's Last Exam 题少，评委是自家模型。</b>只用 29 题的 dev set，由 Kimi K3.1 Pro 打分；K3.2 Flash 48.8、GPT 6.2 Sol 47.7、Claude Opus 5.5 49.3，差距很小，原文没有给误差范围。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>缺分的行不能当作全面领先。</b>Kimi Coding Bench 3.3b 没有 GPT 6.2 Sol 和 Claude Opus 5.5 的分数；Kimi Finance Bench-Research 没有 MiniMax M4 和 Claude Opus 5.5；APEX-Agents 没有 MiniMax M4。原文没有说明缺分原因。<span class="src">博客图片：Benchmark results</span></li>
+    <li><b>速度与部署质量只有说法。</b>侧重速度、适合延迟敏感场景、多芯片适配不损失模型质量，这几条都没有给出测量条件或数字。<span class="src">正文 · 开头</span><span class="src">正文 · Everyday Use Cases</span></li>
+    <li><b>API 与权重的时间表述不一。</b>开头写未来几周（in the coming weeks），Availability 一节写 soon 和 shortly，都没有日期；价格已公布，但发布当日 API 还不能用。<span class="src">正文 · 开头</span><span class="src">正文 · Availability</span><span class="src">正文 · Pricing</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Moonshot AI《Kimi K3.2 Flash Tech Blog》（2026-12-22）的中文短记，不是完整深读。所有数字均来自该官方博客的正文与图片；评测数字出自 Benchmark results 图片，价格出自 Pricing 图片和正文。图中数字据官方表格重绘，原始图表版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

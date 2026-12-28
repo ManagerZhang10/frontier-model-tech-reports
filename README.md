@@ -52,6 +52,7 @@
 | 多模态（离线 / 流式视频理解） | [TileStream](./reports/vlm/tilestream/) | HKU & Tencent Youtu Lab | 2026-12-15 | [arXiv:2612.24502](https://arxiv.org/abs/2612.24502) |
 | 语音同传（开放权重 · 归入 VLM） | [LIVoice-Simul](./reports/vlm/livoice-simul/) | IEGG, Tencent | 2026-12-16 | [arXiv:2612.26159](https://arxiv.org/abs/2612.26159) |
 | 多模态（短记 · 全双工音视频系统卡） | [【短记】GPT-Live-1.2 System Card](./reports/vlm/gpt-live-1.2-card/) | OpenAI | 2026-12-18 | [安全中心](https://deploymentsafety.openai.com/gpt-live-1-2) · [PDF](https://deploymentsafety.openai.com/gpt-live-1-2/gpt-live-1-2.pdf) |
+| 语音（多人说话人归属转写 · 开放权重 · 归入 VLM） | [dots.scribe](./reports/vlm/dots-scribe/) | dots, Xiaohongshu Inc. & X-LANCE Lab, SJTU | 2026-12-22 | [arXiv:2612.37240](https://arxiv.org/abs/2612.37240) |
 | LLM（短记） | [【短记】Gemini 3 Pro Model Card](./reports/llm/gemini-3-pro-card/) | Google DeepMind | 2025-11（目录取 2025-11-01） | [官方 PDF](https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-3-Pro-Model-Card.pdf) |
 | LLM（短记） | [【短记】GPT-5.5 System Card](./reports/llm/gpt-5.5-card/) | OpenAI | 2026-04-23 | [官方 PDF](https://deploymentsafety.openai.com/gpt-5-5/gpt-5-5.pdf) |
 | LLM（短记） | [【短记】Claude Opus 5.5 System Card](./reports/llm/claude-opus-5.5-card/) | Anthropic | 2026-09-22 | [官方 PDF](https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf) |
@@ -68,6 +69,11 @@
 | 语言模型（短记 · 开放权重） | [【短记】Mistral 5（Nano & Flash）](./reports/llm/mistral-5-blog/) | Mistral AI | 2026-12-17 | [官方博客](https://mistral.ai/news/mistral-5/) · [发布说明](https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview) |
 | 语言模型（短记 · 模型卡） | [【短记】Gemini Helium](./reports/llm/gemini-helium-card/) | Google DeepMind | 2026-12-18 | [官方模型卡](https://deepmind.google/models/model-cards/gemini-helium/) · [官方博客](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/) |
 | 语言模型（短记 · Agentic Coding） | [【短记】Nemotron-Labs Cascade-3](./reports/llm/nemotron-labs-cascade-3/) | NVIDIA | 2026-12-18 | [项目页](https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/) · [HF 模型卡](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) |
+| LLM（短记 · 系统卡） | [【短记】Claude Opus 5.6 / Sonnet 5.6](./reports/llm/claude-opus-5.6-card/) | Anthropic | 2026-12-21 | [官方系统卡 PDF](https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card) |
+| LLM（短记 · 系统卡补充） | [【短记】GPT-Ada](./reports/llm/gpt-ada-card/) | OpenAI | 2026-12-21 | [安全中心](https://deploymentsafety.openai.com/gpt-ada) · [PDF](https://deploymentsafety.openai.com/gpt-ada/gpt-ada.pdf) |
+| LLM（短记 · 系统卡） | [【短记】GPT-6.2 Cyber System Card](./reports/llm/gpt-6.2-cyber-card/) | OpenAI | 2026-12-21 | [安全中心](https://deploymentsafety.openai.com/gpt-6-2-cyber) · [PDF](https://deploymentsafety.openai.com/gpt-6-2-cyber/gpt-6-2-cyber.pdf) |
+| 语言模型（短记 · 官方博客） | [【短记】Kimi K3.2 Flash](./reports/llm/kimi-k3.2-flash-blog/) | Moonshot AI（Kimi） | 2026-12-22 | [官方博客](https://www.kimi.com/blog/kimi-k3-2-flash) |
+| 语言模型（短记 · 开放权重 · HF 模型卡） | [【短记】Hy4.1 flash](./reports/llm/hy4.1-flash-card/) | Tencent Hunyuan | 2026-12-22（HF 仓库创建日） | [HF 模型卡](https://huggingface.co/tencent/Hy4.1-flash) |
 | 图像生成 | [Z-Image](./reports/image/z-image/) | Alibaba Group / Z-Image Team | 2025-11-27 | [arXiv:2511.22699](https://arxiv.org/abs/2511.22699) |
 | 图像生成（短记） | [【短记】FLUX.2](./reports/image/flux-2/) | Black Forest Labs | 2025-11-25 | [官方博客](https://bfl.ai/blog/flux-2) · [VAE 博文](https://bfl.ai/techblog/representation-comparison) |
 | 图像生成 / 编辑 | [FireRed-Image-Edit](./reports/image/firered-image-edit/) | 小红书 Super Intelligence Team | 2026-02-12 | [arXiv:2602.13344](https://arxiv.org/abs/2602.13344) |

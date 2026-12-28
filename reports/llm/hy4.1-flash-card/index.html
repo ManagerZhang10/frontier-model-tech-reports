@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Hy4.1 flash · 前沿模型技术报告</title>
+<meta name="description" content="腾讯混元 Hy4.1 flash 模型卡中文短记：220B 总参数（含 64B Engram）、每 token 激活 12B、1M 上下文、图文输入；相对 Hy4 的三项架构变化为 IndexPool + SWA 混合注意力、LatentMoE、N-gram embedding；附 DFly2.1 草稿模型与 Base 评测关键行。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（HF 模型卡）</div>
+    <h1>【短记】Hy4.1 flash<span class="sub">Hy4.1 flash Model Card</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Tencent Hunyuan（腾讯混元）</b></span>
+      <span>日期 <b>2026-12-22（HF 仓库创建日，UTC）</b></span>
+      <span>对比基线 <b>架构比 Hy4 · 后训练主要比 Hy4 flash</b></span>
+      <span>类型 <b>Hugging Face 模型卡 · 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。腾讯混元把 <b>Hy4.1 flash</b> 定位为迄今最具性价比的 Hy 模型：<b>220B</b> 总参数（含 64B Engram 参数），每 token 只激活 <b>12B</b>，原生接收文本与图像、输出文本，上下文最长 1M<span class="src">Model Introduction</span>。相对 Hy4 有三项架构变化：IndexPool 稀疏注意力与滑窗注意力（SWA）按 1:3 交错、LatentMoE、N-gram embedding（Engram）；另配 5 层投机解码草稿模型 DFly2.1<span class="src">Model Introduction</span>。Base 模型的预训练评测各行都低于 Hy4 Base<span class="src">预训练评测表</span>；后训练侧唯一写进正文的分数是 OSWorld 2.1 任务成功率 74.9%，比 Hy4 flash 高 6.8 个百分点<span class="src">Computer use</span>。训练数据规模与配比、训练算力均未披露。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">HF 模型卡 · 短记</span>
+      <span class="badge">220B 总参数 · 每 token 激活 12B</span>
+      <span class="badge">开放权重：是 · 许可证：Tencent Hy License</span>
+      <span class="badge">上下文 1M</span>
+      <span class="badge">文本 + 图像输入</span>
+      <span class="badge">训练数据 / 算力：原文未披露</span>
+    </div>
+    <div class="links">
+      <a href="https://huggingface.co/tencent/Hy4.1-flash" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Hugging Face 模型卡</a>
+      <a href="https://github.com/Tencent-Hunyuan/Hy4.1-flash" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>GitHub 仓库</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#arch">架构变化与规格</a></li>
+    <li><a href="#base">Base 预训练评测</a></li>
+    <li><a href="#post">后训练与部署</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自官方 Hugging Face 模型卡；模型卡没有节号和页码，<span class="src">出处</span> 标英文小节名或表名。标「本页清点」的是对原表行数的计数，此外没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">模型卡 / 短记</div><div class="stat-sub">架构规格、Base 评测表、后训练改进与部署说明，不是技术报告</div><span class="src">HF 模型卡</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-22</div><div class="stat-sub">HF 仓库创建日（UTC）；模型卡本身未标日期</div><span class="src">HF 仓库</span></div>
+    <div class="card stat"><div class="stat-k">总参数</div><div class="stat-num">220B</div><div class="stat-sub">规格表分项：主干 155.5B、Engram 63.5B、ViT 0.43B、DFly2.1 0.85B</div><span class="src">规格表 · Overview</span></div>
+    <div class="card stat"><div class="stat-k">每 token 激活</div><div class="stat-num">12B</div><div class="stat-sub">规格表写作文本 11.3B + 视觉 0.43B</div><span class="src">规格表 · Overview</span></div>
+    <div class="card stat"><div class="stat-k">上下文 / 模态</div><div class="stat-num sm">1M · 图文入、文本出</div><div class="stat-sub">1,048,576 tokens；原生文本与图像输入</div><span class="src">规格表 · Overview</span></div>
+    <div class="card stat"><div class="stat-k">开放权重</div><div class="stat-num sm">Tencent Hy License</div><div class="stat-sub">放出 instruct 版与 INT4 量化版；Model Links 未列 Base 权重</div><span class="src">Model Links</span></div>
+    <div class="card stat"><div class="stat-k">训练数据 / 算力</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">只提到 mid-training 阶段接触大量合成指令数据</div><span class="src">Disclaimer</span></div>
+    <div class="card stat"><div class="stat-k">定价</div><div class="stat-num sm">与 Hy4 flash 相同</div><div class="stat-sub">Hy4 定价不变；具体价格原文未披露</div><span class="src">Key Improvements</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>定位：最具性价比的 Hy 模型</h3><p>220B 总参数里有 64B 是 Engram 参数，每 token 激活 12B；定价与 Hy4 flash 相同。看 MoE 主干本身的规模，应取规格表的 155.5B（不含 Engram、ViT 与 DFly2.1）。<span class="src">Model Introduction · 规格表</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>注意力：12 层稀疏 + 30 层滑窗</h3><p>稀疏层（IndexPool）按组选择，最多取 2,048 个 token；SWA 层只看 512 token 的因果窗口。两者都用 MLA，前 2 层为稀疏，之后按「3 层 SWA + 1 层稀疏」循环 10 次。<span class="src">规格表 · Attention</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>FFN 降维，N-gram 查表</h3><p>LatentMoE 让路由专家在 1,536 维的 latent 空间里计算（主干隐层 3,072），每 token 激活 512 个路由专家中的 16 个，外加 1 个共享专家。Engram 在 4 个层位用多头哈希检索 bigram / trigram 表征，embedding 表占 63.4B 参数。<span class="src">规格表 · FFN / N-gram</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>DFly2.1：草稿模型不另存 KV</h3><p>5 层、0.85B，直接复用目标模型稀疏层的 KV cache 与索引选择结果，每个草稿 token 最多关注约 2K 个 key，开销不随上下文变长。接受率与加速比原文未披露。<span class="src">DFly2.1 · Model Introduction</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>Base 各行都低于 Hy4 Base</h3><p>27 行评测无一例外，差距大的如 SimpleQA 37.5 vs 57.2。与 DeepSeek-V4-flash-Base 有共同分数的 21 行文本评测中 14 行更高、7 行更低，代码（MBPP-plus）与多语言两项都更低。<span class="src">预训练评测表</span><span class="src calc">本页清点</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>后训练：正文只有一个分数</h3><p>OSWorld 2.1 任务成功率 74.9%，比 Hy4 flash 高 6.8 个百分点。知识工作与前端开发在正文里只有定性结论；多应用协同和专业工作流，官方自认仍需改进。<span class="src">Key Improvements</span></p></div>
+  </div>
+</section>
+
+<!-- 03 架构 -->
+<section class="sec" id="arch">
+  <div class="sec-head"><div class="sec-num">03 · ARCHITECTURE</div><h2>架构：相对 Hy4 的三项变化</h2></div>
+
+  <p>主干共 42 层：1 层稠密 FFN + 41 层 MoE，层间用 4 路残差流的 identity Hyper-Connections（iHC）。视觉编码器经 MLP projector 接入主干<span class="src">Model Introduction · 规格表</span>。模型卡只点明下面三项是相对 Hy4 的变化，没有给出 Hy4 的对应取值，也没有逐项消融。</p>
+
+  <h3>1 · 混合注意力：IndexPool + SWA</h3>
+  <ul>
+    <li><b>排布。</b>稀疏注意力（IndexPool）与滑窗注意力按 1:3 交错；规格表的完整写法是 <code>2 × Sparse → 10 × (3 × SWA → Sparse)</code>，合计 12 层稀疏、30 层 SWA。<span class="src">Model Introduction · 规格表</span></li>
+    <li><b>分工。</b>稀疏层从长上下文里按组挑选最多 2,048 个 token；SWA 层只看前 511 个 token 加当前 token。<span class="src">规格表 · Attention — Layers</span></li>
+    <li><b>没写的。</b>IndexPool 的索引器结构、分组大小、训练方式，原文未披露。</li>
+  </ul>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 150" role="img" aria-label="Hy4.1 flash 主干 42 层的注意力排布：前 2 层稀疏，之后 3 层 SWA 加 1 层稀疏循环 10 次；N-gram embedding 位于第 1、11、21、31 层">
+      <text class="ch-t" x="0" y="16">主干 42 层的注意力排布</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">规格表 · Hybrid Layout / N-gram</text>
+      <rect class="bar-q" x="1" y="29" width="10" height="10" rx="2"/><text class="ch-lbl" x="16" y="38">稀疏注意力（IndexPool）· 12 层</text>
+      <rect class="bar-o" x="201" y="29" width="10" height="10" rx="2"/><text class="ch-lbl" x="216" y="38">滑窗注意力（SWA）· 30 层</text>
+      <path d="M377 30h10l-5 8z" fill="var(--warm)"/><text class="ch-lbl" x="392" y="38">N-gram embedding 所在层</text>
+      <rect class="bar-q" x="1.0" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="18.1" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="35.2" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="52.3" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="69.4" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="86.5" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="103.6" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="120.7" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="137.8" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="154.9" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="172.0" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="189.1" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="206.2" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="223.3" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="240.4" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="257.5" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="274.6" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="291.7" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="308.8" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="325.9" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="343.0" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="360.1" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="377.2" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="394.3" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="411.4" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="428.5" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="445.6" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="462.7" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="479.8" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="496.9" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="514.0" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="531.1" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="548.2" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="565.3" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="582.4" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="599.5" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="616.6" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="633.7" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="650.8" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="667.9" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-o" x="685.0" y="76" width="14" height="28" rx="3"/>
+      <rect class="bar-q" x="702.1" y="76" width="14" height="28" rx="3"/>
+      <path d="M20.1 64h10l-5 8z" fill="var(--warm)"/><text class="ch-ax" x="25.1" y="60" text-anchor="middle">1</text>
+      <path d="M191.1 64h10l-5 8z" fill="var(--warm)"/><text class="ch-ax" x="196.1" y="60" text-anchor="middle">11</text>
+      <path d="M362.1 64h10l-5 8z" fill="var(--warm)"/><text class="ch-ax" x="367.1" y="60" text-anchor="middle">21</text>
+      <path d="M533.1 64h10l-5 8z" fill="var(--warm)"/><text class="ch-ax" x="538.1" y="60" text-anchor="middle">31</text>
+      <text class="ch-ax" x="8.0" y="70" text-anchor="middle">0</text>
+      <text class="ch-ax" x="709.1" y="70" text-anchor="middle">41</text>
+      <path d="M1.0 110v5H32.1v-5" fill="none" stroke="var(--muted)" stroke-width="1"/>
+      <text class="ch-lbl" x="1.0" y="131" text-anchor="start">2 × 稀疏</text>
+      <path d="M35.2 110v5H716.1v-5" fill="none" stroke="var(--muted)" stroke-width="1"/>
+      <text class="ch-lbl" x="375.7" y="131" text-anchor="middle">10 ×（3 × SWA → 稀疏）</text>
+    </svg>
+    <div class="cap">据官方数字重绘。层号从 0 起，按规格表的 Backbone Layer Pattern 顺排；N-gram 层号直接取自规格表。唯一的稠密 FFN 层在第几层，原文未写，图中不标。</div>
+  </div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>注意力层规格</th><th class="q">稀疏（IndexPool）</th><th>SWA</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>层数</td><td class="q">12</td><td>30</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>可见范围</td><td class="q">按组选择，最多 2,048 token</td><td>512 token 因果窗口（前 511 + 当前）</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>注意力头数</td><td class="q">32</td><td>64</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>RoPE base</td><td class="q">10,000,000</td><td>10,000</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>MLA q_lora_rank / kv_lora_rank</td><td class="q">1,024 / 512</td><td>1,024 / 512</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>QK 头维度（非 RoPE + RoPE）</td><td class="q">192 + 64</td><td>192 + 64</td><td><span class="src">Attention — Layers</span></td></tr>
+        <tr><td>Value 头维度</td><td class="q">256</td><td>256</td><td><span class="src">Attention — Layers</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>2 · LatentMoE</h3>
+  <ul>
+    <li><b>路由专家在低维 latent 空间工作。</b>隐层 3,072，MoE latent 维度 1,536，专家中间维度 1,536；每层 512 个路由专家激活 16 个，另有 1 个共享专家。<span class="src">Model Introduction · 规格表</span></li>
+    <li><b>没写的。</b>原文只说「路由专家」在 latent 空间，没说明共享专家是否同样降维；路由与负载均衡方法未披露。<span class="src">Model Introduction</span></li>
+  </ul>
+
+  <h3>3 · N-gram embedding（Engram）</h3>
+  <ul>
+    <li><b>做法。</b>给主干补充可学习的 bigram 与 trigram 表征，用多头哈希查表取回，放在第 1、11、21、31 层（从 0 计）。<span class="src">Model Introduction · 规格表</span></li>
+    <li><b>规模。</b>每个 n-gram 阶数 8 个哈希头，每头词表 10.3M；每阶 embedding 768 维（8 头 × 96 维）；embedding 表共 63.4B 参数。<span class="src">规格表 · N-gram Embedding</span></li>
+    <li><b>没写的。</b>查到的表征如何注入主干、哈希冲突怎么处理、表放在显存还是内存，原文未披露。</li>
+  </ul>
+
+  <h3>视觉编码器</h3>
+  <ul>
+    <li>改自 SigLIP2-So400m-Patch16-Res512，0.43B 参数，经 MLP projector 接入主干。27 层，隐层 1,152，中间维度 4,304，16 个注意力头；patch 16 × 16，位置编码尺寸 128 × 128，视觉特征做 2 × 2 合并；主干侧位置编码用 Interleaved MRoPE。具体改了哪些、支持的最大图像分辨率，原文未披露。<span class="src">Model Introduction · 规格表</span></li>
+  </ul>
+
+  <h3>关键规格一览</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>项目</th><th class="q">Hy4.1 flash</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="3">总览</td></tr>
+        <tr><td>总参数（不含 Engram、ViT、DFly2.1）</td><td class="q">155.5B</td><td><span class="src">Overview</span></td></tr>
+        <tr><td>Engram 参数</td><td class="q">63.5B</td><td><span class="src">Overview</span></td></tr>
+        <tr><td>ViT 参数</td><td class="q">0.43B</td><td><span class="src">Overview</span></td></tr>
+        <tr><td>DFly2.1 参数</td><td class="q">0.85B</td><td><span class="src">Overview</span></td></tr>
+        <tr><td>每 token 激活参数</td><td class="q">文本 11.3B + 视觉 0.43B</td><td><span class="src">Overview</span></td></tr>
+        <tr><td>上下文长度</td><td class="q">1M（1,048,576）</td><td><span class="src">Overview</span></td></tr>
+        <tr class="grp"><td colspan="3">语言主干</td></tr>
+        <tr><td>层数</td><td class="q">42（1 稠密 + 41 MoE）</td><td><span class="src">Language Backbone</span></td></tr>
+        <tr><td>隐层维度 / 词表</td><td class="q">3,072 / 120,832</td><td><span class="src">Language Backbone</span></td></tr>
+        <tr><td>残差连接</td><td class="q">iHC，4 路残差流</td><td><span class="src">Language Backbone</span></td></tr>
+        <tr><td>注意力形式</td><td class="q">MLA，稀疏 + SWA 混排</td><td><span class="src">Hybrid Layout</span></td></tr>
+        <tr class="grp"><td colspan="3">FFN / MoE</td></tr>
+        <tr><td>稠密 FFN 中间维度</td><td class="q">13,824</td><td><span class="src">Feed-Forward Networks</span></td></tr>
+        <tr><td>每层专家（路由 + 共享）</td><td class="q">512 + 1</td><td><span class="src">Feed-Forward Networks</span></td></tr>
+        <tr><td>每 token 激活路由专家</td><td class="q">16</td><td><span class="src">Feed-Forward Networks</span></td></tr>
+        <tr><td>MoE latent 维度 / 专家中间维度</td><td class="q">1,536 / 1,536</td><td><span class="src">Feed-Forward Networks</span></td></tr>
+        <tr class="grp"><td colspan="3">N-gram embedding</td></tr>
+        <tr><td>所在层（从 0 计）</td><td class="q">1、11、21、31</td><td><span class="src">N-gram Embedding</span></td></tr>
+        <tr><td>每阶哈希头 / 每头词表</td><td class="q">8 / 10.3M</td><td><span class="src">N-gram Embedding</span></td></tr>
+        <tr><td>Embedding 表参数</td><td class="q">63.4B</td><td><span class="src">N-gram Embedding</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">只列关键项，完整规格见模型卡；出处为规格表内的分组名。</p>
+</section>
+
+<!-- 04 Base 评测 -->
+<section class="sec" id="base">
+  <div class="sec-head"><div class="sec-num">04 · PRETRAINING</div><h2>Base 模型预训练评测</h2></div>
+
+  <p>对比对象是四个 <b>Base</b> 模型：Hy4 Base、Hy3 preview Base、DeepSeek-V4-flash-Base、DeepSeek-V4-Pro-Base，表里没有 Hy4 flash Base。多模态六行只报告了 Hy4.1 flash Base 与 Hy4 Base。下表从原表 27 行里取 20 行，Hy4.1 flash Base 在五个模型中最低的 5 行全部收入并高亮。<span class="src">预训练评测表</span><span class="src calc">本页清点</span></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>评测（shots）</th><th class="q">Hy4.1 flash Base</th><th>Hy4 Base</th><th>Hy3 preview Base</th><th>DeepSeek-V4-<br>flash-Base</th><th>DeepSeek-V4-<br>Pro-Base</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="6">知识</td></tr>
+        <tr><td>MMLU-Pro<sup>†</sup>（5）</td><td class="q">71.1</td><td class="best">73.9</td><td>65.8</td><td>68.6</td><td>73.4</td></tr>
+        <tr><td>SuperGPQA<sup>†</sup>（5）</td><td class="q">57.8</td><td class="best">62.7</td><td>52.3</td><td>52.5</td><td>54.8</td></tr>
+        <tr><td>C-Eval<sup>†</sup>（5）</td><td class="q">92.0</td><td class="best">95.0</td><td>90.1</td><td>91.9</td><td>93.4</td></tr>
+        <tr><td>SimpleQA（5）</td><td class="q">37.5</td><td class="best">57.2</td><td>26.4</td><td>31.3</td><td>52.1</td></tr>
+        <tr><td>Chinese-SimpleQA<sup>†</sup>（5）</td><td class="q">74.6</td><td class="best">83.9</td><td>69.6</td><td>71.9</td><td>76.6</td></tr>
+        <tr class="hl"><td>AGIEval (English)<sup>†</sup>（3）</td><td class="q">75.4</td><td class="best">79.3</td><td>76.0</td><td>76.3</td><td>78.2</td></tr>
+        <tr class="grp"><td colspan="6">推理</td></tr>
+        <tr class="hl"><td>ARC-Challenge（0）</td><td class="q">95.0</td><td class="best">97.3</td><td>96.0</td><td class="best">97.3</td><td>97.0</td></tr>
+        <tr><td>KOR-Bench（3）</td><td class="q">54.7</td><td class="best">57.6</td><td>54.6</td><td>53.4</td><td>55.4</td></tr>
+        <tr><td>C³（0）</td><td class="q">77.3</td><td class="best">82.4</td><td>75.9</td><td>74.1</td><td>78.3</td></tr>
+        <tr class="grp"><td colspan="6">数学</td></tr>
+        <tr><td>U-MATH（5）</td><td class="q">69.8</td><td class="best">71.6</td><td>60.9</td><td>57.4</td><td>64.8</td></tr>
+        <tr><td>OCW Courses（5）</td><td class="q">64.0</td><td>66.7</td><td>62.6</td><td>63.3</td><td class="best">68.2</td></tr>
+        <tr class="grp"><td colspan="6">代码</td></tr>
+        <tr class="hl"><td>MBPP-plus（3）</td><td class="q">73.7</td><td>74.0</td><td>77.4</td><td>76.8</td><td class="best">79.1</td></tr>
+        <tr class="grp"><td colspan="6">多语言</td></tr>
+        <tr class="hl"><td>Belebele（5 语言子集）<sup>†</sup>（5）</td><td class="q">93.8</td><td>95.0</td><td>94.2</td><td>94.4</td><td class="best">95.2</td></tr>
+        <tr class="hl"><td>INCLUDE<sup>†</sup>（5）</td><td class="q">82.8</td><td class="best">88.1</td><td>84.3</td><td>84.0</td><td>84.3</td></tr>
+        <tr class="grp"><td colspan="6">多模态 · 仅两个 Hy Base 模型有结果</td></tr>
+        <tr><td>MMMU-Pro（Standard，10 选项）（4）</td><td class="q">52.0</td><td class="best">59.6</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>SimpleVQA（4）</td><td class="q">48.5</td><td class="best">54.5</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>CVBench（4）</td><td class="q">83.4</td><td class="best">86.7</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>RealWorldQA（4）</td><td class="q">71.1</td><td class="best">72.3</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>TextVQA（4）</td><td class="q">73.4</td><td class="best">78.2</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>CountBenchQA（4）</td><td class="q">86.6</td><td class="best">90.6</td><td>—</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Hy4.1 flash Base 列</span><span class="k-best">该行最高分（原表加粗，不代表统计显著）</span><span>高亮行：Hy4.1 flash Base 为五者最低</span></div>
+  <p class="tbl-note">† 为宏平均准确率，其余文本行用腾讯评测套件报告的准确率口径。ARC-Challenge 用 299 题子集；INCLUDE 用 5,000 例的 Lite 子集，覆盖 44 种语言；Belebele 为德、韩、越、西、俄五种语言共 4,475 例。未列入的 7 行：MMLU、MMLU-Redux、CMMLU、AGIEval (Chinese)、HellaSwag、PIQA、Social IQa。<span class="src">预训练评测表 · 脚注</span></p>
+
+  <h3>怎么读这张表</h3>
+  <ul>
+    <li><b>对 Hy4 Base：</b>27 行全部更低。MBPP-plus（73.7 vs 74.0）和 RealWorldQA（71.1 vs 72.3）接近，SimpleQA（37.5 vs 57.2）与 Chinese-SimpleQA（74.6 vs 83.9）拉得最开。<span class="src">预训练评测表</span><span class="src calc">本页清点</span></li>
+    <li><b>对 DeepSeek-V4-flash-Base：</b>21 行文本评测里 14 行更高，如 U-MATH 69.8 vs 57.4、SimpleQA 37.5 vs 31.3；7 行更低，包括 MBPP-plus 73.7 vs 76.8、INCLUDE 82.8 vs 84.0。<span class="src">预训练评测表</span><span class="src calc">本页清点</span></li>
+    <li><b>对 Hy3 preview Base：</b>13 行更高、8 行更低，代码与多语言同样落在更低的一侧。<span class="src">预训练评测表</span><span class="src calc">本页清点</span></li>
+    <li><b>BPB 曲线：</b>模型卡另有一张内部代码与 agent 验证集上的 bits-per-byte 对激活参数量的图（越低越好），正文没有给出数值，本页不引用。<span class="src">Pretrained model capability</span></li>
+  </ul>
+</section>
+
+<!-- 05 后训练与部署 -->
+<section class="sec" id="post">
+  <div class="sec-head"><div class="sec-num">05 · POST-TRAINING &amp; DEPLOYMENT</div><h2>后训练改进与部署</h2></div>
+
+  <h3>后训练：三个方向</h3>
+  <p>官方把提升归因于扩大后训练规模<span class="src">Key Improvements</span>。三个方向的对比对象并不相同，下面逐条写明。</p>
+  <ul>
+    <li><b>日常知识工作（比 Hy4 flash）。</b>把 WorkBuddy Harness 接进 RL 循环，并扩充常见工作任务的训练数据；官方称编辑幻灯片、处理文档和表格明显更强，性能与推理成本更平衡。正文没有数字，性能-成本图未转录。<span class="src">Everyday knowledge work</span></li>
+    <li><b>前端开发（比 Hy4 flash 与 Hy4）。</b>单条提示词生成可用前端，比 Hy4 flash 好得多；在 SVG、2D 动画、Code2Img 和视觉设计上称超过 Hy4。没有给出评测名称或分数。<span class="src">Frontend development</span></li>
+    <li><b>计算机使用（比 Hy4 flash）。</b>OSWorld 2.1 任务成功率 <b>74.9%</b>，高 6.8 个百分点，已在 WorkBuddy 上线。适合网页导航、填表、整理文件；多应用协同与专业工作流仍在改进。<span class="src">Computer use</span></li>
+  </ul>
+  <p>同一段还提到 Hy4 旗舰也有一次更新，减少过度思考、提升 token 效率，没有给出版本号或数字。<span class="src">Key Improvements</span></p>
+
+  <h3>DFly2.1：投机解码草稿模型</h3>
+  <ul>
+    <li><b>结构。</b>5 层、0.85B 参数，用 AngelSpec 训练，建在目标模型的 Top-k Sparse KV 上。每个草稿层与对应的稀疏注意力层共享两样东西：KV cache（KV Share），以及压缩索引器选出的最多 2,048 个位置（Index Share）。<span class="src">DFly2.1 · Model Introduction</span></li>
+    <li><b>开销恒定。</b>每个草稿 token 最多关注约 2K 个 key，与上下文长度无关。<span class="src">DFly2.1</span></li>
+    <li><b>不额外占 KV 显存。</b>草稿模型没有单独的 KV cache。<span class="src">DFly2.1</span></li>
+    <li><b>适配 PD 分离。</b>草稿模型不参与 prefill，prefill 到 decode 的传输只多一个末层 hidden state。<span class="src">DFly2.1</span></li>
+    <li><b>没写的。</b>接受率、端到端加速比、草稿层具体对应哪几个稀疏层，正文均未披露。</li>
+  </ul>
+
+  <h3>上手信息</h3>
+  <ul>
+    <li><b>推理模式。</b><code>reasoning_effort</code> 支持 <code>high</code>（默认，开启思考）与 <code>no_think</code>；推荐采样 <code>temperature=0.9</code>、<code>top_p=1.0</code>。<span class="src">Quickstart</span></li>
+    <li><b>服务框架。</b>官方推荐 vLLM 或 SGLang，两份示例都用 INT4 权重、张量并行 8，并启用 DFly：vLLM 设 <code>num_speculative_tokens</code> 为 7，SGLang 设 <code>--speculative-dfly-block-size 8</code>。GPU 型号与显存要求未写。<span class="src">Inference Frameworks</span></li>
+    <li><b>Transformers。</b>支持代码尚未并入主分支，需从模型卡给出的 PR 安装。<span class="src">Quickstart · Transformers</span></li>
+    <li><b>微调。</b>官方称提供完整微调流程，模型卡只给了指南链接。<span class="src">Finetuning</span></li>
+  </ul>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>来源只有 Hugging Face 模型卡。</b>没有技术报告或 arXiv 论文可供核对；模型卡还链接了官网页面、GitHub 仓库和微调指南，本页没有引用其中内容。模型卡里的图片（BPB 曲线、性能-成本图、DFly2.1 结构图）未转录，本页不引用图中数字。<span class="src">HF 模型卡</span></li>
+    <li class="key"><b>训练侧基本没有披露。</b>预训练数据规模与配比、训练算力与硬件、训练流程和超参都没写。后训练只有「扩大规模」「WorkBuddy Harness 接入 RL 循环」「扩充常见工作任务数据」几句定性描述，RL 算法、奖励设计、数据量均未披露。<span class="src">Key Improvements</span></li>
+    <li class="key"><b>预训练评测是腾讯自测，且官方提示分数可能失真。</b>模型卡自述：base 模型在 mid-training 阶段接触了大量合成指令数据，few-shot 评测时偶尔不按预期格式作答，可能使分数失真。哪些行受影响、偏高还是偏低，原文没说。<span class="src">预训练评测 · Disclaimer</span></li>
+    <li class="key"><b>日期不是模型卡写的。</b>模型卡未标日期，本页的 2026-12-22 取 HF 仓库创建日（UTC），不等于官方公告日。<span class="src">HF 仓库</span></li>
+    <li><b>参数口径有两套写法。</b>正文写 220B 总参数、64B Engram、激活 12B；规格表写 155.5B（不含 Engram、ViT、DFly2.1）、63.5B Engram、激活为文本 11.3B + 视觉 0.43B。220B 是否计入 ViT 与 DFly2.1、激活参数是否计入 Engram 查表，原文未说明。Engram 参数 63.5B 与 embedding 表 63.4B 的差额也没有解释。<span class="src">Model Introduction · 规格表</span></li>
+    <li><b>1:3 只描述循环段。</b>正文说稀疏与 SWA 按 1:3 交错；规格表在循环前还有 2 层稀疏，全模型是 12 / 30。<span class="src">Model Introduction · 规格表</span></li>
+    <li><b>三项架构变化没有消融。</b>模型卡没有给出每项变化各自对质量、速度或显存的影响，也没有列 Hy4 的对应规格，无法据此判断收益来自哪一项。<span class="src">Model Introduction</span></li>
+    <li><b>对比对象前后不一。</b>架构比 Hy4，预训练表比 Hy4 Base 等四个 Base 模型，后训练主要比 Hy4 flash；预训练表里没有 Hy4 flash Base，看不出相对上一代 flash 的预训练进步。前端部分称超过 Hy4，但同一节又宣布 Hy4 有更新，没说明比的是哪一版。<span class="src">预训练评测表 · Key Improvements</span></li>
+    <li><b>评测子集与 shot 数不统一。</b>表题是 few-shot，但 ARC-Challenge、Social IQa、C³ 三行为 0-shot；ARC-Challenge 实际用 299 题子集，表内行名没有标注，只在脚注说明。与其他来源的同名分数对比前要先核对口径。<span class="src">预训练评测表 · 脚注</span></li>
+    <li><b>OSWorld 2.1 只有一个点。</b>给了 74.9% 和 6.8 个百分点的提升，没有给 Hy4 flash 的原始分、推理模式、步数上限或重复次数，也没有与其他厂商模型对比。<span class="src">Computer use</span></li>
+    <li><b>1M 上下文没有配套评测。</b>正文没有长上下文评测分数，也没有说明稀疏注意力在长文本上的精度代价。<span class="src">规格表 · Overview</span></li>
+    <li><b>Base 权重与量化损失。</b>Model Links 只列了 instruct 版与 INT4 版，没有 Base 权重，上面的 Base 分数无法用已列出的权重复现；INT4 的量化方法与精度损失也没有给出。<span class="src">Model Links · Quantization</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对腾讯混元 Hy4.1 flash Hugging Face 模型卡（仓库创建于 2026-12-22 UTC）的中文短记，不是完整深读。所有数字均来自该模型卡，出处标其英文小节名或表名；标「本页清点」的是对原表行数的计数。层排布图据官方数字重绘，模型卡原图未收录，版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

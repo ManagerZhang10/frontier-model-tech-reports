@@ -1,0 +1,50 @@
+[
+  {
+    "file": "fig1.jpg",
+    "figure": 1,
+    "page": 1,
+    "width": 1234,
+    "height": 321,
+    "caption": "Figure 1: Overview of dots.scribe. (a) Unified end-to-end SA-ASR maps short and long multi- party audio directly into timestamped, speaker-attributed transcripts with overlapping turns. (b) Benchmark comparison on bilingual Short+Long splits and blind CHiME-8 NOTSOFAR-1 across tcpWER/tcpCER@5s, DER@0.25s, and SOR@0.6s (∗Nemotron-3.5-Transcribe outputs untimed text on NOTSOFAR-1, so its cpWER of 25.7% is shown for reference). 1 arXiv:2612.37240v1 [cs.SD] 22 Dec 2026"
+  },
+  {
+    "file": "fig2.png",
+    "figure": 2,
+    "page": 3,
+    "width": 1218,
+    "height": 795,
+    "caption": "Figure 2: Architecture of dots.scribe. Following the task prompt prefix, 16 kHz multi-speaker audio (primarily 2–8 speakers, extrapolating to an estimated 25–30 min in a single pass) is processed by the 0.65B audio tower into 2-second chunks of 26 audio tokens interleaved with native decimal timestamp tokens (\"0\", \"2\", \"4\", . . . , \"100\", . . . ) before causal 30B (3B active) MoE decoding into structured multi-speaker JSON with overlapping turns. 3"
+  },
+  {
+    "file": "fig3.png",
+    "figure": 3,
+    "page": 6,
+    "width": 1276,
+    "height": 793,
+    "caption": "Figure 3: Dual-track synthetic multi-party data pipeline for dots.scribe. Track A decouples structured LLM dialogue script production from zero-shot bilingual dots.tts realization across 32 scenarios and 2–12 speakers. Track B composes purity-gated real single-speaker utterances using an event-driven turn-taking scheduler (TH/TS/IR/BC) with measured multi-position RIRs and verified real background noise. Both tracks pass a shared deterministic quality gate before exporting 16 kHz mixtures and sample-exact JSON/RTTM annotations. meet target overlap ratios, per-speaker solo context, pair-dispersed overlap, and sparse three-"
+  },
+  {
+    "file": "fig4.png",
+    "figure": 4,
+    "page": 11,
+    "width": 1276,
+    "height": 501,
+    "caption": "Figure 4: Sensitivity of SA-ASR diarization rankings to single-speaker pause conventions. (a) Coarse manual transcripts often bridge turn-internal silences (> 600 ms) into continuous speech intervals, penalizing accurate pause detection as false missed speech. (b) Unconstrained acoustic FireRedVAD pause-threshold sweep on AMI Short (602 clips) using identical model predictions: tightening only the single-speaker reference pause split (Original →600 ms →400 ms →200 ms) moves Nemotron-3.5-Transcribe from fifth to first (−9.93 pp). Our frozen 600 ms pause convention (Table 2) adds conservative text-boundary verification on top of the 600 ms threshold,"
+  },
+  {
+    "file": "fig5.png",
+    "figure": 5,
+    "page": 13,
+    "width": 1276,
+    "height": 696,
+    "caption": "Figure 5: Per-dataset and macro-average comparison across Short (≤60 s, top row) and Long (∼10 min, bottom row) splits on AMI (EN), AliMeeting (ZH), and AISHELL-4 (ZH) for cpWER/cpCER (↓), DER@0.25s (↓), ovF1 (↑), and SOR@0.6s (↑). dots.scribe leads across transcription, diarization, and overlap metrics, and improves further when scaling from 1-minute clips to 10-minute meetings. training nearly halves overall DER@0.25s (12.10% →6.28%) while lowering cpWER/cpCER by 4.00 pp (18.30% →14.30%)."
+  },
+  {
+    "file": "fig6.png",
+    "figure": 6,
+    "page": 14,
+    "width": 1276,
+    "height": 523,
+    "caption": "Figure 6: CHiME-8 NOTSOFAR-1 evaluation and 4-benchmark long-form synthesis. (a) Single- channel tcpWER@5s (↓) ranking comparing our unified evaluations with published open, commer- cial, and English-only two-stage modular results [Polok et al., 2026a, Han et al., 2025, Polok et al., 2026c, Microsoft Research, 2026]. (b) Stacked scaling across 3 to 7 reference speakers on NOTSOFAR-1 for cpWER (top) and DER@0.25s (bottom). (c) Four-benchmark long-form frontier plotting macro DER@0.25s (↓) against SOR@0.6s (↑) across AMI Long, AliMeeting Long, AISHELL-4 Long, and NOTSOFAR-1."
+  }
+]

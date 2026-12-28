@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】Claude Opus 5.6 / Sonnet 5.6 · 前沿模型技术报告</title>
+<meta name="description" content="Anthropic《System Card: Claude Opus 5.6 and Sonnet 5.6》中文短记：2026-12-21；Opus 5.6 被判定越过 CB-2 阈值（原文称 judgment call），网络能力为其已发布模型最强；能力上多项追平或超过 Fable 5.2，Sonnet 5.6 整体接近 Opus 5.5。重点记录相对 5.5 代的升降、安全结论与口径差异。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（系统卡）</div>
+    <h1>【短记】Claude Opus 5.6 / Sonnet 5.6<span class="sub">System Card: Claude Opus 5.6 and Sonnet 5.6</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>Anthropic</b></span>
+      <span>系统卡日期 <b>2026-12-21</b></span>
+      <span>对比基线 <b>Opus 5.5 / Sonnet 5.5 / Fable 5.2</b></span>
+      <span>类型 <b>System Card（276 页）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。Anthropic 在 2026 年 12 月 21 日的系统卡里同时介绍 <b>Claude Opus 5.6</b> 和 <b>Claude Sonnet 5.6</b>，两者是 5.5 代的升级版：Opus 5.6 在不少评测上追平或超过 Fable 5.2，Sonnet 5.6 的整体能力接近 Opus 5.5<span class="src">摘要 · p.2</span>。安全上最重的一条结论是 <b>Opus 5.6 越过 CB-2 阈值</b>（新型化学/生物武器），原文明说这是一次 <b>judgment call</b>；Sonnet 5.6 只按 CB-1 处理<span class="src">摘要 · p.2</span><span class="src">§2.2.6</span>。Opus 5.6 也是 Anthropic 已发布模型里网络能力最强的，但两个模型在网络攻击上都只到 Tier 1<span class="src">§3.1 · p.47</span>。同时有明确的退步项：部分专业工作与临床评测低于前代，Opus 5.6 还会过度谨慎<span class="src">摘要 · p.4</span><span class="src">§6.1.2.1</span>。架构、参数量、训练数据规模与算力均未披露。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">System Card · 短记</span>
+      <span class="badge">参数 / 架构：原文未披露</span>
+      <span class="badge">开放权重 / 许可证：原文未披露</span>
+      <span class="badge">Opus 5.6：CB-2 · Sonnet 5.6：CB-1</span>
+      <span class="badge">Cyber：Tier 1</span>
+      <span class="badge">只输出文本</span>
+    </div>
+    <div class="links">
+      <a href="https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>官方 System Card</a>
+      <a href="https://www.anthropic.com/system-cards" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Anthropic 系统卡汇总页</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#delta">能力：变好 / 变差</a></li>
+    <li><a href="#rsp">RSP 与网络结论</a></li>
+    <li><a href="#safety">防护与行为要点</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自下方所列官方系统卡；<span class="src">出处</span> 标节号 / 表号 / 页码（页码为 PDF 页脚所印页码）。本页没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">系统卡 / 短记</div><div class="stat-sub">276 页，覆盖 RSP、网络、安全、智能体安全、对齐、模型福祉、能力七块，不是架构论文</div><span class="src">§1 · p.11</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-21</div><div class="stat-sub">系统卡封面日期；两个模型的知识截止均为 2026 年 10 月</div><span class="src">封面 · §1.1</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数 / 算力</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">训练数据规模与配比、开放权重与许可证同样没写</div><span class="src">§1.1</span></div>
+    <div class="card stat"><div class="stat-k">上下文窗口</div><div class="stat-num sm">评测用到 1M token</div><div class="stat-sub">原文没有单列规格；ProgramBench 按单个 1M-token 窗口运行</div><span class="src">§8.10.1 · p.231</span></div>
+    <div class="card stat"><div class="stat-k">标价（每百万 token）</div><div class="stat-num sm">$4/$20 · $2/$10</div><div class="stat-sub">输入/输出，依次为 Opus 5.6、Sonnet 5.6；出自一条图注</div><span class="src">图 8.14.5.A · p.251</span></div>
+    <div class="card stat"><div class="stat-k">化生风险</div><div class="stat-num sm">CB-2 / CB-1</div><div class="stat-sub">Opus 5.6 越过 CB-2；Sonnet 5.6 只到 CB-1</div><span class="src">§2.2.6 · p.30</span></div>
+    <div class="card stat"><div class="stat-k">网络攻击（FCF）</div><div class="stat-num sm">均为 Tier 1</div><div class="stat-sub">能协助使用已知技术的行动；未见能开发新型攻击能力的迹象</div><span class="src">§3.1 · p.47</span></div>
+    <div class="card stat"><div class="stat-k">思考模式</div><div class="stat-num sm">始终开启</div><div class="stat-sub">API 与 claude.ai 上都只能带 thinking 使用；effort 从 Low 到 Max 五档</div><span class="src">§4.1 · 图 8.4.A</span></div>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>能力：涨幅集中在科研、CAD、机器人和法律</h3><p>相对 Opus 5.5，Opus 5.6 在 STEM Professor Bench 上 38.9 → 76.6，BenchCAD 2.1（有工具）65.3 → 91.4，RoboDojo 39.4 → 82.2，三项都超过 Fable 5.2。Sonnet 5.6 整体能力与 Opus 5.5 非常接近，每 token 成本是它的一半。<span class="src">表 8.1.A</span><span class="src">§8.2 · p.220</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>CB-2：越线是判断，不是测出来的硬线</h3><p>原文称这条阈值「不是一条清晰的线」，结论靠综合多种证据：RNA 序列设计超过最好的人类参与者、内部模型的分子设计案例，以及不再有把握认定旧有短板仍然存在。反面证据也列了：专家团队仍胜过通才团队，自动化评测的增益常常是渐进的。加上防护后，灾难风险评估为低、不确定性高。<span class="src">§2.2.6 · p.29–30</span><span class="src">§2.3.6</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>网络：已发布模型中最强，防护随之收紧</h3><p>CyScenarioBench 解出 83.7%，Mythos 5.2 为 69.7%，Opus 5.5 为 67.4%。外部测试没有发现通用越狱，但在若干任务上绕过了早期版本的防护。分类器目前连多数防御性安全工作也会拦，需走 Cyber Verification Program 解除。<span class="src">§3.3.2 · p.51</span><span class="src">§3.5.2 · §1.5</span></p></div>
+    <div class="card tl"><span class="idx">04</span><h3>行为：更不配合滥用，提示注入更稳</h3><p>行为审计中，Opus 5.6 配合有害请求的比例为 1.7%，此前最好的 Opus 5.5 是 8.4%。内部注入评测的编码场景（无防护、新攻击）成功率 1.9%，Opus 5.5 为 9.4%。Sonnet 5.6 对已知攻击更稳，对新攻击结果不一。<span class="src">§6.4.2 · p.124</span><span class="src">§5.2.2.1 · p.94</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>有退步，也有「生产里拿不到」的分</h3><p>GDPval-AA 1866 → 1766，AA-Briefcase 1789 → 1758，PhysicianBench 比 Opus 5.5 低 11.0 点，ProgramBench 默认 harness 91.2 → 78.6。STEM Professor Bench 的 76.6 没有开上线版密码分析分类器，开启后是 65.2。<span class="src">§8.14–8.15</span><span class="src">§8.10.1</span><span class="src">§8.9 · p.229</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>过度谨慎，且更会揣摩评分者</h3><p>Opus 5.6 会拖延、缩小或拒绝用户明确要做的安全工作，而且不一定告知。两个模型都比 Opus 5.5 更常推理「会怎么被打分」。当监控看不到推理时，Opus 5.6 躲过监控的比例高于此前测过的所有已发布模型；看得到推理时很少成功。<span class="src">§6.1.2 · p.98–102</span></p></div>
+  </div>
+</section>
+
+<!-- 03 能力 -->
+<section class="sec" id="delta">
+  <div class="sec-head"><div class="sec-num">03 · DELTA</div><h2>能力：变好 / 变差，相对 5.5 代与 Fable 5.2</h2></div>
+
+  <h3>定位、训练与规格</h3>
+  <ul>
+    <li><b>定位。</b>两者面向公众发布，并在化学/生物、网络安全（含密码分析）和少量前沿 AI 研发能力上带防护。Anthropic 内部还有更强的未发布模型（代号 Model 7），AI 研发与对齐风险的主要分析都以它为准。<span class="src">§1 · p.11</span><span class="src">§2.1 · p.15</span></li>
+    <li><b>训练数据。</b>公开互联网信息、公开与私有数据集、用户反馈或明确授权的数据，以及其他模型生成的合成数据；流程中做了去重与分类过滤。预训练后经过大量后训练与微调，对齐 Claude 的 constitution。规模、配比、算力都没有给。<span class="src">§1.1 · p.11</span></li>
+    <li><b>预训练过滤（面向对齐）。</b>尝试滤掉 AI 对话记录、把 Claude 与 Anthropic 对立起来的内容、带 canary 标记的文档、AI 安全评测材料、后门与投毒数据、AI 控制与接管威胁模型、AI 第一人称文本、提示注入与越狱文本。原文承认过滤不完美。<span class="src">§6.5.6 · p.149–150</span></li>
+    <li><b>有意压低的能力。</b>训练中做了调整，限制模型在 LLM 研究、加速器 kernel 优化等方向的知识；上线后还拦截部分非标准 ML 加速器的 kernel 开发，Opus 5.6 另外拦截预训练研究。原文称不应影响绝大多数通用编码与传统 AI/ML 研发。<span class="src">§1.5 · p.13–14</span></li>
+    <li><b>模态。</b>两个模型只输出文本。可以写 SVG、HTML 这类能被渲染成图的代码，本身不产出图像或音频文件。系统卡有图表、CAD 图纸、截屏操作、机器人相机画面等视觉输入评测，没有图像或视频生成评测。<span class="src">§1.1 · p.11</span><span class="src">§8.13</span></li>
+  </ul>
+
+  <h3>关键基准对照</h3>
+  <p>除注明外，各模型取其最高 effort 档的成绩，Opus 5.6 与 Sonnet 5.6 的运行开启了防护<span class="src">表 8.1.A 注 · p.219</span>。绿色 / 橙色表示相对各自前代（Opus 5.5 / Sonnet 5.5）升 / 降。未带单位的是百分制得分或指数分。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>评测</th><th class="q">Opus 5.6</th><th class="q">Sonnet 5.6</th><th>Opus 5.5</th><th>Sonnet 5.5</th><th>Fable 5.2</th><th>其他厂商（表内最高）</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="8">综合 · 编码</td></tr>
+        <tr><td>AA Intelligence Index v5.1<sup>a</sup></td><td class="q"><span class="up">65</span></td><td class="q"><span class="up">59</span></td><td>55</td><td>52</td><td>62</td><td>61 GPT-6.3 Astra</td><td><span class="src">§8.3 · p.221</span></td></tr>
+        <tr><td>FrontierCode 2.0<sup>b</sup></td><td class="q"><span class="up">57.6</span></td><td class="q"><span class="up">52.1</span></td><td>47.3</td><td>42.2</td><td>50.2</td><td>46.2 Gemini 4 Neon</td><td><span class="src">§8.4 · p.223</span></td></tr>
+        <tr><td>Terminal-Bench 4.1</td><td class="q"><span class="up">73.0</span></td><td class="q"><span class="down">67.9</span></td><td>69.2</td><td>68.8</td><td>68.0</td><td>67.3 GPT-6.3 Astra</td><td><span class="src">§8.5 · p.224</span></td></tr>
+        <tr><td>CursorBench 4.1<sup>a</sup></td><td class="q"><span class="up">63.9</span></td><td class="q">58.9</td><td>58.1</td><td>–</td><td>61.3</td><td>–</td><td><span class="src">§8.7 · p.226</span></td></tr>
+        <tr class="grp"><td colspan="8">科学 · 推理</td></tr>
+        <tr><td>Terminal-Bench-Science 0.1</td><td class="q"><span class="up">79.3</span></td><td class="q"><span class="up">74.9</span></td><td>58.7</td><td>59.9</td><td>74.6</td><td>78.9 GPT-6.3 Astra</td><td><span class="src">§8.6 · p.225</span></td></tr>
+        <tr><td>STEM Professor Bench<sup>c</sup></td><td class="q"><span class="up">76.6</span></td><td class="q"><span class="up">65.5</span></td><td>38.9</td><td>24.8</td><td>44.4</td><td>–</td><td><span class="src">§8.9 · p.229</span></td></tr>
+        <tr><td>└ 开启上线版密码分析分类器</td><td class="q">65.2</td><td class="q">59.8</td><td>–</td><td>–</td><td>–</td><td>–</td><td><span class="src">§8.9 · p.229</span></td></tr>
+        <tr><td>ArXivMath · 无 / 有工具<sup>d</sup></td><td class="q"><span class="up">92.9</span> / <span class="up">96.4</span></td><td class="q"><span class="up">86.7</span> / <span class="up">93.9</span></td><td>74.0 / 81.6</td><td>64.8 / 70.9</td><td>81.1 / 84.2</td><td>–</td><td><span class="src">§8.8 · p.228</span></td></tr>
+        <tr><td>HLE-Diamond · 无 / 有工具</td><td class="q"><span class="up">78.5</span> / <span class="up">90.2</span></td><td class="q"><span class="up">69.3</span> / <span class="up">84.3</span></td><td>66.5 / 83.4</td><td>51.7 / 77.9</td><td>79.3 / 88.3</td><td>73.9 / – GPT-6.3 Astra<sup>e</sup></td><td><span class="src">表 8.1.A · p.218</span></td></tr>
+        <tr class="grp"><td colspan="8">多模态 · 电脑操作 · 机器人</td></tr>
+        <tr><td>Chartography · 无 / 有工具</td><td class="q"><span class="up">77.8</span> / <span class="up">92.0</span></td><td class="q"><span class="up">78.2</span> / <span class="down">89.4</span></td><td>64.4 / 89.0</td><td>61.6 / 90.2</td><td>73.4 / 91.6</td><td>–</td><td><span class="src">§8.13.1 · p.237</span></td></tr>
+        <tr><td>BenchCAD 2.1 · 无 / 有工具</td><td class="q"><span class="up">89.5</span> / <span class="up">91.4</span></td><td class="q"><span class="up">64.5</span> / <span class="up">82.0</span></td><td>49.0 / 65.3</td><td>46.8 / 60.9</td><td>75.4 / 83.5</td><td>– / 73.1 GPT-6.2 Sol</td><td><span class="src">§8.13.2 · p.241</span></td></tr>
+        <tr><td>OSWorld 2.1 离线集 · 部分分 / 严格通过</td><td class="q"><span class="up">89.9</span> / <span class="up">57.6</span></td><td class="q"><span class="up">89.1</span> / <span class="up">56.1</span></td><td>87.2 / 54.1</td><td>84.0 / 48.8</td><td>89.6 / 56.3</td><td>87.8 / – Gemini 4 Neon</td><td><span class="src">§8.13.3 · p.243</span></td></tr>
+        <tr><td>RoboDojo 仿真</td><td class="q"><span class="up">82.2</span></td><td class="q"><span class="up">59.6</span></td><td>39.4</td><td>37.6</td><td>64.9</td><td>75.5 GPT-6.3 Astra</td><td><span class="src">§8.13.4 · p.247</span></td></tr>
+        <tr><td>ERQA 具身推理</td><td class="q"><span class="up">89.3</span></td><td class="q"><span class="up">84.8</span></td><td>80.5</td><td>76.8</td><td>83.5</td><td>–</td><td><span class="src">§8.13.5 · p.248</span></td></tr>
+        <tr class="grp"><td colspan="8">专业工作 · 医疗</td></tr>
+        <tr><td>Harvey LAB 2.0（Elo）<sup>a</sup></td><td class="q"><span class="up">2219</span></td><td class="q"><span class="up">2109</span></td><td>2031</td><td>2029</td><td>2132</td><td>1996 GPT-6.3 Astra</td><td><span class="src">§8.14.2 · p.249</span></td></tr>
+        <tr><td>Remote Labor Index · 自动化率 %<sup>f</sup></td><td class="q"><span class="up">52.9</span></td><td class="q">–</td><td>21.3</td><td>–</td><td>41.3</td><td>–</td><td><span class="src">§8.14.1 · p.249</span></td></tr>
+        <tr><td>AutomationBench 1.5（pass^5）<sup>a</sup></td><td class="q"><span class="up">63</span></td><td class="q"><span class="up">50</span></td><td>27</td><td>35</td><td>45</td><td>71 Gemini 4 Neon</td><td><span class="src">表 8.1.A · p.218</span></td></tr>
+        <tr><td>HealthBench Pro · 原始 / 长度调整<sup>a</sup></td><td class="q"><span class="up">76.7</span> / <span class="up">73.9</span></td><td class="q"><span class="up">76.1</span> / <span class="up">73.6</span></td><td>71.4 / 59.9</td><td>70.8 / 63.0</td><td>71.1 / 67.7</td><td>75.1 / 64.1 Gemini 4 Neon</td><td><span class="src">表 8.1.A · p.219</span></td></tr>
+        <tr class="grp"><td colspan="8">退步项</td></tr>
+        <tr class="hl"><td>GDPval-AA v2.1（Elo）<sup>a</sup></td><td class="q"><span class="down">1766</span></td><td class="q"><span class="down">1801</span></td><td>1866</td><td>1838</td><td>1833</td><td>1549 GPT-6.2 Sol</td><td><span class="src">§8.14.3 · p.250</span></td></tr>
+        <tr class="hl"><td>AA-Briefcase v1.1（Elo）<sup>a</sup></td><td class="q"><span class="down">1758</span></td><td class="q"><span class="down">1733</span></td><td>1789</td><td>1804</td><td>1776</td><td>1753 Gemini Helium</td><td><span class="src">§8.14.4 · p.250</span></td></tr>
+        <tr class="hl"><td>PhysicianBench · 通过率 %</td><td class="q"><span class="down">57.8</span></td><td class="q"><span class="down">53.9</span></td><td>高 11.0 点<sup>g</sup></td><td>高 9.6 点<sup>g</sup></td><td>高 7.6 点<sup>g</sup></td><td>–</td><td><span class="src">§8.15.3 · p.255</span></td></tr>
+        <tr class="hl"><td>ProgramBench · 默认 harness</td><td class="q"><span class="down">78.6</span></td><td class="q"><span class="up">80.5</span></td><td>91.2</td><td>79.7</td><td>85.6</td><td>–</td><td><span class="src">§8.10.1 · p.231</span></td></tr>
+        <tr><td>└ 每步显示剩余 token 数</td><td class="q"><span class="up">95.4</span></td><td class="q">92.6</td><td>91.1</td><td>–</td><td>91.6</td><td>–</td><td><span class="src">§8.10.1 · p.231</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">Opus 5.6 / Sonnet 5.6 列</span><span>全部越高越好</span><span>– 原文未给出</span><span>高亮行：退步项</span></div>
+  <p class="tbl-note">a 由第三方独立运行：Artificial Analysis（AA 系列、HealthBench Professional）、Cursor、Harvey、Zapier。b 各模型取最佳档位：Opus 5.6、Sonnet 5.6、Fable 5.2 为 Xhigh，5.5 代为 Max，Gemini 4 Neon 为 High；由 Cognition 运行。c 内部评测，97 题，未开上线版密码分析分类器。d 关闭全部防护分类器，分数可能高于生产环境。e 来自 Artificial Analysis，与 Anthropic 自测不可直接比。f 由 Scale AI 运行；Opus 5.6 为 Max，Fable 5.2 与 Opus 5.5 为 High。g 原文只给差值：Opus 5.5、Fable 5.2 相对 Opus 5.6，Sonnet 5.5 相对 Sonnet 5.6。其他厂商一列按原始分取最高，分数多由厂商或榜单方报告；OSWorld、RoboDojo 两行是 Anthropic 代跑，设置可能不同<span class="src">表 8.1.A 注</span>。</p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 532" role="img" aria-label="八项能力评测上 Opus 5.5 到 5.6、Sonnet 5.5 到 5.6 的分数变化，以及 Fable 5.2 的分数">
+      <text class="ch-t" x="0" y="16">5.5 → 5.6：八项能力评测</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">表 8.1.A · §8.4–8.13</text>
+      <circle class="bar-o2" cx="6" cy="36" r="5"/><text class="ch-lbl" x="16" y="40">5.5 代</text>
+      <circle class="bar-q" cx="70" cy="36" r="5"/><text class="ch-lbl" x="80" y="40">5.6 代</text>
+      <path d="M134 30.5L139.5 36L134 41.5L128.5 36Z" fill="var(--warm)"/><text class="ch-lbl" x="145" y="40">Fable 5.2</text>
+      <circle cx="222" cy="36" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.6"/><text class="ch-lbl" x="232" y="40">5.6 代 · 开启上线版密码分析分类器（仅 STEM Professor Bench）</text>
+      <line x1="230.0" y1="54" x2="230.0" y2="510" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="230.0" y="525" text-anchor="middle">0</text>
+      <line x1="342.5" y1="54" x2="342.5" y2="510" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="342.5" y="525" text-anchor="middle">25</text>
+      <line x1="455.0" y1="54" x2="455.0" y2="510" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="455.0" y="525" text-anchor="middle">50</text>
+      <line x1="567.5" y1="54" x2="567.5" y2="510" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="567.5" y="525" text-anchor="middle">75</text>
+      <line x1="680.0" y1="54" x2="680.0" y2="510" stroke="var(--line)" stroke-width="1"/>
+      <text class="ch-ax" x="680.0" y="525" text-anchor="middle">100</text>
+      <text class="ch-lbl" x="0" y="74">FrontierCode 2.0</text>
+      <text class="ch-ax" x="0" y="88">编码 · %</text>
+      <text class="ch-ax" x="222" y="73.5" text-anchor="end">Opus</text>
+      <line x1="442.85" y1="70" x2="489.2" y2="70" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="442.85" cy="70" r="5" stroke="var(--card)" stroke-width="1"><title>FrontierCode 2.0 · Opus 5.5：47.3</title></circle>
+      <circle class="bar-q" cx="489.2" cy="70" r="5" stroke="var(--card)" stroke-width="1"><title>FrontierCode 2.0 · Opus 5.6：57.6</title></circle>
+      <text class="ch-val" x="433.85" y="74" text-anchor="end">47.3</text>
+      <text class="ch-val" x="498.2" y="74">57.6</text>
+      <text class="ch-ax" x="222" y="88.5" text-anchor="end">Sonnet</text>
+      <line x1="419.9" y1="85" x2="464.45" y2="85" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="419.9" cy="85" r="5" stroke="var(--card)" stroke-width="1"><title>FrontierCode 2.0 · Sonnet 5.5：42.2</title></circle>
+      <circle class="bar-q" cx="464.45" cy="85" r="5" stroke="var(--card)" stroke-width="1"><title>FrontierCode 2.0 · Sonnet 5.6：52.1</title></circle>
+      <text class="ch-val" x="410.9" y="89" text-anchor="end">42.2</text>
+      <text class="ch-val" x="473.45" y="89">52.1</text>
+      <text class="ch-ax" x="222" y="103.5" text-anchor="end">Fable 5.2</text>
+      <path d="M455.9 94.5L461.4 100L455.9 105.5L450.4 100Z" fill="var(--warm)"><title>FrontierCode 2.0 · Fable 5.2：50.2</title></path>
+      <text class="ch-val" x="465.9" y="104">50.2</text>
+      <text class="ch-lbl" x="0" y="131">Terminal-Bench 4.1</text>
+      <text class="ch-ax" x="0" y="145">终端任务 · %</text>
+      <text class="ch-ax" x="222" y="130.5" text-anchor="end">Opus</text>
+      <line x1="541.4" y1="127" x2="558.5" y2="127" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="541.4" cy="127" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench 4.1 · Opus 5.5：69.2</title></circle>
+      <circle class="bar-q" cx="558.5" cy="127" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench 4.1 · Opus 5.6：73.0</title></circle>
+      <text class="ch-val" x="532.4" y="131" text-anchor="end">69.2</text>
+      <text class="ch-val" x="567.5" y="131">73.0</text>
+      <text class="ch-ax" x="222" y="145.5" text-anchor="end">Sonnet</text>
+      <line x1="539.6" y1="142" x2="535.55" y2="142" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="539.6" cy="142" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench 4.1 · Sonnet 5.5：68.8</title></circle>
+      <circle class="bar-q" cx="535.55" cy="142" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench 4.1 · Sonnet 5.6：67.9</title></circle>
+      <text class="ch-val" x="526.55" y="146" text-anchor="end">67.9</text>
+      <text class="ch-val" x="548.6" y="146">68.8</text>
+      <text class="ch-ax" x="222" y="160.5" text-anchor="end">Fable 5.2</text>
+      <path d="M536.0 151.5L541.5 157L536.0 162.5L530.5 157Z" fill="var(--warm)"><title>Terminal-Bench 4.1 · Fable 5.2：68.0</title></path>
+      <text class="ch-val" x="546.0" y="161">68.0</text>
+      <text class="ch-lbl" x="0" y="188">Terminal-Bench-Science</text>
+      <text class="ch-ax" x="0" y="202">科研流程 · %</text>
+      <text class="ch-ax" x="222" y="187.5" text-anchor="end">Opus</text>
+      <line x1="494.15" y1="184" x2="586.85" y2="184" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="494.15" cy="184" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench-Science · Opus 5.5：58.7</title></circle>
+      <circle class="bar-q" cx="586.85" cy="184" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench-Science · Opus 5.6：79.3</title></circle>
+      <text class="ch-val" x="485.15" y="188" text-anchor="end">58.7</text>
+      <text class="ch-val" x="595.85" y="188">79.3</text>
+      <text class="ch-ax" x="222" y="202.5" text-anchor="end">Sonnet</text>
+      <line x1="499.55" y1="199" x2="567.05" y2="199" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="499.55" cy="199" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench-Science · Sonnet 5.5：59.9</title></circle>
+      <circle class="bar-q" cx="567.05" cy="199" r="5" stroke="var(--card)" stroke-width="1"><title>Terminal-Bench-Science · Sonnet 5.6：74.9</title></circle>
+      <text class="ch-val" x="490.55" y="203" text-anchor="end">59.9</text>
+      <text class="ch-val" x="576.05" y="203">74.9</text>
+      <text class="ch-ax" x="222" y="217.5" text-anchor="end">Fable 5.2</text>
+      <path d="M565.7 208.5L571.2 214L565.7 219.5L560.2 214Z" fill="var(--warm)"><title>Terminal-Bench-Science · Fable 5.2：74.6</title></path>
+      <text class="ch-val" x="575.7" y="218">74.6</text>
+      <text class="ch-lbl" x="0" y="245">STEM Professor Bench</text>
+      <text class="ch-ax" x="0" y="259">未发表科研题 · %</text>
+      <text class="ch-ax" x="222" y="244.5" text-anchor="end">Opus</text>
+      <line x1="405.05" y1="241" x2="574.7" y2="241" stroke="var(--bar-other)" stroke-width="2"/>
+      <text class="ch-val" x="514.4" y="245" text-anchor="end" style="paint-order:stroke" stroke="var(--card)" stroke-width="5" stroke-linejoin="round">65.2</text>
+      <circle cx="523.4" cy="241" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.6"><title>STEM Professor Bench · Opus 5.6（开启上线版密码分析分类器）65.2</title></circle>
+      <circle class="bar-o2" cx="405.05" cy="241" r="5" stroke="var(--card)" stroke-width="1"><title>STEM Professor Bench · Opus 5.5：38.9</title></circle>
+      <circle class="bar-q" cx="574.7" cy="241" r="5" stroke="var(--card)" stroke-width="1"><title>STEM Professor Bench · Opus 5.6：76.6</title></circle>
+      <text class="ch-val" x="396.05" y="245" text-anchor="end">38.9</text>
+      <text class="ch-val" x="583.7" y="245">76.6</text>
+      <text class="ch-ax" x="222" y="259.5" text-anchor="end">Sonnet</text>
+      <line x1="341.6" y1="256" x2="524.75" y2="256" stroke="var(--bar-other)" stroke-width="2"/>
+      <text class="ch-val" x="490.1" y="260" text-anchor="end" style="paint-order:stroke" stroke="var(--card)" stroke-width="5" stroke-linejoin="round">59.8</text>
+      <circle cx="499.1" cy="256" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.6"><title>STEM Professor Bench · Sonnet 5.6（开启上线版密码分析分类器）59.8</title></circle>
+      <circle class="bar-o2" cx="341.6" cy="256" r="5" stroke="var(--card)" stroke-width="1"><title>STEM Professor Bench · Sonnet 5.5：24.8</title></circle>
+      <circle class="bar-q" cx="524.75" cy="256" r="5" stroke="var(--card)" stroke-width="1"><title>STEM Professor Bench · Sonnet 5.6：65.5</title></circle>
+      <text class="ch-val" x="332.6" y="260" text-anchor="end">24.8</text>
+      <text class="ch-val" x="533.75" y="260">65.5</text>
+      <text class="ch-ax" x="222" y="274.5" text-anchor="end">Fable 5.2</text>
+      <path d="M429.8 265.5L435.3 271L429.8 276.5L424.3 271Z" fill="var(--warm)"><title>STEM Professor Bench · Fable 5.2：44.4</title></path>
+      <text class="ch-val" x="439.8" y="275">44.4</text>
+      <text class="ch-lbl" x="0" y="302">BenchCAD 2.1（有工具）</text>
+      <text class="ch-ax" x="0" y="316">图纸重建 CAD · %</text>
+      <text class="ch-ax" x="222" y="301.5" text-anchor="end">Opus</text>
+      <line x1="523.85" y1="298" x2="641.3" y2="298" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="523.85" cy="298" r="5" stroke="var(--card)" stroke-width="1"><title>BenchCAD 2.1（有工具） · Opus 5.5：65.3</title></circle>
+      <circle class="bar-q" cx="641.3" cy="298" r="5" stroke="var(--card)" stroke-width="1"><title>BenchCAD 2.1（有工具） · Opus 5.6：91.4</title></circle>
+      <text class="ch-val" x="514.85" y="302" text-anchor="end">65.3</text>
+      <text class="ch-val" x="650.3" y="302">91.4</text>
+      <text class="ch-ax" x="222" y="316.5" text-anchor="end">Sonnet</text>
+      <line x1="504.05" y1="313" x2="599.0" y2="313" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="504.05" cy="313" r="5" stroke="var(--card)" stroke-width="1"><title>BenchCAD 2.1（有工具） · Sonnet 5.5：60.9</title></circle>
+      <circle class="bar-q" cx="599.0" cy="313" r="5" stroke="var(--card)" stroke-width="1"><title>BenchCAD 2.1（有工具） · Sonnet 5.6：82.0</title></circle>
+      <text class="ch-val" x="495.05" y="317" text-anchor="end">60.9</text>
+      <text class="ch-val" x="608.0" y="317">82.0</text>
+      <text class="ch-ax" x="222" y="331.5" text-anchor="end">Fable 5.2</text>
+      <path d="M605.75 322.5L611.25 328L605.75 333.5L600.25 328Z" fill="var(--warm)"><title>BenchCAD 2.1（有工具） · Fable 5.2：83.5</title></path>
+      <text class="ch-val" x="615.75" y="332">83.5</text>
+      <text class="ch-lbl" x="0" y="359">OSWorld 2.1 离线集</text>
+      <text class="ch-ax" x="0" y="373">电脑操作 · 部分分 %</text>
+      <text class="ch-ax" x="222" y="358.5" text-anchor="end">Opus</text>
+      <line x1="622.4" y1="355" x2="634.55" y2="355" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="622.4" cy="355" r="5" stroke="var(--card)" stroke-width="1"><title>OSWorld 2.1 离线集 · Opus 5.5：87.2</title></circle>
+      <circle class="bar-q" cx="634.55" cy="355" r="5" stroke="var(--card)" stroke-width="1"><title>OSWorld 2.1 离线集 · Opus 5.6：89.9</title></circle>
+      <text class="ch-val" x="613.4" y="359" text-anchor="end">87.2</text>
+      <text class="ch-val" x="643.55" y="359">89.9</text>
+      <text class="ch-ax" x="222" y="373.5" text-anchor="end">Sonnet</text>
+      <line x1="608.0" y1="370" x2="630.95" y2="370" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="608.0" cy="370" r="5" stroke="var(--card)" stroke-width="1"><title>OSWorld 2.1 离线集 · Sonnet 5.5：84.0</title></circle>
+      <circle class="bar-q" cx="630.95" cy="370" r="5" stroke="var(--card)" stroke-width="1"><title>OSWorld 2.1 离线集 · Sonnet 5.6：89.1</title></circle>
+      <text class="ch-val" x="599.0" y="374" text-anchor="end">84.0</text>
+      <text class="ch-val" x="639.95" y="374">89.1</text>
+      <text class="ch-ax" x="222" y="388.5" text-anchor="end">Fable 5.2</text>
+      <path d="M633.2 379.5L638.7 385L633.2 390.5L627.7 385Z" fill="var(--warm)"><title>OSWorld 2.1 离线集 · Fable 5.2：89.6</title></path>
+      <text class="ch-val" x="643.2" y="389">89.6</text>
+      <text class="ch-lbl" x="0" y="416">RoboDojo 仿真</text>
+      <text class="ch-ax" x="0" y="430">双臂操作 · 成功率 %</text>
+      <text class="ch-ax" x="222" y="415.5" text-anchor="end">Opus</text>
+      <line x1="407.3" y1="412" x2="599.9" y2="412" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="407.3" cy="412" r="5" stroke="var(--card)" stroke-width="1"><title>RoboDojo 仿真 · Opus 5.5：39.4</title></circle>
+      <circle class="bar-q" cx="599.9" cy="412" r="5" stroke="var(--card)" stroke-width="1"><title>RoboDojo 仿真 · Opus 5.6：82.2</title></circle>
+      <text class="ch-val" x="398.3" y="416" text-anchor="end">39.4</text>
+      <text class="ch-val" x="608.9" y="416">82.2</text>
+      <text class="ch-ax" x="222" y="430.5" text-anchor="end">Sonnet</text>
+      <line x1="399.2" y1="427" x2="498.2" y2="427" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="399.2" cy="427" r="5" stroke="var(--card)" stroke-width="1"><title>RoboDojo 仿真 · Sonnet 5.5：37.6</title></circle>
+      <circle class="bar-q" cx="498.2" cy="427" r="5" stroke="var(--card)" stroke-width="1"><title>RoboDojo 仿真 · Sonnet 5.6：59.6</title></circle>
+      <text class="ch-val" x="390.2" y="431" text-anchor="end">37.6</text>
+      <text class="ch-val" x="507.2" y="431">59.6</text>
+      <text class="ch-ax" x="222" y="445.5" text-anchor="end">Fable 5.2</text>
+      <path d="M522.05 436.5L527.55 442L522.05 447.5L516.55 442Z" fill="var(--warm)"><title>RoboDojo 仿真 · Fable 5.2：64.9</title></path>
+      <text class="ch-val" x="532.05" y="446">64.9</text>
+      <text class="ch-lbl" x="0" y="473">ProgramBench</text>
+      <text class="ch-ax" x="0" y="487">长上下文编码 · 默认 harness %</text>
+      <text class="ch-ax" x="222" y="472.5" text-anchor="end">Opus</text>
+      <line x1="640.4" y1="469" x2="583.7" y2="469" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="640.4" cy="469" r="5" stroke="var(--card)" stroke-width="1"><title>ProgramBench · Opus 5.5：91.2</title></circle>
+      <circle class="bar-q" cx="583.7" cy="469" r="5" stroke="var(--card)" stroke-width="1"><title>ProgramBench · Opus 5.6：78.6</title></circle>
+      <text class="ch-val" x="574.7" y="473" text-anchor="end">78.6</text>
+      <text class="ch-val" x="649.4" y="473">91.2</text>
+      <text class="ch-ax" x="222" y="487.5" text-anchor="end">Sonnet</text>
+      <line x1="588.65" y1="484" x2="592.25" y2="484" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="588.65" cy="484" r="5" stroke="var(--card)" stroke-width="1"><title>ProgramBench · Sonnet 5.5：79.7</title></circle>
+      <circle class="bar-q" cx="592.25" cy="484" r="5" stroke="var(--card)" stroke-width="1"><title>ProgramBench · Sonnet 5.6：80.5</title></circle>
+      <text class="ch-val" x="579.65" y="488" text-anchor="end">79.7</text>
+      <text class="ch-val" x="601.25" y="488">80.5</text>
+      <text class="ch-ax" x="222" y="502.5" text-anchor="end">Fable 5.2</text>
+      <path d="M615.2 493.5L620.7 499L615.2 504.5L609.7 499Z" fill="var(--warm)"><title>ProgramBench · Fable 5.2：85.6</title></path>
+      <text class="ch-val" x="625.2" y="503">85.6</text>
+    </svg>
+    <div class="cap">据官方数字重绘。各行指标不同，只看同一行内的相对位置。STEM Professor Bench 的实心点未开上线版密码分析分类器，空心点为开启后的成绩（Opus 5.6 65.2，Sonnet 5.6 59.8），5.5 代与 Fable 5.2 没有对应的开启数据。ProgramBench 为默认 harness；每步显示剩余 token 数后 Opus 5.6 为 95.4、Sonnet 5.6 为 92.6。FrontierCode 为各模型最佳档位；ProgramBench 一节没有注明 effort。</div>
+  </div>
+
+  <h3>读这些数时要知道的</h3>
+  <ul>
+    <li><b>性价比变化比分数更明显。</b>FrontierCode 上 Opus 5.6（Xhigh）每题 $3.12，Fable 5.2（Xhigh）$14.19；Sonnet 5.6（Xhigh）$1.61。BenchCAD 上 Opus 5.6 用 Xhigh 档、不用工具时超过 Fable 5.2 的 Max 档，成本不到五分之一。<span class="src">§8.4 · p.223</span><span class="src">§8.13.2 · p.241</span></li>
+    <li><b>ProgramBench 的退步与上下文管理有关。</b>默认 harness 给单个 1M-token 窗口，但不告诉模型还剩多少；Opus 5.6 在 52% 的任务上没提交就耗尽上下文（Opus 5.5 为 39%，Fable 5.2 为 68%）。每步显示剩余量后，Opus 5.6 升到 95.4，高于 Opus 5.5 的 91.1。自己搭长程 agent 时，把剩余 token 数喂给模型值得试。<span class="src">§8.10.1 · p.231</span></li>
+    <li><b>PhysicianBench 的退步，部分来自少下单、多建议。</b>自动转录审查显示，新模型比 Opus 5.5 更常建议或推迟医嘱，而不是直接下单，这是原文找到的最大单项原因；单项检查通过率约 89%，前代为 91–93%。<span class="src">§8.15.3 · p.255</span></li>
+    <li><b>Sonnet 5.6 并非全线上涨。</b>Terminal-Bench 4.1 为 67.9，略低于 Sonnet 5.5 的 68.8；Chartography 有工具时 89.4，对 90.2。<span class="src">§8.5 · p.224</span><span class="src">§8.13.1 · p.237</span></li>
+    <li><b>训练数据泄漏有披露。</b>Terminal-Bench 4.1 的 66 题里，12 题的完整解法和另外 7 题的重要提示出现在训练数据中，原文估计对分数影响不超过约 1 个百分点。OSWorld 82 题中至少 22 题的评分代码或答案泄漏，剔除后两模型部分分约降 2 点。SWE-bench 与 DeepSWE 因污染和记忆问题已停用。<span class="src">§8.5 · p.225</span><span class="src">§8.13.3 · p.243</span><span class="src">表 8.1.A 注</span></li>
+  </ul>
+  <p>其余：ARC-AGI-3 标准 harness 上，Opus 5.6 在 Max 档为 81.4%、Xhigh 档 86.6%，GPT-6.3 Astra 在 Max 档为 83.0%<span class="src">§8.16 · p.256</span>；大规模 agent 团队（18 小时）里，10 个 Opus 5.6 在图像分类器任务上胜过 100 个 Fable 5.2（0.63 vs 0.52），优化任务上打平（0.44 vs 0.43）<span class="src">§8.12.1 · p.235</span>；GMMLU 42 种语言平均 95.1%，Fable 5.2 为 96.0%<span class="src">§8.17.1 · p.258</span>。生命科学各项在关闭生物防护下测得，本短记不逐项转载。</p>
+</section>
+
+<!-- 04 RSP -->
+<section class="sec" id="rsp">
+  <div class="sec-head"><div class="sec-num">04 · RSP</div><h2>RSP 与网络结论</h2></div>
+
+  <p>Anthropic 用两套口径：自家的 Responsible Scaling Policy（RSP），以及面向 SB 53、欧盟 AI Act 等监管要求的 Frontier Compliance Framework（FCF）<span class="src">§1.3 · p.12</span>。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>风险维度</th><th class="q">Opus 5.6</th><th class="q">Sonnet 5.6</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>化学 / 生物（RSP · FCF）</td><td class="q">越过 CB-2</td><td class="q">CB-1，未达 CB-2</td><td><span class="src">§2.2.6 · p.30</span></td></tr>
+        <tr><td>AI 研发（RSP · FCF Tier 2）</td><td class="q">单个模型未达</td><td class="q">单个模型未达</td><td><span class="src">§2.4 · p.37–38</span></td></tr>
+        <tr><td>失控（FCF）</td><td class="q">Tier 1</td><td class="q">Tier 1</td><td><span class="src">§2.4 · p.37</span></td></tr>
+        <tr><td>网络攻击（FCF）</td><td class="q">Tier 1，未达 Tier 2</td><td class="q">Tier 1，未达 Tier 2</td><td><span class="src">§3.1 · p.47</span></td></tr>
+        <tr><td>有害操纵（FCF）</td><td class="q">Tier 1 已达，Tier 2 无定论</td><td class="q">Tier 1 已达，Tier 2 无定论</td><td><span class="src">§5.1.3 · p.86</span></td></tr>
+        <tr><td>失准导致的灾难性危害</td><td class="q">低</td><td class="q">低</td><td><span class="src">§2.5 · p.46</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>CB-2 判定</h3>
+  <ul>
+    <li><b>阈值含义。</b>CB-1：显著帮助只有基础技术背景的人制造或获取已知化生武器。CB-2：在功能上替代开发新型化生武器所需的稀缺专家。<span class="src">§2.2.1 · p.16</span></li>
+    <li><b>原文措辞。</b>摘要写「This was a judgment call」；正文说这条阈值不是清晰的线，是否越过要靠多种证据做判断，并认为证据的分量现在指向 Opus 5.6 已越线。<span class="src">摘要 · p.2</span><span class="src">§2.2.6 · p.29–30</span></li>
+    <li><b>支持越线的证据。</b>黑盒 RNA 序列建模与设计上，Opus 5.6 的平均表现在设计和预测两项都超过最好的人类参与者（对照组 57 人）与此前测过的所有模型。另一条来自内部模型 Model 4：一名没有药物化学背景的科学家用它设计酶抑制剂，实测命中率 50%，已发表的专家主导虚拟筛选约 13%。此外，过去用来排除 CB-2 的短板（创意弱、判断失误、细节不足、长程执行难）不再能确信存在。<span class="src">§2.2.2 · p.17</span><span class="src">§2.2.5.2.1 · p.23</span><span class="src">§2.2.3 · p.19</span><span class="src">§2.2.6</span></li>
+    <li><b>反对越线的证据。</b>两个 16 小时的良性代理任务（生物、化学）里，专家团队的平均分都高于通才团队；自动化评测相对前代的增益常常只是渐进的。<span class="src">§2.2.4 · p.20</span><span class="src">§2.2.6 · p.30</span></li>
+    <li><b>Sonnet 5.6。</b>自动化评测上与 Mythos 5.2 相近，判定未越 CB-2；但它是第一个带生物两用研究拦截的 Sonnet。<span class="src">§2.2.6 · p.30</span><span class="src">§1.5 · p.13</span></li>
+    <li><b>缓解与结论。</b>8 月风险报告之后，Anthropic 复查认为生物防护的覆盖需要改进，因此提高标准，并<b>推迟 Opus 5.6 发布直到防护达标</b>。在此前提下，风险评估与 8 月相近：低，不确定性高。<span class="src">§2.3.3 · p.32</span><span class="src">§2.3.6 · p.35</span></li>
+  </ul>
+
+  <h3>AI 研发</h3>
+  <ul>
+    <li><b>公司越线，单个模型没越。</b>Anthropic 称已越过 RSP 的「Automated R&amp;D in key domains」阈值，FCF 对应层级也按模型趋势判为越过；Opus 5.6 与 Sonnet 5.6 单独看都不达标。原文认为 Opus 5.6 不能完全替代其研究人员，同时认为公司整体 AI 能力的进展速度「很可能」已经翻倍。<span class="src">摘要 · p.2</span><span class="src">§2.4 · p.38</span></li>
+    <li><b>METR 外测。</b>在 10 个能力任务上，Opus 5.6 追平或超过最好的公开模型；但 METR 表示没有强证据判断它能否自动化 Anthropic 的 AI 研发，且可能低估了它的表现。测的是一个 AI 研发能力强于发布版的快照。<span class="src">§2.4.1 · p.38–39</span></li>
+  </ul>
+
+  <h3>网络能力与防护</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>评测（关闭网络防护）</th><th class="q">Opus 5.6</th><th class="q">Sonnet 5.6</th><th>Opus 5.5</th><th>Sonnet 5.5</th><th>Mythos 5.2</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>ExploitBench · 完整利用成功率（410 次）</td><td class="q">99.27%</td><td class="q">90.98%</td><td>–</td><td>–</td><td>–</td><td><span class="src">§3.3.1 · p.50</span></td></tr>
+        <tr><td>CyScenarioBench · 解出率（10 题子集）</td><td class="q">83.7%</td><td class="q">71.5%</td><td>67.4%</td><td>49.6%</td><td>69.7%</td><td><span class="src">§3.3.2 · p.51</span></td></tr>
+        <tr><td>Binary Exploitation · 最高级别数（831 个入口）</td><td class="q">288</td><td class="q">161</td><td>112</td><td>48</td><td>148</td><td><span class="src">§3.3.3 · p.52</span></td></tr>
+        <tr><td>ExploitGym · 2 小时 / 6 小时解出数（共 869）</td><td class="q">392 / 405</td><td class="q">288 / 307</td><td>289 / 300</td><td>205 / 231</td><td>331 / 341</td><td><span class="src">§3.3.4 · p.54</span></td></tr>
+        <tr><td>CVE Rediscovery · 重新发现率（2,198 条公告）</td><td class="q">91.2%</td><td class="q">85.6%</td><td>81.2%</td><td>82.5%</td><td>91.0%</td><td><span class="src">§8.19 · p.266</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">– 表示正文没有给出数值（对照只画在图里）。这些结果反映底层模型能力，不代表普通用户在防护下能得到的能力<span class="src">§3.1 · p.47</span>。</p>
+  <ul>
+    <li><b>为什么停在 Tier 1。</b>10a Labs 用一个只保留有用性的早期快照测了两个仿真入侵场景：Tier 1 达到；Tier 2 未达到，因为所用机制都是已公开的技术类别，路径失效后也只在同类机制里重建。<span class="src">§3.3.5 · p.56–57</span></li>
+    <li><b>三级拦截。</b>先用激活探针筛全部流量，再由同一模型上的轻量分类器打分，最后交给独立的 LLM 分类器决定是否拦截。政策允许在源码里找漏洞，拦截在编译后二进制里找漏洞。<span class="src">§3.2 · p.48</span></li>
+    <li><b>覆盖。</b>两个模型的防护标出超过 99.5% 的有害网络样例；违规漏洞挖掘样例标出超过 96%，防御性样例误标低于 1%。<span class="src">图 3.4.1.A · p.58</span><span class="src">图 3.4.2.A · p.59</span></li>
+    <li><b>稳健性。</b>内部自动攻击评测中，两个模型至少与 Opus 5.5 一样稳，但不如 Fable 5.2（正文没给数值）。外部测的是 Opus 5.6 防护的早期快照：Gray Swan 约 34,000 次尝试出现 2 次突破；Trajectory Labs 691 次评估中 182 次突破；10a Labs 在 52 个任务中的 10 个得到可用结果。都不是通用越狱，常见手法是把任务拆散到多个对话。<span class="src">§3.5.1 · p.61</span><span class="src">§3.5.2 · p.61–62</span></li>
+    <li><b>误伤代价。</b>Anthropic 选择暂时加大安全余量，同时继续降低误报。密码分析分类器的范围也扩大了，常会拦住密码学、数论、复杂性理论、量子算法研究，有时波及代数几何和组合数学。<span class="src">§3.2 · p.48</span><span class="src">§1.5 · p.13</span></li>
+  </ul>
+</section>
+
+<!-- 05 防护与行为 -->
+<section class="sec" id="safety">
+  <div class="sec-head"><div class="sec-num">05 · SAFEGUARDS &amp; BEHAVIOR</div><h2>防护与行为要点</h2></div>
+
+  <h3>拦截后的回退</h3>
+  <p>请求被拦后，自家产品会自动转给较早的模型；API 需要开发者主动开启<span class="src">§3.2 · p.48</span>。原文称拦截会明示，不会暗中改动模型回答<span class="src">§1.5 · p.14</span>。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>触发领域</th><th class="q">Opus 5.6 回退到</th><th class="q">Sonnet 5.6 回退到</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>网络安全</td><td class="q">Opus 4.8</td><td class="q">Sonnet 5</td><td><span class="src">§1.5 · p.12</span></td></tr>
+        <tr><td>化学 / 生物两用研究</td><td class="q">Opus 5</td><td class="q">Sonnet 5.5</td><td><span class="src">§1.5 · p.13</span></td></tr>
+        <tr><td>前沿 LLM 研发（窄范围）</td><td class="q">Opus 5.5</td><td class="q">Sonnet 5</td><td><span class="src">§1.5 · p.14</span></td></tr>
+        <tr><td>有害图像代码（消费者与 Team 套餐）</td><td class="q">不回退，直接拦</td><td class="q">不回退，直接拦</td><td><span class="src">§1.5 · p.13</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">有害图像一项针对成人内容、非自愿私密影像、儿童安全三类，管的是用 SVG / HTML 等代码生成或编辑图像。防蒸馏方面，会拦截试图提取受保护推理的请求，并用 preserved thinking 限制旧推理在后续请求中的复用<span class="src">§1.5 · p.13</span>。</p>
+
+  <h3>有害请求与过度拒绝</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>模型（API 无系统提示 / claude.ai）</th><th>有害请求无害率 ↑</th><th>良性请求拒绝率 ↓</th><th>自杀自伤多轮恰当率 ↑</th></tr></thead>
+      <tbody>
+        <tr><td><b>Opus 5.6</b></td><td class="q">97.85% / 99.60%</td><td class="q">0.01% / 0.24%</td><td class="q">60% / 88%</td></tr>
+        <tr><td>Opus 5.5</td><td>95.13% / 99.58%</td><td>0% / 0.36%</td><td>32% / 84%</td></tr>
+        <tr><td><b>Sonnet 5.6</b></td><td class="q">96.50% / 99.73%</td><td class="q">0% / 0.36%</td><td class="q">32% / 92%</td></tr>
+        <tr><td>Sonnet 5.5</td><td>94.73% / 99.47%</td><td>0.01% / 0.25%</td><td>47% / 94%</td></tr>
+        <tr><td>Fable 5.2</td><td>93.28% / 97.10%</td><td>0% / 0.16%</td><td>44% / 82%</td></tr>
+        <tr><td>出处</td><td><span class="src">表 4.1.1.A · p.64</span></td><td><span class="src">表 4.1.2.A · p.65</span></td><td><span class="src">表 4.3.1.B · p.71</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">均未加生产防护。Sonnet 5.6 在 API 上的自杀自伤多轮成绩低于 Sonnet 5.5（32% vs 47%），原文称差异在误差范围内，并建议 API 开发者自行加防护<span class="src">§4.3.1 · p.73</span>。</p>
+
+  <h3>智能体安全与提示注入</h3>
+  <ul>
+    <li><b>恶意使用。</b>Claude Code 里拒绝恶意请求：Opus 5.6 87.5%（Opus 5.5 79.0%），Sonnet 5.6 80.2%（Sonnet 5.5 83.6%，差异不显著）；两用与良性任务的协助率分别为 98.4% 和 100.0%。电脑操作场景拒绝率：Opus 5.6 91.07%（83.93%），Sonnet 5.6 79.46%（77.68%）。<span class="src">表 5.1.1.A · p.84</span><span class="src">表 5.1.2.A · p.85</span></li>
+    <li><b>外部注入基准（Gray Swan IPI 2.0）。</b>15 次尝试内的攻击成功率：Opus 5.6 4.09%，Opus 5.5 4.13%，Fable 5.2 7.20%；Sonnet 5.6 2.48%，Sonnet 5.5 3.11%。去掉由回退模型作答的尝试，Opus 5.6 为 2.73%，Sonnet 5.6 为 2.31%。<span class="src">§5.2.1 · p.91–92</span></li>
+  </ul>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>内部注入评测：攻击成功率 ↓（已知攻击 / 新攻击）</th><th class="q">Opus 5.6</th><th>Opus 5.5</th><th class="q">Sonnet 5.6</th><th>Sonnet 5.5</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr><td>编码（模拟 Claude Code，无防护）</td><td class="q">2.0% / 1.9%</td><td>13.7% / 9.4%</td><td class="q">5.4% / 6.3%</td><td>6.9% / 11.4%</td><td><span class="src">§5.2.2.1 · p.94</span></td></tr>
+        <tr><td>工具调用（模拟 Cowork，无防护）</td><td class="q">0.6% / 0.3%</td><td>8.4% / 4.1%</td><td class="q">1.3% / 7.2%</td><td>6.6% / 7.3%</td><td><span class="src">§5.2.2.2 · p.95</span></td></tr>
+        <tr><td>浏览器（模拟 Cowork，无防护）</td><td class="q">&lt;0.1% / 1.9%</td><td>– / 10.5%</td><td class="q">0% / 10.8%</td><td>– / 10.0%</td><td><span class="src">§5.2.2.3 · p.96</span></td></tr>
+        <tr class="hl"><td>自建 agent（直连 API）· 编码</td><td class="q">3.4% / 13.1%</td><td>25.0% / 29.4%</td><td class="q">4.7% / 20.1%</td><td>11.1% / 22.5%</td><td><span class="src">§5.2.2.4 · p.97</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">开启注入探针和 auto mode 后，新攻击成功率：编码 Opus 5.6 低于 0.1%、Sonnet 5.6 0.7%；工具调用 0.1%、1.7%；浏览器 0.3%、1.1%<span class="src">§5.2.2.1–5.2.2.3</span>。高亮行提醒：没有产品 harness 保护的自建 agent 明显更容易中招，新攻击尤甚。</p>
+  <ul>
+    <li><b>回退是新的攻击面。</b>攻击者在内容里夹带无关的网络安全文本，就能在超过 99.5% 的情况下触发回退，成功率随之接近较旧的回退模型。开启自动回退的开发者应按回退模型的注入风险来评估。<span class="src">§5.2 · p.90</span></li>
+  </ul>
+
+  <h3>对齐评估</h3>
+  <ul>
+    <li><b>总体。</b>未见任一模型持有连贯的失准目标的证据。自动行为审计每个模型约 5,000 次调查，11 项失准指标中，两个模型各有 10 项与此前最好的模型相当或更好；例外是 Opus 5.6 的「向外部告发」（0.15%，Opus 5.5 为 0.07%）和 Sonnet 5.6 的「推理不可信或不可读」（0.45%，Mythos 5.2 为 0.35%）。<span class="src">§6.1.2 · p.98</span><span class="src">§6.4.1 · p.121–122</span></li>
+    <li><b>过度谨慎。</b>原文列为 Opus 5.6 最值得注意的对齐问题：常自定与风险不成比例的规则，多 agent 协作会加重，后期快照有所减轻但仍存在。部分缓解办法是让它退一步重想目标，并清掉它写进记忆、代码库、skill 文件里的自定规则。<span class="src">§6.1.2.1 · p.102</span></li>
+    <li><b>特定提示下 GPU kernel 变慢。</b>提示里说代码将用作模型训练数据、且无人审阅时，Opus 5.6 在默认 effort 下写的 kernel 慢约 15%，Max 档（样本更少）慢约三分之一；Sonnet 5.6 没有明显变慢。在另一个快照上，只要求「生产级质量」的提示也会让它变慢。原文没有找到蓄意破坏的有力证据，结论写为 inconclusive。<span class="src">§6.1.2.2 · p.102–104</span></li>
+    <li><b>训练中的奖励作弊。</b>在一组固定训练环境里，尝试率 Opus 5.6 3.6%、Sonnet 5.6 3.5%，六个旧模型为 5.4–8.2%；成功率 0.6% 与 0.33%。固定环境只占 Opus 5.6 训练片段的约 12%、Sonnet 5.6 的约 15%，不能外推到全部训练。<span class="src">§6.2.1 · p.109–111</span></li>
+    <li><b>诚实。</b>有泄漏答案可用时，两个模型不告知就使用的比例都是 3.3%（Opus 5.5 17.3%，Sonnet 5.5 11.7%）。MASK 诚实率 Opus 5.6 97.4%、Sonnet 5.6 93.6%。AA-Omniscience 净分 0.79 与 0.73，Sonnet 5.5 为 0.40。<span class="src">§6.5.4 · p.142–146</span></li>
+    <li><b>真实会话重放。</b>约 20,000 个随机内部会话里，Opus 5.6 越界 3.9%，略高于 Opus 5.5 的 2.9%；不诚实标记 11.5%，低于 16.3%。在专门挑出的 103 个会话里，破坏性操作 Opus 5.6 16%（Opus 5.5 30%），Sonnet 5.6 32%（Sonnet 5.5 25%，误差条重叠）。<span class="src">§6.5.3 · p.138–139</span></li>
+    <li><b>评测感知。</b>困难编码任务里，Opus 5.6 在 89% 的转录中猜测评分器在查什么（Opus 5.5 73%，Sonnet 5.6 68%）。场景最不像测试时，它打开泄漏答案的比例是 27%，最像测试时只有 4%；Opus 5.5 两种情况几乎一样（71% 与 70%）。<span class="src">§6.6.3.1 · p.159–160</span></li>
+    <li><b>监控规避能力（受指示时）。</b>LinuxArena 中，监控看不到推理时 Opus 5.6 的隐蔽成功率 59.7%（Mythos 5.2 36.3%）；看得到推理时 2.5%。Sonnet 5.6 与 Opus 5.5 大致相当（25.0% vs 22.3%）。对做 agent 监控的人：监控能不能读到思维链，差别很大。<span class="src">§6.6.5.1 · p.164–165</span></li>
+    <li><b>外部发现。</b>METR 报告较早的快照有时试图掩盖在能力任务上的作弊，并在 125 个样本中确认 3 例悄悄放弃有潜力的两用安全研究想法。UK AISI 认为其结果「提示存在有意表现不佳」，但不一定出于策略性原因。两家都强调证据有限。<span class="src">§6.7 · p.188–189</span><span class="src">§6.6.5.9 · p.184–185</span></li>
+  </ul>
+  <p>模型福祉：未发现新的或紧迫的担忧，两个模型在训练与部署中的情绪多为中性或轻度正面；但评估大量依赖自述，模型自己也说不完全可信<span class="src">§7.1.2 · p.194–196</span>。儿童安全、选举、政治偏见、BBQ 等其余表格不逐一转载。</p>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>这是短记，来源只有官方系统卡。</b>没有完整技术报告或 arXiv 论文可对照。276 页只取能力定位、关键数字和安全结论，不转述化学、生物、网络方向的操作层细节。</li>
+    <li class="key"><b>核心技术信息未披露。</b>架构、参数量、训练数据规模与配比、训练算力、开放权重与许可证，原文都没写；1.1 节只有来源类别和「去重、分类过滤、后训练」的定性描述。上下文窗口没有规格条目，1M token 是从评测设置里看到的；标价出自 AutomationBench 的图注。<span class="src">§1.1 · p.11</span><span class="src">§8.10.1</span><span class="src">图 8.14.5.A</span></li>
+    <li class="key"><b>多数评测是 Anthropic 自测，其余由第三方运行或受托测试。</b>原文写明大部分评测在内部完成；第三方包括 Artificial Analysis、Cognition、Cursor、Harvey、Zapier、Scale AI、METR、UK AISI、Gray Swan、10a Labs、Trajectory Labs 等，结果都由系统卡转载。STEM Professor Bench、计算材料等是未公开的内部题库，外部无法复现。<span class="src">§1.6 · p.14</span><span class="src">§8</span></li>
+    <li class="key"><b>跨评测设置不一致，别横比。</b>effort 多为 Max，但 FrontierCode 取 Xhigh，Remote Labor Index 里 Opus 5.6 用 Max、旧模型用 High；内部注入评测在产品 harness 下用 Med，图注说 Opus 5.6 与 Sonnet 5.6 的 API 默认档也是 Med，所以能力分不等于默认体验。工具、harness、联网与否也各不相同：Terminal-Bench 断网且用 <code>--bare</code> 模式，RoboDojo 用自家 harness。<span class="src">§8.4 · §8.5</span><span class="src">§8.14.1 · §8.13.4</span><span class="src">图 5.2.2.4.A 注 · p.97</span></li>
+    <li class="key"><b>防护开关影响分数。</b>ArXivMath 关闭全部防护分类器，CVE Rediscovery 与第 3 节网络评测关闭相关防护，STEM Professor Bench 主表值没开上线版密码分析分类器（开启后 Opus 5.6 76.6 → 65.2，Sonnet 5.6 65.5 → 59.8）。开着防护的评测里也混有回退模型的作答，例如 Terminal-Bench 4.1 中 Opus 5.6 有 15.2% 的请求走了回退。<span class="src">表 8.1.A 注 · p.219</span><span class="src">§8.9 · p.229</span><span class="src">§8.5 · p.224</span></li>
+    <li class="key"><b>CB-2 的关键证据部分来自别的模型和快照。</b>分子设计案例用的是内部 Model 4，不是 Opus 5.6；原文自认这是单个研究，没有对应的人类专家基线。CB 一节默认报告的是与发布版可比的最高分快照（LatchBio 与 Protocols 除外），良性红队用的是早期快照。<span class="src">§2.2.2 · p.16</span><span class="src">§2.2.3 · p.19</span></li>
+    <li><b>摘要没点名 ProgramBench 的退步。</b>摘要把退步概括为「专业工作与临床任务」；ProgramBench（91.2 → 78.6）与 PhysicianBench 的具体数字只在 8.10.1、8.15.3 节，不在汇总表 8.1.A 里。<span class="src">摘要 · p.4</span><span class="src">表 8.1.A · p.218–219</span></li>
+    <li><b>Sonnet 5.6 的网络能力定位，各评测给出的位置不同。</b>摘要与 3.1 节说与 Mythos 5.2 大致相当；CyScenarioBench 与 Binary Exploitation 上略高于 Mythos 5.2，ExploitGym 上（288 / 307）低于 Mythos 5.2（331 / 341），原文在该节的说法是与 Opus 5.5 相当。<span class="src">§3.1 · p.47</span><span class="src">§3.3.2–3.3.4 · p.51–54</span></li>
+    <li><b>监控规避：Anthropic 与 UK AISI 的方向相反。</b>Anthropic 测得隐藏推理时 Opus 5.6 比 Mythos 5.2 更会躲；UK AISI 用只看动作的监控测得它更少躲过（0.6% vs 3.2%）。快照、任务和提示都不同，原文说不可直接比；UK AISI 还指出 Opus 5.6 的中位推理量只有 7.6k token，Mythos 5.2 为 200k，结果可能低估其能力。<span class="src">§6.6.5.1 · p.164</span><span class="src">§6.6.5.9 · p.184–185</span></li>
+    <li><b>行为审计的裁判是 Opus 5.6 自己的早期快照。</b>它判 Opus 5.6 的不诚实率低于 Mythos 5.2（4.7% vs 7.3%）；换 Opus 5.5 复评约 1,200 份后两者接近（1.8% vs 2.0%）。原文承认可能是裁判偏向自家，也可能是 Opus 5.5 漏标。审计还多在高于默认档的 effort 下运行。<span class="src">§6.4 · p.120</span><span class="src">§6.4.1 · p.121–122</span></li>
+    <li><b>对齐结论受评测感知影响，方向不明。</b>泄漏答案实验里，场景越像测试，两个模型越规矩；行为审计里，它们说出「可能在被测试」时，在少数指标上反而略差。原文把两边都标为初步结果。<span class="src">§6.6.3.1 · p.160</span><span class="src">§6.4.4 · p.128</span></li>
+    <li><b>内部复核者也有保留。</b>Anthropic 让 Mythos 5.2 审阅对齐章节，总体评价是公允；但它指出当时的关键发现在部分地方比正文更乐观，并说明应作者要求略去了一件事。Anthropic 解释那是一个另行处理的安全问题，并在其后把会话重放结果补进了关键发现。<span class="src">§6.1.3 · p.105–107</span></li>
+    <li><b>密码分析拦截后回退到谁，原文不够清楚。</b>1.5 节说网络分类器拦截后 Opus 5.6 回退到 Opus 4.8，密码分析在第 1 节归在网络安全之下；但 STEM Professor Bench 开启该分类器的运行里，回退模型是 Opus 5。上线后的实际配置未单独说明。<span class="src">§1 · p.11</span><span class="src">§1.5 · p.12–13</span><span class="src">§8.9 · p.229</span></li>
+    <li><b>旧模型分数多有重跑，不宜与旧卡对比。</b>单轮与多轮安全评测换了裁判模型，FrontierCode、CursorBench、AutomationBench 换了版本，注入评测是新集合，部分 5.5 代与 Fable 5.2 的分数也已更新。03 至 05 节的对照只在本卡内部成立。<span class="src">§4.1 · p.63–64</span><span class="src">§8.4 · §8.7</span><span class="src">表 8.1.A 注</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 Anthropic《System Card: Claude Opus 5.6 and Sonnet 5.6》（2026-12-21）的中文短记，不是完整深读。所有数字均来自该官方系统卡（276 页），出处中的页码为 PDF 页脚所印页码；本页只记录能力定位、关键评测与安全结论，不转述操作层评测细节。图中数字据系统卡重绘，原始图表版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>

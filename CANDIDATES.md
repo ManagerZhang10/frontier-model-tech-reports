@@ -76,7 +76,7 @@
 | VLM | 2026-12 | Google DeepMind | Gemini 4 Audio（Live, Live Translate）Model Card（2026-12-02） | [模型卡](https://deepmind.google/models/model-cards/gemini-4-audio/) | 已发布（短记） |
 | Image | 2026-12 | Black Forest Labs | FLUX 3.1 Image（官方博客 2026-12-03） | [博客](https://bfl.ai/blog/flux-3-1) | 已发布（短记） |
 | LLM | 2026-12 | Amazon | Amazon Ergo-1.0（1.1T MoE 开放权重，2026-12-01；仅 HF / AWS 模型卡，Frontier Model Safety Report 待发布） | [HF](https://huggingface.co/Amazon-FMR/Ergo) · [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) | 已发布（短记） |
-| LLM | 2026-12 | OpenAI | GPT-6.2 Cyber（2026-12-02 随 AWS re:Invent 公布；截至 12-14 检索仍未见系统卡，仅 early access） | [安全中心](https://deploymentsafety.openai.com/) | 待核对（有系统卡再写短记） |
+| LLM | 2026-12 | OpenAI | GPT-6.2 Cyber（2026-12-02 随 AWS re:Invent 公布；截至 12-14 检索仍未见系统卡，仅 early access） | [安全中心](https://deploymentsafety.openai.com/gpt-6-2-cyber) · [PDF](https://deploymentsafety.openai.com/gpt-6-2-cyber/gpt-6-2-cyber.pdf) | 已发布（短记，2026-12-28；系统卡 2026-12-21 发布） |
 | LLM | 2026-12 | OpenAI | "Expanding Dots to ChatGPT Plus" System Card（2026-12-02；产品级安全卡，基于 GPT-6.2 Sol） | [安全中心](https://deploymentsafety.openai.com/) | 倾向跳过 |
 | LLM | 2026-12 | NVIDIA | Nemotron 4（2026-12-01 仅预告，Super 预计 2027 初发布；无报告） | 待补 | 跳过（无报告） |
 | Image | 2026-12 | Kuaishou Kling | Kling Image 4.0（无技术报告） | 待补 | 跳过（无技术报告） |
@@ -118,3 +118,18 @@
 | 音乐 | 2026-12 | Google DeepMind | Lyria 4 Model Card（2026-12-15；音乐生成，不在四类范围） | [模型卡页](https://deepmind.google/models/model-cards/) | 跳过 / 范围外 |
 | Video | 2026-12 | SJTU / HKU / Huawei 等 | SEE-Attn: Attention for MiniMax-H3 Video Generation（v1 2026-12-14；外部研究论文，非 MiniMax 官方报告） | [arXiv:2612.22110](https://arxiv.org/abs/2612.22110) | 跳过 / 研究论文 |
 | LLM | 2026-12 | DeepSeek | DeepSeek-V4.1-Flash-1214（2026-12-12 HF 权重更新，无单独技术报告） | [HF](https://huggingface.co/deepseek-ai) | 跳过（仅权重更新） |
+| LLM | 2026-12 | Anthropic | Claude Opus 5.6 & Sonnet 5.6 System Card（封面 2026-12-21） | [PDF](https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card) | 已发布（短记） |
+| LLM | 2026-12 | OpenAI | GPT-Ada（Addendum to GPT-6.3 Astra System Card，2026-12-21，邀请制企业预览） | [安全中心](https://deploymentsafety.openai.com/gpt-ada) · [PDF](https://deploymentsafety.openai.com/gpt-ada/gpt-ada.pdf) | 已发布（短记） |
+| LLM | 2026-12 | Moonshot AI | Kimi K3.2 Flash（官方博客 2026-12-22；权重预告未来几周开放） | [博客](https://www.kimi.com/blog/kimi-k3-2-flash) | 已发布（短记） |
+| 语音 | 2026-12 | 小红书 dots & 上海交大 X-LANCE 等 | dots.scribe Technical Report（中英双语多人说话人归属转写；arXiv v1 2026-12-22） | [arXiv:2612.37240](https://arxiv.org/abs/2612.37240) | 已发布 |
+| LLM | 2026-12 | Tencent Hunyuan | Hy4.1 flash（HF 模型卡，HF 仓库创建 2026-12-22；220B-A12B 开放权重 MoE） | [HF 模型卡](https://huggingface.co/tencent/Hy4.1-flash) | 已发布（短记） |
+| LLM | 2026-12 | NVIDIA | Nemotron-Labs Dory2.0 4B（循环式混合 GDP 语言模型，项目页 2026-12-22；HF 仓库创建 2026-12-20；引用 2026-10 的 Elastic Latent Recurrence 论文 arXiv:2610.12582，无单独技术报告） | [项目页](https://research.nvidia.com/labs/nemotron/dory2.0/) · [HF](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16) | 待写（短记），下周优先 |
+| 音频生成 | 2026-12 | OpenAI | Sound System Card（2026-12-23；ChatGPT / Codex 中的文本生成音效、音乐与语音，5 页） | [安全中心](https://deploymentsafety.openai.com/sound) · [PDF](https://deploymentsafety.openai.com/sound/sound.pdf) | 待写（短记） |
+| 语音 | 2026-12 | Mistral AI | Voxtral 3.1 音频模型家族（Public Preview，发布说明 2026-12-21；3 个转写模型 + 1 个 TTS） | [发布说明](https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family) | 待核对（披露有限，倾向短记或跳过） |
+| 3D 世界生成 | 2026-12 | Tencent Hunyuan | Hy-World 3（arXiv v1 2026-12-21；3D 世界生成，不在 LLM / VLM / 图像 / 视频四类范围） | [arXiv:2612.34622](https://arxiv.org/abs/2612.34622) | 跳过 / 范围外 |
+| LLM | 2026-12 | 非名单厂商 | Agent-Venus（Ant Group / inclusionAI，125B-A6B 与 35B-A3B 安全对齐 agent MoE；arXiv v1 2026-12-23） | [arXiv:2612.39625](https://arxiv.org/abs/2612.39625) | 待核对是否收录 |
+| LLM | 2026-12 | 非名单厂商 | Ling-3.3-flash（inclusionAI / 蚂蚁，HF 2026-12-24；技术报告未核对）、Mix Merge（Ling Team 技术报告，arXiv v1 2026-12-21） | [HF](https://huggingface.co/inclusionAI/Ling-3.3-flash) · [arXiv:2612.34421](https://arxiv.org/abs/2612.34421) | 待核对是否收录 |
+| VLM | 2026-12 | 非名单厂商 | SingVL（Ant Group AI Security Lab 技术报告；arXiv v1 2026-12-20，略早于窗口）、LLaVA-OneVision-2.5（Glint Lab / MVP Lab 技术报告；arXiv v1 2026-12-23） | [arXiv:2612.33738](https://arxiv.org/abs/2612.33738) · [arXiv:2612.38897](https://arxiv.org/abs/2612.38897) | 待核对是否收录 |
+| LLM | 2026-12 | 非名单厂商 | INTELLECT-4（Prime Intellect，284B MoE，基于 DeepSeek-V4-Flash-Base；arXiv v1 2026-12-21） | [arXiv:2612.35428](https://arxiv.org/abs/2612.35428) | 待核对是否收录 |
+| LLM | 2026-12 | 非名单厂商 | FactorLLM1.0 Technical Report（量化因子挖掘专用，基于 Qwen3.8-27B；arXiv v1 2026-12-24） | [arXiv:2612.41077](https://arxiv.org/abs/2612.41077) | 跳过（领域专用微调） |
+| LLM | 2026-12 | Zhipu AI | GLM-5.4 权重公开下载（第三方报道为 2026-12-23；本站已有 GLM-5.4 短记，无新报告） | [HF](https://huggingface.co/zai-org/GLM-5.4) | 跳过（仅权重开放） |

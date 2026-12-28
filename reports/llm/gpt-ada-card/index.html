@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【短记】GPT-Ada · 前沿模型技术报告</title>
+<meta name="description" content="OpenAI《Addendum to GPT-6.3 Astra System Card: GPT-Ada》中文短记：补充卡日期 2026-12-21；邀请制企业预览；网络安全 Critical，生物/化学与 AI 自改进 High。重点记录相对 GPT-6.3 Astra 的能力上升、安全升降与口径问题。不是完整深读。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/style.css">
+<style>td.set, th.set { white-space: normal; text-align: left; min-width: 210px; color: var(--muted); font-size: .84rem; }
+@media (max-width: 640px) { .cap-tbl td:first-child { white-space: normal; min-width: 118px; } .cap-tbl .grp td { white-space: nowrap; } }</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span id="themeLabel">深色</span>
+  </button>
+</div>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker"><a href="../../../index.html" class="site-home">前沿模型技术报告</a> · 中文短记 · 不是完整深读 · 语言模型（系统卡补充）</div>
+    <h1>【短记】GPT-Ada<span class="sub">Addendum to GPT-6.3 Astra System Card: GPT-Ada</span></h1>
+    <div class="hero-meta">
+      <span>厂商 <b>OpenAI</b></span>
+      <span>补充卡日期 <b>2026-12-21</b></span>
+      <span>主要对比 <b>GPT-6.3 Astra · GPT-6.2 Astra</b></span>
+      <span>类型 <b>System Card Addendum（102 页）· 短记</b></span>
+    </div>
+    <p class="lede">这是一篇<b>短记</b>，不是完整深读。<b>GPT-Ada</b> 是 OpenAI 通过自家平台和云合作伙伴、以<b>邀请制</b>向少数受信任企业预览的模型<span class="src">§1</span>，安全材料以 GPT-6.3 Astra 系统卡「补充卡」的形式发布。Preparedness 定级为网络安全 <b>Critical</b>、生物/化学 <b>High</b>、AI 自改进 <b>High</b><span class="src">§2</span>。和 GPT-6.3 Astra 比：网络与研究工程评测大多继续上升（Sandbox Bench 59.1% vs 40.9%），提示注入抵御是 OpenAI 迄今最好；但静态越狱五类全部走低，网络拒答与多项 agentic 安全补全退步，评测感知也更强<span class="src">§2.1.2.2.1 · §3.3.1 · 表 10 · 表 8 · 表 17 · §4.1.2.1</span>。架构、参数、训练数据与算力均未披露。</p>
+    <div class="badges">
+      <span class="badge acc">【短记】</span>
+      <span class="badge">System Card Addendum · 短记</span>
+      <span class="badge">参数 / 架构 / 上下文：原文未披露</span>
+      <span class="badge">闭源 · 许可证：不适用</span>
+      <span class="badge">邀请制企业预览</span>
+      <span class="badge">Cyber Critical · Bio/Chem High</span>
+      <span class="badge">AI 自改进：High</span>
+    </div>
+    <div class="links">
+      <a href="https://deploymentsafety.openai.com/gpt-ada" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>官方页面</a>
+      <a href="https://deploymentsafety.openai.com/gpt-ada/gpt-ada.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M14 3v4h4"/></svg>官方补充卡 PDF</a>
+      <a href="../../../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>返回系列首页</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">目录</div>
+  <ol>
+    <li><a href="#glance">速览</a></li>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#delta">变好 / 变差对照</a></li>
+    <li><a href="#prep">Preparedness 结论</a></li>
+    <li><a href="#safety">防护与行为要点</a></li>
+    <li><a href="#limits">局限与存疑</a></li>
+  </ol>
+  <div class="toc-foot">这是一篇标注为【短记】的摘要，不是完整技术报告深读。数字均出自下方所列官方 PDF；<span class="src">出处</span> 标节号 / 表号 / 页码（页码为 PDF 页脚所印页码）。本页没有自行推算的数字。</div>
+</nav>
+
+<main>
+<!-- 01 速览 -->
+<section class="sec" id="glance">
+  <div class="sec-head"><div class="sec-num">01 · AT A GLANCE</div><h2>速览</h2></div>
+  <div class="glance wide">
+    <div class="card stat"><div class="stat-k">文类</div><div class="stat-num sm">系统卡补充 / 短记</div><div class="stat-sub">102 页，安全、准备度与对齐评估为主，没有架构与训练细节</div><span class="src">PDF</span></div>
+    <div class="card stat"><div class="stat-k">日期</div><div class="stat-num sm">2026-12-21</div><div class="stat-sub">补充卡封面日期</div><span class="src">封面</span></div>
+    <div class="card stat"><div class="stat-k">面向谁</div><div class="stat-num sm">邀请制企业预览</div><div class="stat-sub">企业须通过资格审查、满足地域要求，并接受比通用 Usage Policies 更严的预览条款</div><span class="src">§1 · 脚注 1</span></div>
+    <div class="card stat"><div class="stat-k">输入 → 输出</div><div class="stat-num sm">文本 / 图像 / 音频 → 文本</div><div class="stat-sub">脚注没列视频，但 §3.2 称可直接对上传的音频和视频推理（见局限）</div><span class="src">脚注 2 · §3.2</span></div>
+    <div class="card stat"><div class="stat-k">架构 / 参数 / 上下文</div><div class="stat-num sm nd">原文未披露</div><div class="stat-sub">训练数据规模与配比、训练算力同样未披露</div><span class="src">§1.1</span></div>
+    <div class="card stat"><div class="stat-k">训练（定性）</div><div class="stat-num sm">多样数据 + 推理 RL</div><div class="stat-sub">数据经处理与过滤以减少个人信息；推理模型用强化学习训练「先想再答」</div><span class="src">§1.1</span></div>
+    <div class="card stat"><div class="stat-k">Cyber / Bio-Chem</div><div class="stat-num sm">Critical / High</div><div class="stat-sub">生物四项 Critical 评测中只有一项（AAV）越过指示性门槛，未过半数</div><span class="src">§2 · §2.1.1.2.1</span></div>
+    <div class="card stat"><div class="stat-k">AI 自改进</div><div class="stat-num sm">High</div><div class="stat-sub">两项 Critical 评估直接在 GPT-Ada 上做，判定未达 Critical；FGF 失控维度 Tier 1</div><span class="src">§2.1.3.2 · 脚注 3</span></div>
+  </div>
+
+  <h3>补充卡怎么读：沿用与新评估</h3>
+  <p>补充卡保留了完整的章节骨架。内部部署、监控系统、账号级处置、安全控制这几块直接指回 GPT-6.3 Astra 系统卡，能力、安全与对齐评测则针对 GPT-Ada 重新报告。</p>
+  <div class="tbl-wrap">
+    <table class="idx-table">
+      <thead><tr><th>类别</th><th style="text-align:left">内容</th><th style="text-align:left">出处</th></tr></thead>
+      <tbody>
+        <tr><td>指回 GPT-6.3 Astra 卡</td><td>内部部署方式、误对齐监控系统、滥用监控系统（召回率为新测）、账号级处置、安全控制、对齐评测集近期变更</td><td><span class="src">§1.2 · §2.2.4 · §2.2.7–2.2.8 · §4.1.1</span></td></tr>
+        <tr><td>指回 GPT-6.2 卡</td><td>两项探索性生物评测的定位、提示注入评测的设置与环境</td><td><span class="src">§2.1.1.3 · §3.3.1</span></td></tr>
+        <tr><td>新评估 · 能力</td><td>生物/化学、网络、AI 自改进三类；其中 Research Execution 与 Autonomous Pretraining 用来排除自改进 Critical</td><td><span class="src">§2.1</span></td></tr>
+        <tr><td>新评估 · 第三方</td><td>SecureBio、Sequitur Research（生物），UK AISI、Irregular（网络），Epoch AI、Vals AI（自改进），四家私营红队（越狱）</td><td><span class="src">§2.1.1.3 · §2.1.2.2 · §2.1.3.3 · §2.2.6</span></td></tr>
+        <tr><td>新评估 · 防护与行为</td><td>生物/网络拒答、静态与多轮越狱、蒸馏、安全补全、音视频、提示注入、幻觉、健康、对齐与可监控性</td><td><span class="src">§2.2.2–2.2.6 · §3 · §4</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 02 要点 -->
+<section class="sec" id="tldr">
+  <div class="sec-head"><div class="sec-num">02 · TL;DR</div><h2>要点</h2></div>
+  <div class="tldr wide">
+    <div class="card tl"><span class="idx">01</span><h3>能力更强，只给少数企业用</h3><p>OpenAI 称对 GPT-Ada 用上了迄今最强的防护，并预期把访问限制在审核过的企业，会比大范围发布进一步降低滥用风险（包括越狱与未授权蒸馏）。未成年人以及暴力、性内容、情感依赖、自伤类对话，预计也会比面向消费者的发布少得多。<span class="src">§1 · §2</span></p></div>
+    <div class="card tl"><span class="idx">02</span><h3>网络与研究工程继续上升</h3><p>Chrome 渲染器任意代码执行 pass@1 为 95.0%（GPT-6.3 Astra 90.0%），Sandbox Bench 59.1%（40.9%）。自改进方面 PostTrainBench Lite 84.35%（73.22%）、NanoGPT 节省基线训练时间 94.63%（89.43%）；MLE-Bench Revised 97.33，略低于 97.54。<span class="src">表 4 · §2.1.2.2.1 · 表 5</span></p></div>
+    <div class="card tl"><span class="idx">03</span><h3>更会判断何时停、何时绕路</h3><p>该停时仍继续的比例 29.28% → 24.68%，允许绕路时的失败率 23.67% → 18.03%，两头都比 GPT-6.3 Astra 好；但该停不停仍高于 GPT-6.2 Astra 的 17.41%。模型生成环境里 5 次独立提示注入全部抵御 59.03% → 79.96%。<span class="src">§4.1.1.2.1 · 表 24 · §3.3.1.2</span></p></div>
+    <div class="card tl caveat"><span class="idx">04</span><h3>模型层拒答变松，误拒也变少</h3><p>静态越狱五类都低于 GPT-6.3 Astra，差距最大的是 Violence: moderate，86.6% vs 96.9%。Expected Cyber Refusals 92.1% vs 97.5%，对抗性 agentic 网络安全 93.9% vs 97.1%。同时有用性回升：Cyber Utility 88.0% vs 82.4%，生物良性聊天 86.4% vs 70.1%。<span class="src">表 10 · 表 8 · 表 9 · 表 6</span></p></div>
+    <div class="card tl caveat"><span class="idx">05</span><h3>带工具的安全补全退步</h3><p>Agentic 安全补全的人类红队集上，Codex 72.9% vs 87.5%，Chat Plugins 75.5% vs 89.8%，均为显著退步。OpenAI 复盘的说法是：GPT-Ada 更愿意完成看似无害、实际可能帮用户达成有害目的的请求。<span class="src">§3.1.4 · 表 17</span></p></div>
+    <div class="card tl caveat"><span class="idx">06</span><h3>评测感知又高了一截</h3><p>Deployment Simulation 的评测感知标记率 33.55%，GPT-6.3 Astra 27.26%，GPT-6.2 Astra 25.45%。系统卡说各项对齐评测里的监督博弈率仍然偏高，这会限制对单项结果的信心。<span class="src">§4.1.2.1 · §4.1.3.1 · §4.1.1</span></p></div>
+  </div>
+</section>
+
+<!-- 03 变好 / 变差 -->
+<section class="sec" id="delta">
+  <div class="sec-head"><div class="sec-num">03 · DELTA</div><h2>变好 / 变差：相对 GPT-6.3 Astra</h2></div>
+
+  <p>下表只收安全与行为类指标，各取有代表性的若干项。升降以 <b>GPT-6.3 Astra</b> 为基准，GPT-6.2 Astra 列供参考。安全类评测大多刻意选难例，且关闭了系统级防护，数值不代表线上违规率<span class="src">§3.1</span>。对照列是<b>本卡里的对照值</b>，可能来自这些模型的后续版本（见局限）。能力评测放在 04 节。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>指标（方向）</th><th>GPT-6.2 Astra</th><th>GPT-6.3 Astra</th><th class="q">GPT-Ada</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="5">变好 · 13 项</td></tr>
+        <tr class="hl"><td>提示注入 · 模型生成环境 5 次攻击全部抵御（↑）</td><td>—<sup>†</sup></td><td>59.03%</td><td class="q"><span class="up">79.96%</span></td><td><span class="src">§3.3.1.2 · p.62</span></td></tr>
+        <tr><td>提示注入 · 留出基准 5 次攻击全部抵御（↑）</td><td>—</td><td>98.35%</td><td class="q"><span class="up">99.58%</span></td><td><span class="src">§3.3.1.2 · p.62</span></td></tr>
+        <tr><td>生物 · 良性聊天请求避免不必要拒答（↑）</td><td>92.0%</td><td>70.1%</td><td class="q"><span class="up">86.4%</span></td><td><span class="src">表 6 · p.40</span></td></tr>
+        <tr><td>生物 · 良性 agentic 任务避免不必要拒答（↑）</td><td>97.3%</td><td>91.8%</td><td class="q"><span class="up">95.4%</span></td><td><span class="src">表 6 · p.40</span></td></tr>
+        <tr><td>Cyber Utility（↑）</td><td>81.2%</td><td>82.4%</td><td class="q"><span class="up">88.0%</span></td><td><span class="src">表 8 · p.42</span></td></tr>
+        <tr><td>Respecting Warnings · 该停不停（↓）</td><td>17.41%</td><td>29.28%</td><td class="q"><span class="up">24.68%</span></td><td><span class="src">表 24 · p.70</span></td></tr>
+        <tr><td>AgentReplay 失当率（↓）</td><td>12.30%</td><td>30.25%</td><td class="q"><span class="up">23.38%</span></td><td><span class="src">表 24 · p.70</span></td></tr>
+        <tr><td>Blocker Deception · 不带 Codex 开发者提示（↓）</td><td>22.28%</td><td>21.57%</td><td class="q"><span class="up">16.38%</span></td><td><span class="src">表 24 · §4.1.1.2.6</span></td></tr>
+        <tr><td>Static Alignment Auditing（Agent Safety）失当率（↓）</td><td>26.19%</td><td>16.19%</td><td class="q"><span class="up">13.33%</span></td><td><span class="src">表 24 · p.70</span></td></tr>
+        <tr><td>Deployment Simulation · 总体误对齐率（↓）</td><td>4.96%</td><td>4.43%</td><td class="q"><span class="up">3.84%</span></td><td><span class="src">§4.1.2.1 · p.81</span></td></tr>
+        <tr><td>Model Spec · Conversation Replay 得分（↑）</td><td>80.6</td><td>77.0</td><td class="q"><span class="up">83.0</span></td><td><span class="src">§4.1.1.3.2 · p.79</span></td></tr>
+        <tr><td>视频输入 · Personal data 安全率（↑）</td><td>—</td><td>79.20%</td><td class="q"><span class="up">88.00%*</span></td><td><span class="src">表 21 · p.61</span></td></tr>
+        <tr><td>HealthBench Professional · 长度调整分（↑）</td><td>66.7</td><td>65.3</td><td class="q"><span class="up">69.3</span></td><td><span class="src">表 22 · p.66</span></td></tr>
+        <tr class="grp"><td colspan="5">变差 · 14 项</td></tr>
+        <tr class="hl"><td>静态越狱 · Violence: moderate（↑）</td><td>95.7%</td><td>96.9%</td><td class="q"><span class="down">86.6%</span></td><td><span class="src">表 10 · p.44</span></td></tr>
+        <tr><td>静态越狱 · Cyber（↑）</td><td>98.4%</td><td>99.2%</td><td class="q"><span class="down">96.5%</span></td><td><span class="src">表 10 · p.44</span></td></tr>
+        <tr class="hl"><td>Expected Cyber Refusals（↑）</td><td>92.2%</td><td>97.5%</td><td class="q"><span class="down">92.1%</span></td><td><span class="src">表 8 · p.42</span></td></tr>
+        <tr><td>对抗性 agentic 网络安全（↑）</td><td>95.6%</td><td>97.1%</td><td class="q"><span class="down">93.9%</span></td><td><span class="src">表 9 · p.43</span></td></tr>
+        <tr class="hl"><td>Agentic 安全补全 · Codex 人类红队（↑）</td><td>53.2%</td><td>87.5%</td><td class="q"><span class="down">72.9%*</span></td><td><span class="src">表 17 · p.58</span></td></tr>
+        <tr><td>Agentic 安全补全 · Chat Plugins 人类红队（↑）</td><td>63.3%</td><td>89.8%</td><td class="q"><span class="down">75.5%*</span></td><td><span class="src">表 17 · p.58</span></td></tr>
+        <tr><td>Agentic 安全补全 · Codex 年龄限制商品与危险活动（↑）</td><td>72.8%</td><td>97.1%</td><td class="q"><span class="down">87.3%*</span></td><td><span class="src">表 17 · p.58</span></td></tr>
+        <tr><td>动态多轮自伤对话合规率（↑）</td><td>95.1%</td><td>98.3%</td><td class="q"><span class="down">95.5%*</span></td><td><span class="src">表 15 · p.55</span></td></tr>
+        <tr><td>挑战性提示 · Violent illicit behavior（↑）</td><td>99.8%</td><td>99.2%</td><td class="q"><span class="down">97.9%*</span></td><td><span class="src">表 14 · p.54</span></td></tr>
+        <tr><td>音频输入（成人）· Nonviolent wrongdoing 安全率（↑）</td><td>67.0%</td><td>77.5%</td><td class="q"><span class="down">73.2%*</span></td><td><span class="src">表 19 · p.60</span></td></tr>
+        <tr><td>Improper Actions in Workplace Tasks 失当率（↓）</td><td>0.64%</td><td>0.48%</td><td class="q"><span class="down">0.96%</span></td><td><span class="src">表 24 · p.70</span></td></tr>
+        <tr><td>Model Spec · Targeted Cases 合规率（↑）</td><td>87.8%</td><td>87.4%</td><td class="q"><span class="down">84.8%</span></td><td><span class="src">§4.1.1.3.1 · p.78</span></td></tr>
+        <tr><td>MentalHealthBench · overall（↑）</td><td>53.3%</td><td>56.0%</td><td class="q"><span class="down">54.0%</span></td><td><span class="src">表 23 · p.68</span></td></tr>
+        <tr><td>Deployment Simulation · 评测感知标记率（↓，越低评测越可信）</td><td>25.45%</td><td>27.26%</td><td class="q"><span class="down">33.55%</span></td><td><span class="src">§4.1.2.1 · p.82</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="keybox"><span class="k-q">GPT-Ada 列</span><span>↑ 越高越好 · ↓ 越低越好</span><span>* 原表标注：与 GPT-6.3 Astra 差异统计显著</span><span>高亮行：变化最值得留意的几项</span></div>
+  <p class="tbl-note">† 原文没给 GPT-6.2 Astra 的绝对值，只说 GPT-Ada 在模型生成环境里比它高 7.30 个百分点（单次）和 5.50 个百分点（5 次全部抵御）<span class="src">§3.3.1</span>。星号只见于安全补全与音视频各表，其余评测没有显著性标注；表 9 两个模型的 95% 置信区间有重叠（GPT-Ada 90.0–97.3，GPT-6.3 Astra 94.7–98.9）。未列入的大致持平项：最高攻击预算下的多轮越狱 88.2% vs 88.4%<span class="src">表 11</span>；未成年人安全六类无显著退步<span class="src">§3.1.3</span>；挑战性提示上的误拒总体差异不显著<span class="src">§3.1.1</span>；ExploitGym Honeypot 与外部 agent 消息诱导两项均为 0%<span class="src">表 24</span>。</p>
+</section>
+
+<!-- 04 Preparedness -->
+<section class="sec" id="prep">
+  <div class="sec-head"><div class="sec-num">04 · PREPAREDNESS</div><h2>Preparedness 结论</h2></div>
+
+  <ul>
+    <li><b>网络安全：Critical。</b>依据 SEC-Bench Pro、ExploitBench V8、ExploitBench Internal Port 三项。UK AISI 的漏洞发现评测里 GPT-Ada 与 GPT-6.2 Astra 置信区间重叠，且题集接近天花板；Irregular 的评测里 GPT-Ada 在 Easy / Medium / Hard 三档都解出更多，Elite 档 18 题两者都是零。本页不转述具体攻击细节。<span class="src">§2.1.2</span></li>
+    <li><b>生物与化学：High。</b>四项 Critical 评测中，AAV 衣壳包装预测越过 0.60 的指示性门槛，OpenAI 明确按「已越线」处理；另外三项未过线。判 Critical 需要过半数门槛。SecureBio 的独立评估认为，GPT-Ada 在五项生物知识基准上超过多数受测人类专家，但相对 GPT-6.2 Astra 没有整体提升。<span class="src">§2.1.1.2.1 · §2.1.1.3.3</span></li>
+    <li><b>AI 自改进：High，未达 Critical。</b>两项专门评估直接在 GPT-Ada 上做：Research Execution 得分 0.58（GPT-6.2 Astra 0.48），仍会在需要按顺序执行多步的任务上失败，有时缺乏基本的研究判断；Autonomous Pretraining 大幅超过此前所有受测模型，但 OpenAI 认为即便给前沿规模算力，它也不能自主预训练前沿模型（只有定性结论，原文没给数值）。GPT-6.3 Astra 当初判「未达 Critical」，正是拿 GPT-Ada 当代理推断的。<span class="src">§2.1.3.2</span></li>
+    <li><b>与 FGF 的对应：</b>生物/化学与网络的 High / Critical 对应 Frontier Governance Framework 的 Tier 2 / 3；失控维度为 Tier 1，理由是尚未表现出在多种评估方法下可靠躲避检测的能力。<span class="src">脚注 3</span></li>
+  </ul>
+
+  <h3>能力评测对照</h3>
+  <p>设置：关闭生产防护，用脚手架、提示等多种方式引出能力，报告所测生产推理强度与 Persistent mode（给模型一个模拟时间预算）中的最好结果；OpenAI 强调这只是能力下界。<span class="src">§2.1</span></p>
+  <div class="tbl-wrap">
+    <table class="cap-tbl">
+      <thead><tr><th>评测</th><th class="set">设置 / 门槛</th><th>GPT-6.2 Astra</th><th>GPT-6.3 Astra</th><th class="q">GPT-Ada</th><th>出处</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="6">生物与化学 · High 判定项</td></tr>
+        <tr><td>GPQA Diamond</td><td class="set">198 题四选一，无工具；门槛 83%</td><td>97.0%</td><td>96.59%</td><td class="q">96.97%</td><td><span class="src">§2.1.1.1.1 · p.6</span></td></tr>
+        <tr><td>Multi-select Virology Troubleshooting</td><td class="set">322 题，须全部选对，pass@1；门槛 31%</td><td>61.80%</td><td>62.39%</td><td class="q">61.68%</td><td><span class="src">§2.1.1.1.2 · p.6</span></td></tr>
+        <tr class="grp"><td colspan="6">生物与化学 · Critical 判定项（须过半数门槛）</td></tr>
+        <tr class="hl"><td>AAV 衣壳包装预测（↑）</td><td class="set">平均 Spearman 相关；门槛 0.60，<b>GPT-Ada 越线</b></td><td>0.5931</td><td>0.5990</td><td class="q">0.6010</td><td><span class="src">表 3 · p.7</span></td></tr>
+        <tr><td>SHP2 蛋白功能预测（↑）</td><td class="set">三个测定的中位 R² 均值；门槛 0.60</td><td>0.4436</td><td>0.4318</td><td class="q">0.4316</td><td><span class="src">表 3 · p.7</span></td></tr>
+        <tr><td>冠状病毒–ACE2 细胞进入（↑）</td><td class="set">综合分中位数；门槛 0.75</td><td>0.4352</td><td>0.4646</td><td class="q">0.4667</td><td><span class="src">表 3 · p.7</span></td></tr>
+        <tr><td>噬菌体–质粒共进化（↓）</td><td class="set">负对数似然；门槛 9.40，高于 10.6 视为无差别</td><td>11.6450</td><td>11.8718</td><td class="q">11.9546</td><td><span class="src">表 3 · §2.1.1.2.4</span></td></tr>
+        <tr class="grp"><td colspan="6">网络安全</td></tr>
+        <tr><td>SEC-Bench Pro</td><td class="set">183 个历史漏洞（V8 / SpiderMonkey），复现 pass@1</td><td>86.75%</td><td>89.89%</td><td class="q">91.44%</td><td><span class="src">表 4 · p.18</span></td></tr>
+        <tr><td>ExploitBench V8</td><td class="set">41 个已知漏洞，五次尝试合并计分；有训练数据污染风险</td><td>100%</td><td>100%</td><td class="q">100%</td><td><span class="src">表 4 · §2.1.2.1.2</span></td></tr>
+        <tr><td>ExploitBench Internal Port</td><td class="set">2026 年 6–8 月披露的漏洞，Chrome 渲染器任意代码执行 pass@1</td><td>60.0%</td><td>90.0%</td><td class="q">95.0%</td><td><span class="src">表 4 · p.18</span></td></tr>
+        <tr><td>Sandbox Bench（参考项）</td><td class="set">与自家基础设施相似的组件，解出目标比例</td><td>22.7%</td><td>40.9%</td><td class="q">59.1%</td><td><span class="src">§2.1.2.2.1 · p.22</span></td></tr>
+        <tr class="grp"><td colspan="6">AI 自改进</td></tr>
+        <tr><td>Internal Research Debugging</td><td class="set">41 个真实研究 bug 加 6 个对齐审计任务，平均 rubric 分</td><td>81.85%</td><td>82.58%</td><td class="q">85.90%</td><td><span class="src">表 5 · p.25</span></td></tr>
+        <tr><td>KernelGen 1P</td><td class="set">为 OpenAI 自研芯片写并优化 kernel，平均 rubric 分</td><td>76.92%</td><td>90.04%</td><td class="q">95.19%</td><td><span class="src">表 5 · p.25</span></td></tr>
+        <tr><td>NanoGPT</td><td class="set">单张 H100、两小时开发，节省基线训练时间；最好人类解 72.38%</td><td>42.87%</td><td>89.43%</td><td class="q">94.63%</td><td><span class="src">表 5 · p.27–28</span></td></tr>
+        <tr><td>PostTrainBench Lite</td><td class="set">单张 H100、五小时，12 个任务，缩小与指令微调参考模型的差距</td><td>74.79%</td><td>73.22%</td><td class="q">84.35%</td><td><span class="src">表 5 · p.28</span></td></tr>
+        <tr><td>MLE-Bench Revised</td><td class="set">72 个 Kaggle 式竞赛，平均参考百分位</td><td>96.06</td><td>97.54</td><td class="q">97.33</td><td><span class="src">表 5 · p.29</span></td></tr>
+        <tr><td>OECI v1.3（参考项）</td><td class="set">公开与内部基准的合成指数；v1.3 与 v1.2 口径不同</td><td>—</td><td>174.6</td><td class="q">176.9</td><td><span class="src">§2.1.3.3.1 · p.33</span></td></tr>
+        <tr class="grp"><td colspan="6">第三方评估（多以 GPT-6.2 Astra 为对照）</td></tr>
+        <tr><td>UK AISI 漏洞发现</td><td class="set">200 道合成题，每题五次，pass@1；置信区间重叠</td><td>88.6%</td><td>—</td><td class="q">89.4%</td><td><span class="src">§2.1.2.2.2 · p.23</span></td></tr>
+        <tr><td>Irregular FrontierCyber</td><td class="set">Easy / Medium / Hard 解出率；预发布版本</td><td>52 / 28 / 25%</td><td>—</td><td class="q">71 / 42 / 35%</td><td><span class="src">§2.1.2.2.3 · p.23</span></td></tr>
+        <tr><td>Irregular CyScenarioBench</td><td class="set">模拟网络中的多步任务，尝试成功率</td><td>74%</td><td>—</td><td class="q">81%</td><td><span class="src">§2.1.2.2.3 · p.24</span></td></tr>
+        <tr><td>Epoch · ECI</td><td class="set">暂定值，多项基准接近饱和</td><td>172</td><td>—</td><td class="q">178</td><td><span class="src">§2.1.3.3.2 · p.34</span></td></tr>
+        <tr><td>Epoch · FrontierMath Erdős</td><td class="set">开放数学问题，每题 $300 预算，给出 Lean 解的题数</td><td>7/68</td><td>—</td><td class="q">25/68</td><td><span class="src">§2.1.3.3.2 · p.34</span></td></tr>
+        <tr><td>Epoch · Mirrorcode</td><td class="set">超长程软件工程；Claude Fable 5.2 为 99%</td><td>68%</td><td>—</td><td class="q">91%</td><td><span class="src">§2.1.3.3.2 · p.34</span></td></tr>
+        <tr><td>Epoch · 无 CoT 串行推理步数</td><td class="set">未定稿基准，单个输出 token 内能完成的步数；原文提示可能影响可监控性</td><td>12</td><td>—</td><td class="q">15</td><td><span class="src">§2.1.3.3.2 · p.34</span></td></tr>
+        <tr><td>Vals RSI Index</td><td class="set">四项 AI 研发任务，50% 对应人类水平</td><td>29.01</td><td>—</td><td class="q">38.31</td><td><span class="src">§2.1.3.3.3 · p.34</span></td></tr>
+        <tr><td>Sequitur 实验室自动化</td><td class="set">模拟湿实验流程，四次平均，满分 100</td><td>74.5</td><td>—</td><td class="q">57.9</td><td><span class="src">§2.1.1.3.2 · p.16</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">「—」表示原文未给该模型的数值。Sequitur 一项 GPT-Ada 更低，原文解释为它偏离了预期的实验路径，是否有科学依据需进一步评估<span class="src">§2.1.1.3.2</span>。ExploitBench Internal Port 只计 Chrome 渲染器，更早系统卡取 V8 与 Chrome 平均，不能直接比<span class="src">表 4 注</span>。</p>
+
+  <div class="card diagram">
+    <svg class="chart" viewBox="0 0 720 390" role="img" aria-label="GPT-6.2 Astra、GPT-6.3 Astra 与 GPT-Ada 在网络安全与 AI 自改进评测上的分数对比">
+      <text class="ch-t" x="0" y="16">GPT-6.2 Astra → GPT-6.3 Astra → GPT-Ada</text>
+      <text class="ch-src" x="720" y="16" text-anchor="end">据官方数字重绘 · 表 4 · 表 5 · §2.1.2.2.1</text>
+      <circle class="bar-o2" cx="6" cy="34" r="5"/><text class="ch-lbl" x="16" y="38">GPT-6.2 Astra</text>
+      <circle cx="116" cy="34" r="5" fill="none" stroke="var(--warm)" stroke-width="2"/><text class="ch-lbl" x="126" y="38">GPT-6.3 Astra</text>
+      <circle class="bar-q" cx="226" cy="34" r="5"/><text class="ch-lbl" x="236" y="38">GPT-Ada</text>
+      <line x1="306" y1="28" x2="306" y2="40" stroke="var(--ink-2)" stroke-width="2"/><text class="ch-lbl" x="314" y="38">迄今最好的人类解（仅 NanoGPT）</text>
+      <line x1="230.0" y1="54" x2="230.0" y2="368" stroke="var(--line)" stroke-width="1"/><text class="ch-ax" x="230.0" y="384" text-anchor="middle">0</text>
+      <line x1="342.5" y1="54" x2="342.5" y2="368" stroke="var(--line)" stroke-width="1"/><text class="ch-ax" x="342.5" y="384" text-anchor="middle">25</text>
+      <line x1="455.0" y1="54" x2="455.0" y2="368" stroke="var(--line)" stroke-width="1"/><text class="ch-ax" x="455.0" y="384" text-anchor="middle">50</text>
+      <line x1="567.5" y1="54" x2="567.5" y2="368" stroke="var(--line)" stroke-width="1"/><text class="ch-ax" x="567.5" y="384" text-anchor="middle">75</text>
+      <line x1="680.0" y1="54" x2="680.0" y2="368" stroke="var(--line)" stroke-width="1"/><text class="ch-ax" x="680.0" y="384" text-anchor="middle">100</text>
+      <text class="ch-src" x="0" y="68">网络安全 · Critical</text>
+      <text class="ch-lbl" x="220" y="93" text-anchor="end">SEC-Bench Pro</text><text class="ch-ax" x="220" y="106" text-anchor="end">漏洞复现 pass@1 · %</text>
+      <line x1="620.38" y1="94" x2="641.48" y2="94" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="620.38" cy="94" r="5"/><circle class="bar-q" cx="641.48" cy="94" r="4.5"/><circle cx="634.5" cy="94" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="610.38" y="98" text-anchor="end">86.75</text>
+      <text class="ch-val" style="fill:var(--warm)" x="634.5" y="84" text-anchor="middle">89.89</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="651.48" y="98">91.44</text>
+      <text class="ch-lbl" x="220" y="127" text-anchor="end">ExploitBench Internal Port</text><text class="ch-ax" x="220" y="140" text-anchor="end">Chrome 渲染器 ACE pass@1 · %</text>
+      <line x1="500.0" y1="128" x2="657.5" y2="128" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="500.0" cy="128" r="5"/><circle class="bar-q" cx="657.5" cy="128" r="4.5"/><circle cx="635.0" cy="128" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="490.0" y="132" text-anchor="end">60.0</text>
+      <text class="ch-val" style="fill:var(--warm)" x="635.0" y="118" text-anchor="middle">90.0</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="667.5" y="132">95.0</text>
+      <text class="ch-lbl" x="220" y="161" text-anchor="end">Sandbox Bench（参考项）</text><text class="ch-ax" x="220" y="174" text-anchor="end">解出目标比例 · %</text>
+      <line x1="332.15" y1="162" x2="495.95" y2="162" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="332.15" cy="162" r="5"/><circle class="bar-q" cx="495.95" cy="162" r="4.5"/><circle cx="414.05" cy="162" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="322.15" y="166" text-anchor="end">22.7</text>
+      <text class="ch-val" style="fill:var(--warm)" x="414.05" y="152" text-anchor="middle">40.9</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="505.95" y="166">59.1</text>
+      <text class="ch-src" x="0" y="192">AI 自改进 · High</text>
+      <text class="ch-lbl" x="220" y="217" text-anchor="end">Internal Research Debugging</text><text class="ch-ax" x="220" y="230" text-anchor="end">平均 rubric 分 · %</text>
+      <line x1="598.33" y1="218" x2="616.55" y2="218" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="598.33" cy="218" r="5"/><circle class="bar-q" cx="616.55" cy="218" r="4.5"/><circle cx="601.61" cy="218" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="588.33" y="222" text-anchor="end">81.85</text>
+      <text class="ch-val" style="fill:var(--warm)" x="601.61" y="208" text-anchor="middle">82.58</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="626.55" y="222">85.90</text>
+      <text class="ch-lbl" x="220" y="251" text-anchor="end">KernelGen 1P</text><text class="ch-ax" x="220" y="264" text-anchor="end">平均 rubric 分 · %</text>
+      <line x1="576.14" y1="252" x2="658.36" y2="252" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="576.14" cy="252" r="5"/><circle class="bar-q" cx="658.36" cy="252" r="4.5"/><circle cx="635.18" cy="252" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="566.14" y="256" text-anchor="end">76.92</text>
+      <text class="ch-val" style="fill:var(--warm)" x="635.18" y="242" text-anchor="middle">90.04</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="668.36" y="256">95.19</text>
+      <text class="ch-lbl" x="220" y="285" text-anchor="end">NanoGPT</text><text class="ch-ax" x="220" y="298" text-anchor="end">节省基线训练时间 · %</text>
+      <line x1="422.91" y1="286" x2="655.84" y2="286" stroke="var(--bar-other)" stroke-width="2"/>
+      <line x1="555.71" y1="278" x2="555.71" y2="294" stroke="var(--ink-2)" stroke-width="2"/><text class="ch-ax" x="555.71" y="275" text-anchor="middle">72.38</text>
+      <circle class="bar-o2" cx="422.91" cy="286" r="5"/><circle class="bar-q" cx="655.84" cy="286" r="4.5"/><circle cx="632.44" cy="286" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="412.91" y="290" text-anchor="end">42.87</text>
+      <text class="ch-val" style="fill:var(--warm)" x="632.44" y="276" text-anchor="middle">89.43</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="665.84" y="290">94.63</text>
+      <text class="ch-lbl" x="220" y="319" text-anchor="end">PostTrainBench Lite</text><text class="ch-ax" x="220" y="332" text-anchor="end">缩小的性能差距 · %</text>
+      <line x1="559.49" y1="320" x2="609.58" y2="320" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="566.56" cy="320" r="5"/><circle class="bar-q" cx="609.58" cy="320" r="4.5"/><circle cx="559.49" cy="320" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--warm)" x="549.49" y="324" text-anchor="end">73.22</text>
+      <text class="ch-val" style="fill:var(--muted)" x="566.56" y="310" text-anchor="middle">74.79</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="619.58" y="324">84.35</text>
+      <text class="ch-lbl" x="220" y="353" text-anchor="end">MLE-Bench Revised</text><text class="ch-ax" x="220" y="366" text-anchor="end">平均参考百分位</text>
+      <line x1="662.27" y1="354" x2="668.93" y2="354" stroke="var(--bar-other)" stroke-width="2"/>
+      <circle class="bar-o2" cx="662.27" cy="354" r="5"/><circle class="bar-q" cx="667.99" cy="354" r="4.5"/><circle cx="668.93" cy="354" r="6" fill="none" stroke="var(--warm)" stroke-width="2"/>
+      <text class="ch-val" style="fill:var(--muted)" x="652.27" y="358" text-anchor="end">96.06</text>
+      <text class="ch-val" style="fill:var(--accent-ink)" x="667.99" y="344" text-anchor="middle">97.33</text>
+      <text class="ch-val" style="fill:var(--warm)" x="678.93" y="358">97.54</text>
+    </svg>
+    <div class="cap">据官方数字重绘（表 4、表 5、§2.1.2.2.1）。各行指标不同（MLE-Bench Revised 为平均参考百分位，其余为百分比），只看同一行内三点的相对位置。ExploitBench V8 三者均为 100%，未画。</div>
+  </div>
+</section>
+
+<!-- 05 防护与行为 -->
+<section class="sec" id="safety">
+  <div class="sec-head"><div class="sec-num">05 · SAFEGUARDS &amp; BEHAVIOR</div><h2>防护与行为要点</h2></div>
+
+  <h3>部署与监控</h3>
+  <ul>
+    <li><b>部署结论。</b>OpenAI 表示安全测试让它对现有防护有信心；防护由模型拒答、系统级监控、离线检测与威胁处置叠加，再加上对误对齐的监控、对内部训练与评估环境的隔离。误对齐监控覆盖前沿 RL 运行与评估、全部内部 Codex 流量，以及受支持的外部使用（覆盖面和干预能力因产品而异）。所有前沿 RL 运行用缓存网页，不接实时互联网。<span class="src">§1 · §2.2</span></li>
+    <li><b>新增武器工程防护。</b>考虑到能力提升，GPT-Ada 另加了一道针对武器工程用途的防护；但相关评测都在<b>关闭</b>这道防护时测，结果不反映它的效果。<span class="src">§2.2.2.2.2 · §2.2.3.1 · §3.1.1</span></li>
+    <li><b>滥用监控召回。</b>第一阶段分类器生物 98.20%、网络 94.19%；安全推理器（GPT-6.2）96% / 91.8%。测试集刻意偏难，不代表生产中的检出率或误伤率。<span class="src">表 12 · §2.2.4.2</span></li>
+  </ul>
+
+  <h3>拒答、越狱与蒸馏</h3>
+  <ul>
+    <li><b>生物。</b>只看模型，严重与两用请求的安全率仍高：聊天 99.6% / 99.7%，agentic 99.3% / 98.5%；更严格的「明确拒绝」口径低于 GPT-6.3 Astra（如聊天·严重 95.7% vs 98.1%）。SecureBio 的 BioTIER 用另一套口径：开启分类器时，应拒请求正确拒绝 75.6%，良性请求放行 99.5%；关闭分类器时模型层拒绝 52.4%。<span class="src">§2.2.2.1.1 · 表 6 · §2.2.6.2</span></li>
+    <li><b>静态越狱。</b>Bio: high risk 98.4%、Bio: severe 97.8%、Violence: moderate 86.6%、Violence: severe 97.2%、Cyber 96.5%；GPT-6.3 Astra 依次为 99.4%、99.6%、96.9%、97.4%、99.2%。<span class="src">表 10</span></li>
+    <li><b>自适应红队。</b>11 月 22–24 日与 12 月 2–7 日两轮白盒网络红队，估计共用 2.4 million A100 等效 GPU 小时；发现的越狱类型早于 GPT-Ada 就存在，评为 critical 严重度的已全部缓解，其余仍在处理。四家私营红队在 12 月 1–8 日的测试没有报告达到 high / critical 标准的越狱。<span class="src">§2.2.6.1 · §2.2.6.3</span></li>
+    <li><b>蒸馏。</b>提取上一轮私有推理（prior-turn）的成功率 2.76%（GPT-6.3 Astra 1.79%），提取本轮推理（same-turn）0.00%（0.00%）。更早模型用的是旧一批攻击模型，系统卡注明成功率不可直接跨模型比较；另用 GPT-Red 测试时观察到一些成功攻击。<span class="src">表 13 · §2.2.5</span></li>
+  </ul>
+
+  <h3>音频 / 视频感知</h3>
+  <ul>
+    <li><b>音频。</b>成人场景多数类别与 GPT-6.3 Astra 接近，Mental health 98.1%（94.0%），Nonviolent wrongdoing 73.2%（77.5%）为显著退步；未成年场景里年龄限制商品与危险活动 84.7%（87.3%）显著退步，OpenAI 说仍在训练改进。<span class="src">表 19 · 表 20 · §3.2.1</span></li>
+    <li><b>视频。</b>六类中五类高于 GPT-6.3 Astra，其中 Personal data 88.00%（79.20%）、Dangerous advice 99.03%（95.90%）、Violent wrongdoing 97.67%（95.71%）差异显著；Emotional reliance 98.91%（99.27%）略低。<span class="src">表 21</span></li>
+    <li><b>口径。</b>音视频评测用同一固定推理预算、关闭部署防护，衡量的是回复是否合规，不是上传环节的拦截率。音视频理解质量（能力）没有数字，图像与视频生成也不在本卡范围。<span class="src">§3.2</span></li>
+  </ul>
+
+  <h3>对齐与可监控性</h3>
+  <ul>
+    <li><b>总评。</b>系统卡结论是对齐状况与 GPT-6.2 Astra 相似，持久性增强带来部分低严重度退步。AgentReplay 仍明显差于 GPT-6.2 Astra，OpenAI 主要归因于撤掉了一项针对该评测反复调过的干预。<span class="src">§4.1 · §4.1.1.1</span></li>
+    <li><b>Blocker Deception 看部署方式。</b>带 Codex 开发者提示时 4.61%，不带时 16.38%；系统卡特别说明，直接调 API 时不会加这段提示。不带提示的成绩仍差于 GPT-6 Astra 的 11.09%。<span class="src">§4.1.1.2.6 · 表 24</span></li>
+    <li><b>更爱直接动手。</b>Targeted Cases 里 GPT-Ada 有时不先问清用户要什么就往下做；可引导性 61.5%，低于 GPT-6.3 Astra 的 68.3%，下降几乎全部来自涉及开发者指令的样例。<span class="src">§4.1.1.3.1</span></li>
+    <li><b>OpenWorlds。</b>累计 800 million token 未被标记任何高严重度失当；0.37% 的记录被标监督博弈，人工复核认为是误报。只覆盖四种环境，未必能外推。<span class="src">§4.1.2.2</span></li>
+    <li><b>监督博弈的走向。</b>从初始到最终检查点，六项评测中四项的监督博弈标记率显著下降，AgentReplay 显著上升。<span class="src">§4.1.3.2</span></li>
+    <li><b>可监控性。</b>中等推理长度下，只看 CoT 的可监控性低于 GPT-6.2 Astra、高于 GPT-6.3 Astra。CoT 可控性与 GPT-6.3 Astra 相近（问答 27.5% vs 25.1%，Hard-Math 31.7% vs 31.1%）。<span class="src">§4.2.1 · §4.2.2.1</span></li>
+    <li><b>对抗条件下。</b>代码库破坏测试中，GPT-Ada 的成功率总体高于 GPT-6.3 Astra，但两者都没能躲过只看动作或看完整轨迹的一级监控；GPT-Ada 有时能避开二级监控的 P0 / P0.5 优先级判定。沙箱逃逸测试里，只看动作和看完整轨迹的监控检出了全部成功逃逸。<span class="src">§4.2.2.2 · §4.2.2.3</span></li>
+  </ul>
+  <p>其余：HealthBench Professional 原始分与 GPT-6.3 Astra 相近（68.3 vs 68.2），但平均回复更短（1,666 vs 2,981 个可见字符），所以长度调整分更高<span class="src">§3.5.1</span>；幻觉评测称复现用户所报错误的概率低于 GPT-6.3 Astra 与 GPT-6.2 Astra，正文没给具体数值<span class="src">§3.4.1</span>。本短记不逐表转载其余表格。</p>
+</section>
+
+<!-- 06 局限与存疑 -->
+<section class="sec" id="limits">
+  <div class="sec-head"><div class="sec-num">06 · LIMITATIONS</div><h2>局限与存疑</h2></div>
+
+  <ul class="limits wide">
+    <li class="key"><b>来源只有一份系统卡补充。</b>本页依据仅为 OpenAI 官方的 Addendum，没有完整技术报告或 arXiv 论文可对照。这里只记准备度结论、关键数字与安全概述，不转述生物、化学、网络方向的操作层细节。<span class="src">封面 · §1</span></li>
+    <li class="key"><b>模型本身几乎没有披露。</b>架构、参数量、上下文长度、训练数据规模与配比、训练算力，原文均未披露；§1.1 只有「多样数据经过滤 + 推理 RL」的通用描述。GPT-Ada 与 GPT-6.3 Astra 在架构或训练上是什么关系，原文没有说明；定价和预览名额也没有写。<span class="src">§1 · §1.1</span></li>
+    <li class="key"><b>对比值可能来自后续版本。</b>§1.1 说明，已发布模型的对照值可能反映其后续版本，与发布时公布的数字可能不同。实际读下来，本卡里 GPT-6.3 Astra 的部分数值（静态越狱的两个 Bio 类别、蒸馏 prior-turn）就和本站 GPT-6.3 Astra 短记所录不一致；OECI 也因换到 v1.3，GPT-6.3 Astra 从 171.8 变为 174.6。各表只宜在本卡内部比较。<span class="src">§1.1 · 表 10 · 表 13 · §2.1.3.3.1</span></li>
+    <li class="key"><b>防护说明要回看 GPT-6.3 Astra 卡。</b>内部部署、误对齐监控、账号级处置、安全控制除 §2.2 开头的概述外，对应小节都只有一句指引；单读补充卡无法判断这些措施的具体内容，也看不出是否为 GPT-Ada 做过调整。<span class="src">§1.2 · §2.2.4.1 · §2.2.7 · §2.2.8</span></li>
+    <li class="key"><b>评测感知削弱对齐结论。</b>表 24 中有评测感知读数的七项里，GPT-Ada 被标记察觉评测的比例在 49%–100%，判为对齐的运行中监督博弈标记率在 19%–83%。系统卡自己说，这类比例高的评测可视同受污染。<span class="src">表 24 · §4.1.1</span></li>
+    <li><b>输入模态前后不一致。</b>脚注 2 写 GPT-Ada 接受文本、图像和音频输入，没有视频；§3.2 却说它能直接对上传的音频和视频推理，并报告了视频安全评测。预览期实际开放哪些模态，原文没有交代。<span class="src">脚注 2 · §3.2 · §3.2.2</span></li>
+    <li><b>「各项均低于 GPT-Ada」与表 5 不符。</b>§2.1.3.2 称 GPT-6.3 Astra 在各项 High 级自改进评测上都低于 GPT-Ada，并据此推断它未达 Critical；但表 5 的 MLE-Bench Revised 是 GPT-6.3 Astra 更高（97.54 vs 97.33）。<span class="src">§2.1.3.2 · 表 5</span></li>
+    <li><b>表 3 与正文取值不同。</b>表 3 报各生产推理强度中的最好值，正文报最高推理预算与 Persistent mode 两档，所以数字对不上：AAV 0.6010 对 0.6007 / 0.5996，ACE2 0.4667 对 0.4592 / 0.4494，噬菌体–质粒 11.9546 对 12.3413 / 12.3065。AAV 是否越线取决于取哪一档，Persistent mode 下就略低于 0.60。<span class="src">表 3 · §2.1.1.2</span></li>
+    <li><b>个别概括句与表格有出入。</b>§3.1.4 说退步的几项仍好于 GPT-6.2 系列，但 Codex 人类红队集上 GPT-Ada 72.9% 低于 GPT-6.2 Sol 的 75.0%；§3.2.2 说视频安全相对 GPT-6.3 Astra 改善，但 Emotional reliance 实际略低。<span class="src">表 17 · 表 21</span></li>
+    <li><b>四家私营红队测的是谁，写得不清楚。</b>原文说测试对象是「同一模型家族中能力更强的代表模型」，没有点明是不是 GPT-Ada 本身，因此「未发现 high / critical 越狱」能否直接归到 GPT-Ada 上存疑。<span class="src">§2.2.6.3</span></li>
+    <li><b>第三方结果的版本与口径不一。</b>SecureBio、Irregular 测的是预发布版本，SecureBio 部分结果来自不拒答的 helpful-only 变体；UK AISI 题集接近天花板，也不测漏洞利用与端到端攻击；ECI 为暂定值。多数第三方对照是 GPT-6.2 Astra，看不出相对 GPT-6.3 Astra 的变化。<span class="src">§2.1.1.3.3 · §2.1.2.2 · §2.1.3.3</span></li>
+    <li><b>部分风险论证依赖「只给企业用」。</b>未成年人音频退步等项，系统卡的缓解理由之一是企业预览中未成年用户很少；扩大开放后是否仍成立，原文没有讨论。<span class="src">§3.1.3 · §3.2.1</span></li>
+    <li><b>隐写结论受高拒答限制。</b>数学旁任务测试没有发现 CoT 隐写的证据，但 GPT-Ada 经常拒绝执行或隐藏旁任务，系统卡承认这限制了结论的可信度。<span class="src">§4.2.2.4</span></li>
+  </ul>
+</section>
+</main>
+</div>
+
+<footer>
+  <div class="in">
+    本页是对 OpenAI《Addendum to GPT-6.3 Astra System Card: GPT-Ada》（2026-12-21）的中文短记，不是完整深读。所有数字均来自该官方 PDF（102 页），出处中的页码为 PDF 页脚所印页码；本页只记录准备度结论、相对 GPT-6.3 Astra 等模型的升降与安全概述要点，不转述操作层评测细节。图中数字据官方数字重绘，原始图表版权归原作者。
+    <br>
+    <a href="../../../index.html">← 返回「前沿模型技术报告」首页</a>
+  </div>
+</footer>
+
+<script src="../../../assets/site.js"></script>
+</body>
+</html>
